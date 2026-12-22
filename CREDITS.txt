@@ -1,5 +1,8 @@
 CREDITS
 
+Heavy Weight (GPL-3.0-or-later): Living Large is a fork of Heavy Weight 0.27.3. Everything in that release is its author's work;
+  the repository's history keeps it as it was released.
+
 KLVS and Z-ROX: the body controls' store, its setter and the bone look-up are from Z-ROX, by KLVS and the Z-ROX contributors
 (GPL-3.0-or-later). Z-ROX is built on an upstream open framework, whose own notices stay in place.
 Modmee: the Modmee Character Editor (GPL-3.0-or-later), whose method of shaping bodies, clothes and bounce this follows.

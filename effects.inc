@@ -583,6 +583,7 @@ void deskTick(const Ped& me, const Vector3& here, const Vector3& fw, bool may, b
 struct Move;
 void moveOver();  // (move.inc)
 void shelfOver();  // (shelf.inc)
+double g_stanceAt = -1;  // (0.69.1) when the run key last put the combat stance on; -1: we didn't
 void release(Run& r) {
     moveOver();
     cfit::g_leanSide.store(0.f), cfit::g_leanFwd.store(0.f), cfit::g_easeLag.store(0.f);
@@ -598,8 +599,11 @@ void release(Run& r) {
         if (r.ragdoll) PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(r.ped, Hash(r.ragdoll));
         if (r.gaitSet) PED::_FAKE_SET_PED_LOCO_INJURED(r.ped, FALSE, 0.f);
         if (r.drunkSet) PED::_SET_PED_DRUNKNESS(r.ped, FALSE, 0.f);
+        if (g_stanceAt >= 0) PED::SET_PED_USING_ACTION_MODE(r.ped, FALSE, -1);
+        PED::_RESTORE_PED_STAMINA(r.ped, 100.f);  // (0.69.3) whatever an older version took of the game's stamina, back
         if (r.catchState == 2) TASK::CLEAR_PED_TASKS(r.ped, FALSE, FALSE);
     }
+    g_stanceAt = -1;
     if (r.regenSet) PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(PLAYER::GET_PLAYER_INDEX(), 1.0f);
     if (alive(r.bike)) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(r.bike, 0.f);
     const int tier = r.tier;
@@ -910,7 +914,102 @@ void drawBar() {
 #include "people.inc"
 #include "body.inc"
 void moveOver() { g_move = Move{}, g_mood.ahead = 0, g_line[0] = g_line[1] = Said{}, g_squeeze = Squeeze{}, handsOff(), cfit::g_sitAmt.store(0.f), cfit::g_lapAmt.store(0.f), cfit::g_giveAmt.store(0.f), cfit::g_sideAmt.store(0.f), cfit::g_chestOn.store(0.f), cfit::g_armChest.store(0.f), cfit::g_legsAmt.store(0.f), cfit::g_wallAmt.store(0.f), cfit::g_backAmt.store(0.f), cfit::g_lieAmt.store(0.f), cfit::g_wheelAmt.store(0.f), cfit::g_peopleAmt.store(0.f), cfit::g_foldAmt.store(0.f), cfit::g_fullFirm.store(0.f), cfit::g_rockSide.store(0.f), cfit::g_rockFwd.store(0.f), cfit::g_stance.store(0.f); }
+// (0.69.2) Why running stops with a gun out: read-only, and on whether the mod is on or off. Each press of the run key on foot takes
+// the game's ped flags (0-499) and active tasks (0-599); 1.5 s later it says whether they run. A press that runs is kept; a press that
+// doesn't lists what differs from the last one that did. Nothing here changes anything in the game.
+void runProbe(const Ped& me) {
+    struct Snap { std::bitset<500> flag; std::bitset<600> task; double at = -1; int no = 0; uint32_t weapon = 0; bool armed = false, aim = false, act = false, duck = false, strafe = false, on = false, padOk = false, sprintCtl = false; float stick = 0, pad = 0; };
+    static Snap good, now;
+    static bool had = false, was = false, told = false;
+    static int no = 0, lines = 0;
+    if (!alive(me) || lines >= 250) return;
+    const bool down = runPressed(), foot = !PED::IS_PED_IN_ANY_VEHICLE(me, TRUE, FALSE, FALSE);
+    const bool runs = TASK::IS_PED_RUNNING(me) != FALSE || TASK::IS_PED_SPRINTING(me) != FALSE;
+    if (down && !was && foot && !runs && now.at < 0) {
+        if (!told) told = true, logf("run probe: reading the game's flags and tasks on each run press (0.69.5)");
+        now = Snap{};
+        now.at = g_now, now.no = ++no, now.on = g_enabled;
+        for (int i = 0; i < 500; ++i) now.flag[i] = PED::GET_PED_CONFIG_FLAG(me, i) != FALSE;
+        for (int i = 0; i < 600; ++i) now.task[i] = TASK::GET_IS_TASK_ACTIVE(me, i) != FALSE;
+        alignas(16) uint64_t w[2] = {};
+        WEAPON::GET_CURRENT_PED_WEAPON(me, reinterpret_cast<Any>(w), 0, TRUE);
+        now.weapon = uint32_t(w[0]);
+        now.armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, now.aim = PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) != FALSE;
+        now.act = PED::IS_PED_USING_ACTION_MODE(me) != FALSE, now.duck = PED::IS_PED_DUCKING(me) != FALSE, now.strafe = TASK::IS_PED_STRAFING(me) != FALSE;
+    }
+    was = down;
+    if (now.at < 0) return;
+    {   // (0.69.5) how far the stick is pushed: as the game reads it, and as the pad itself is (if it can be read)
+        const float lr = ctl("INPUT_MOVE_LR"), ud = ctl("INPUT_MOVE_UD");
+        now.stick = std::max(now.stick, std::sqrt(lr * lr + ud * ud));
+        VhPad pad;
+        if (getPadState(&pad)) {
+            const float x = pad.thumbLX / 32767.f, y = pad.thumbLY / 32767.f, m = std::sqrt(x * x + y * y);
+            if (m > 0.02f) now.padOk = true;
+            now.pad = std::max(now.pad, m);
+        }
+        now.sprintCtl = now.sprintCtl || pressed("INPUT_SPRINT");
+    }
+    if (!(runs || g_now - now.at > 1.5)) return;
+    auto list = [](const auto& a, const auto& b, char* o, size_t n) {  // set in a, not in b
+        size_t k = 0; o[0] = 0;
+        for (size_t i = 0; i < a.size() && k + 8 < n; ++i) if (a[i] && !b[i]) k += snprintf(o + k, n - k, " %d", int(i));
+        if (!k) snprintf(o, n, " -");
+    };
+    char fOn[400], fOff[400], tOn[400], tOff[400], padTxt[48];
+    if (now.padOk) snprintf(padTxt, sizeof padTxt, "%.2f on the pad", now.pad);
+    else snprintf(padTxt, sizeof padTxt, "the pad not readable");
+    if (had) list(now.flag, good.flag, fOn, sizeof fOn), list(good.flag, now.flag, fOff, sizeof fOff), list(now.task, good.task, tOn, sizeof tOn), list(good.task, now.task, tOff, sizeof tOff);
+    else snprintf(fOn, 4, " ?"), snprintf(fOff, 4, " ?"), snprintf(tOn, 4, " ?"), snprintf(tOff, 4, " ?");
+    ++lines, logf("run probe %d (mod %s): %s after %.1f s; weapon %08X, armed %d, aiming %d, action mode %d, ducking %d, strafing %d, walking %d, stick %s, "
+                  "wanted %.1f; stick %.2f as the game reads it, %s; the game's sprint control %s; against press %d that ran: flags on%s, off%s; tasks on%s, off%s", now.no, now.on ? "on" : "off", runs ? "runs" : "STILL WALKS",
+                  g_now - now.at, now.weapon, now.armed, now.aim, now.act, now.duck, now.strafe, int(TASK::IS_PED_WALKING(me) != FALSE), stickPushed() ? "pushed" : "not pushed",
+                  TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO(me), now.stick, padTxt, now.sprintCtl ? "seen" : "not seen", had ? good.no : 0, fOn, fOff, tOn, tOff);
+    if (runs) good = now, had = true;
+    now.at = -1;
+}
+
+// (0.69.3) Square (the pad's X) with someone within 3 m: whether a hit came of it, and how things were. Read-only, mod on or off.
+void meleeProbe(const Ped& me) {
+    struct Hit { double at = -1; int no = 0; float dist = 9; bool foe = false, armed = false, aim = false, act = false, on = false, inMelee = false; int catchSt = 0; float st = 0, stMax = 0; uint32_t weapon = 0; };
+    static Hit h;
+    static bool was = false;
+    static int no = 0, lines = 0;
+    if (!alive(me) || lines >= 60) return;
+    VhPad pad;
+    const bool down = getPadState(&pad) && (pad.buttons & 0x4000);
+    const bool hits = PED::IS_PED_RUNNING_MELEE_TASK(me) != FALSE || PED::IS_PED_PERFORMING_MELEE_ACTION(me, 0, 0) != FALSE;
+    if (down && !was && h.at < 0 && !PED::IS_PED_IN_ANY_VEHICLE(me, TRUE, FALSE, FALSE)) {
+        Hit n;
+        const Vector3 here = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+        forNearby(me, [&](const Ped& e) {
+            if (PED::IS_PED_DEAD_OR_DYING(e, TRUE)) return false;
+            const Vector3 q = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+            const float d = std::sqrt((q.x - here.x) * (q.x - here.x) + (q.y - here.y) * (q.y - here.y) + (q.z - here.z) * (q.z - here.z));
+            if (d < n.dist) n.dist = d, n.foe = PED::IS_PED_IN_COMBAT(e, me) != FALSE;
+            return false;
+        });
+        if (n.dist < 3.f) {
+            alignas(16) uint64_t w[2] = {};
+            WEAPON::GET_CURRENT_PED_WEAPON(me, reinterpret_cast<Any>(w), 0, TRUE);
+            n.weapon = uint32_t(w[0]), n.at = g_now, n.no = ++no, n.on = g_enabled;
+            n.armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, n.aim = PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) != FALSE;
+            n.act = PED::IS_PED_USING_ACTION_MODE(me) != FALSE, n.inMelee = PED::IS_PED_IN_MELEE_COMBAT(me) != FALSE, n.catchSt = g_run.catchState;
+            n.st = PED::_GET_PED_STAMINA(me), n.stMax = PED::_GET_PED_MAX_STAMINA(me);
+            h = n;
+        }
+    }
+    was = down;
+    if (h.at < 0 || !(hits || g_now - h.at > 1.0)) return;
+    ++lines, logf("melee probe %d (mod %s): %s after %.1f s; nearest %.1f m (%s), weapon %08X, armed %d, aiming %d, action mode %d, in melee %d, "
+                  "catching breath %d, scenario %d, game stamina %.0f/%.0f, speed %.1f m/s", h.no, h.on ? "on" : "off", hits ? "a hit came" : "NO HIT", g_now - h.at,
+                  h.dist, h.foe ? "fighting them" : "not fighting them", h.weapon, h.armed, h.aim, h.act, h.inMelee, h.catchSt, int(inScenario(me)), h.st, h.stMax,
+                  ENTITY::GET_ENTITY_SPEED(me));
+    h.at = -1;
+}
+
 void tick(const Ped& me, int who, double dtd) {
+    if (!g_profile && who >= 0) runProbe(me), meleeProbe(me);
     if (!g_on || !g_enabled || g_profile || who < 0 || !alive(me)) return off();
     const int s = g_testStage >= 0 ? g_testStage : stageOf(who);
     if (s < 0) return off();
@@ -1268,10 +1367,8 @@ void tick(const Ped& me, int who, double dtd) {
             if (gameUsed > r.breath + 2.f && (r.sitting || r.catchState == 2) && r.pushing)  // resting: the game's stamina comes back with breath
                 PED::_CHANGE_PED_STAMINA(me, (gameUsed - r.breath) / 100.f * r.gameMax);
             else if (gameUsed > r.breath) r.breath = gameUsed;  // the game's own drain counts as much
-            else if (r.pushing && r.breath - gameUsed > 2.f) {
-                PED::_CHANGE_PED_STAMINA(me, -(r.breath - gameUsed) / 100.f * r.gameMax);
-                r.pushedLast = true, r.usedBeforePush = gameUsed, r.pushTarget = r.breath;
-            }
+            // (0.69.3) breath is no longer pushed into the game's stamina: with it low, the game itself wouldn't run (9 of 75 at a press
+            // that walked), and it stayed low with the mod off. Being out of breath is ours alone now (the walk, then no sprint).
         }
         if (r.breath >= 99.5f && !r.recovering) {
             r.recovering = true;
@@ -1288,7 +1385,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (sprint && g_now >= r.nextLog) {
             r.nextLog = g_now + 3.0;
             logf("effects: sprinting: breath %.0f%% used, game stamina %.0f/%.0f (%s)", r.breath, r.gameSt, r.gameMax,
-                 sync ? (r.pushing ? "kept in step" : "read only") : (readable ? "not seen full yet" : "unreadable"));
+                 sync ? "read only" : (readable ? "not seen full yet" : "unreadable"));
         }
     } else {
         r.breath = 0, r.windedUntil = 0, r.recovering = false;
@@ -1680,7 +1777,9 @@ void tick(const Ped& me, int who, double dtd) {
             };
             if (r.recovering && r.catchState == 0 && s >= g_cfg.catchFrom && r.breath > g_cfg.recoverTo + 5.f) r.catchState = 1;
             if (r.catchState == 0) r.leisure = r.atWall = r.wallTired = false;
-            const bool still = foot && !swim && !special && !input && speed < 1.f && !PED::IS_PED_IN_MELEE_COMBAT(me) && !PLAYER::IS_PLAYER_FREE_AIMING(player);
+            // (0.69.4) a weapon in the hands: never a rest (the game put the gun away for it, and they stood up), and a rest under way ends
+            const bool gunOut = WEAPON::IS_PED_ARMED(me, 7) != FALSE;
+            const bool still = foot && !swim && !special && !input && !gunOut && speed < 1.f && !PED::IS_PED_IN_MELEE_COMBAT(me) && !PLAYER::IS_PLAYER_FREE_AIMING(player);
             if (still) { if (r.stillSince < 0) r.stillSince = g_now; }
             else r.stillSince = -1;
             // by choice, out of breath or not: asked for (Tools), or standing beside a wall long enough
@@ -1708,7 +1807,7 @@ void tick(const Ped& me, int who, double dtd) {
                 };
                 if (r.turnAt >= 0) {  // turning first: from the right side the game plays its way in
                     const float left = std::fabs(turnTo(ENTITY::GET_ENTITY_HEADING(me) * kRad, turnTo_.heading));
-                    if (input || !foot || limpBody || g_now < r.fightUntil) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE), r.turnAt = -1, r.catchState = r.leisure ? 0 : 1;
+                    if (input || gunOut || !foot || limpBody || g_now < r.fightUntil) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE), r.turnAt = -1, r.catchState = r.leisure ? 0 : 1;
                     else if (left < 12.f || g_now - r.turnAt > 2.2) atTheWall(turnTo_);
                 } else if (!r.recovering && !r.leisure) r.catchState = 0;
                 else if (r.leisure && (input || r.stillSince < 0)) r.catchState = 0;
@@ -1763,9 +1862,9 @@ void tick(const Ped& me, int who, double dtd) {
                 }
                 if (known()) r.catchGone = -1;
                 else if (r.catchGone < 0) r.catchGone = g_now;
-                if (input) {
-                    leave(g_now < r.fightUntil);
-                    logf("effects: catching breath left by the player after %.1f s (breath %.0f%% used)", t, r.breath);
+                if (input || gunOut) {
+                    leave(gunOut || g_now < r.fightUntil);
+                    logf("effects: catching breath left %s after %.1f s (breath %.0f%% used)", gunOut ? "for the weapon in the hands" : "by the player", t, r.breath);
                 } else if (r.catchLow && g_now < r.fightUntil) {
                     leave(true);
                     logf("effects: catching breath: up from the ground after %.1f s: a fight", t);
@@ -1845,7 +1944,7 @@ void tick(const Ped& me, int who, double dtd) {
             static int lines = 0, no = 0;
             const float wants = TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO(me);
             const bool enters = PED::IS_PED_GETTING_INTO_A_VEHICLE(me) != FALSE || !foot;
-            if (down && !r.runWas && foot && !swim && lines < 120) {
+            if (down && !r.runWas && foot && !swim && lines < 400) {
                 for (Press& p : P) if (p.at < 0) {
                     VhPad pad;
                     p = Press{};
@@ -1872,6 +1971,21 @@ void tick(const Ped& me, int who, double dtd) {
                               runs ? "runs" : p.enters ? "getting into a vehicle" : "STILL WALKS", t, p.wants, p.top, p.fast, p.cap, p.rate, p.stick ? "pushed" : "not pushed", p.seen, p.inside,
                               std::min(p.scene, 9999.0), p.foes, p.armed, p.aim, p.melee, p.action, int(special), r.catchState, int(g_inCover));
                 p.at = -1;
+            }
+        }
+        // (0.69.1) With a gun out and not in the combat stance, the game only walks (the log of 40 presses: armed, not aiming, action
+        // mode off: none ran, mod on or off). The run key then puts the stance on, so they run; off again once the gun is away or 20 s
+        // after the last press. Aiming is left alone: it walks on purpose.
+        {
+            const bool armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, aims = PLAYER::IS_PLAYER_FREE_AIMING(player) != FALSE;
+            if (down && !r.runWas && can && armed && !aims && !run && !sprint && !PED::IS_PED_USING_ACTION_MODE(me)) {
+                PED::SET_PED_USING_ACTION_MODE(me, TRUE, -1), g_stanceAt = g_now;
+                static int told = 0;
+                if (told++ < 20) logf("run key: a gun out, not in the combat stance: put on, so they can run");
+            } else if (down && g_stanceAt >= 0) g_stanceAt = g_now;
+            if (g_stanceAt >= 0 && (!armed || g_now - g_stanceAt > 20.0 || !foot)) {
+                if (alive(me)) PED::SET_PED_USING_ACTION_MODE(me, FALSE, -1);
+                g_stanceAt = -1;
             }
         }
         r.runWas = down;
@@ -2194,7 +2308,7 @@ void txtStamina(void*, char* o, uint32_t n) {
     const Run& r = g_run;
     if (!g_on || !g_enabled || g_profile || !r.ped.valid()) return (void)snprintf(o, n, "-");
     if (!(r.gameMax > 1.f && r.gameMax < 100000.f)) return (void)snprintf(o, n, "can't be read: breath alone");
-    snprintf(o, n, "%.0f of %.0f%s", r.gameSt, r.gameMax, !r.staminaTrusted ? " (not seen full yet)" : r.pushing ? ", kept with breath" : ", read only");
+    snprintf(o, n, "%.0f of %.0f%s", r.gameSt, r.gameMax, !r.staminaTrusted ? " (not seen full yet)" : ", read only");
 }
 void txtSummary(void*, char* o, uint32_t n) {
     const int s = g_run.stage >= 0 ? g_run.stage : stageOf(g_pedWho >= 0 ? g_pedWho : LUCIA);

@@ -17,9 +17,11 @@ const FoodRow* row(uint32_t id) {
     const FoodRow* e = std::lower_bound(std::begin(kFood), std::end(kFood), id, [](const FoodRow& r, uint32_t i) { return r.id < i; });
     return id && e != std::end(kFood) && e->id == id ? e : nullptr;
 }
+// (0.69.0) the table's numbers count three quarters: 1000 kcal was a sandwich and a soda. The player's own (foods.ini) as they are.
+constexpr float kTableBy = 0.75f;
 float kcal(const FoodRow& r) {
     const auto it = g_own.find(r.key);
-    return float(it != g_own.end() ? it->second : r.kcal);
+    return it != g_own.end() ? float(it->second) : std::round(float(r.kcal) * kTableBy);
 }
 void inHand(uint32_t id, double now) {  // called about twice a second while something is in their hands
     if (!id) return;
@@ -37,10 +39,13 @@ const char* tasteName(int t) {
 // ---- foods.ini: made once, for the player to change
 void loadOwn() {
     const std::string path = g_dir + "foods.ini";
-    std::map<std::string, int> all;
-    for (const FoodRow& r : kFood) all.emplace(r.key, r.kcal);
+    std::map<std::string, int> all, old;  // (0.69.0) all: the numbers now; old: the table's before 0.69.0, not the player's either
+    for (const FoodRow& r : kFood) all.emplace(r.key, int(std::lround(r.kcal * kTableBy))), old.emplace(r.key, r.kcal);
     g_own.clear();
-    const auto kv = readIni(path);
+    auto kv = readIni(path);
+    bool mine = false;
+    for (const auto& e : kv) if (const auto it = all.find(e.first); it != all.end() && strtol(e.second.c_str(), nullptr, 10) != it->second && strtol(e.second.c_str(), nullptr, 10) != old[e.first]) mine = true;
+    if (!mine) kv.clear();  // none of the player's own: written again with the numbers now
     if (kv.empty()) {
         std::map<std::string, const char*> name;
         for (const FoodRow& r : kFood) name.emplace(r.key, r.name);
@@ -52,7 +57,7 @@ void loadOwn() {
     for (const auto& e : kv) {
         const auto it = all.find(e.first);
         const long v = strtol(e.second.c_str(), nullptr, 10);
-        if (it != all.end() && v != it->second && v >= 0 && v <= 10000) g_own[e.first] = int(v);
+        if (it != all.end() && v != it->second && v != old[e.first] && v >= 0 && v <= 10000) g_own[e.first] = int(v);
     }
     if (!g_own.empty()) logf("food: %d calorie value(s) of your own from foods.ini", int(g_own.size()));
 }

@@ -8,6 +8,30 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
+## 0.70.0 (installed 2026-12-22)
+- 🔵 A performance report in the log: every 10 s for the first 5 minutes, then every minute. The tick's time and its calls into the game per frame (average and most), split by part; calls made outside the tick; the two hooks in the game's animation workers (how often, how long); and the natives called most. Every call is counted where it enters ViceHook; nothing about the calls changes.
+
+## 0.69.5 (installed 2026-12-22)
+- 🔵 The run probe also logs how far the stick is pushed as the game reads it (and on the pad, where it can be read) and whether the game's sprint control saw the press; it keeps logging for 250 presses, and the run-key log for 400.
+
+## 0.69.4 (installed 2026-12-22)
+- 🔵 Catching breath never starts with a weapon in the hands, and one under way ends at once (the quick way out) when a weapon comes out. Before, drawing a gun while exhausted let the rest begin: the game put the gun away and the character stood up for it.
+
+## 0.69.3 (installed 2026-12-22)
+- 🔵 Breath no longer drains the game's own stamina. With it low the game itself refused to run (9 of 75 at a press that walked), and it stayed low with the mod switched off. Being out of breath is the mod's own effect now (the short walk, then no sprint), and switching the mod off fills the game's stamina again.
+- 🔵 A read-only melee probe: Square with someone within 3 m logs whether a hit came of it, with the distance, weapon, stance, stamina and whether they were catching breath.
+
+## 0.69.2 (installed 2026-12-22)
+- 🔵 A read-only run probe, working with the mod on or off: each run press on foot records the game's ped flags and active tasks, and a press that doesn't run lists what differs from the last one that did. It changes nothing in the game.
+
+## 0.69.1 (installed 2026-12-22)
+- 🔵 Running with a gun out. The log of 40 presses: with a gun out and not in the combat stance, the game only walks, whether the mod is on or off. Pressing run now puts the combat stance on, so they run; it goes off again once the gun is away or 20 s after the last press. Aiming still walks.
+
+## 0.69.0 (installed 2026-12-22)
+- 🔵 Food fills by what it is, not only by its calories. Meat, bread and fish fill most, then fruit and juice, then fried and salty food; sweets fill less, fizzy drinks and alcohol less again, coffee and tea little, water a bit. A sandwich and a soda now fill about 45% at Chubby 4 (was 26%).
+- 🔵 The built-in calorie numbers count three quarters (a sandwich 360, a soda 170). foods.ini is written again with the new numbers if it holds none of your own; your own numbers stay as they are.
+- 🔵 The stomach keeps its calories apart from the room they take, and gives them up as it empties.
+
 ## 0.68.0 (installed 2026-12-22)
 - 🔵 Sleep quality, 0 to 100 each night. It comes from the hours (7 to 10 is best), snoring (likelier the heavier they are), a heavy meal or hunger at bedtime, the mood and strain then, sore feet, and whether it's their own bed. A good night: breath comes back faster and lasts longer, a little more from training, a better mood. A bad night: slower (most before noon), short of breath, more cravings and stumbles, jokes sting more. Both fade by evening. The notice says why; the status icon shows the quality.
 - 🔵 Mood as a hub. Every change is booked by where it came from (food, people, the body, rest and sleep, activity, looks and size). New inputs: too full, sweaty for long, being at home, a goal reached, the scale each night. New effects: faster when happy, how long breath lasts, stumbles, training, the night's sleep.

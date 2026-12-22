@@ -30,6 +30,28 @@
 #define WS_ID "living-large"  // the addon's id and its data folder's name (0.66.0; until then "heavy-weight": bringOver() copies it once)
 #endif
 #include "kerosene_addon.h"
+// (0.70.0) Every call into the game goes through nativeInit: counted here, all of them and each native by itself, for the
+// performance report (perfReport below). Nothing else about the calls changes.
+#include <atomic>
+#include "main.h"
+namespace callcount {
+constexpr uint32_t kSlots = 2048;
+std::atomic<uint64_t> g_total{0};
+std::atomic<uint64_t> g_id[kSlots];
+std::atomic<uint32_t> g_n[kSlots];
+inline void note(uint64_t id) {
+    g_total.fetch_add(1, std::memory_order_relaxed);
+    const uint32_t h = uint32_t((id * 0x9E3779B97F4A7C15ull) >> 53);
+    for (uint32_t k = 0; k < 32; ++k) {
+        const uint32_t i = (h + k) & (kSlots - 1);
+        uint64_t cur = g_id[i].load(std::memory_order_relaxed);
+        if (cur == 0 && g_id[i].compare_exchange_strong(cur, id)) cur = id;
+        if (cur == id) { g_n[i].fetch_add(1, std::memory_order_relaxed); return; }
+    }
+}
+}  // namespace callcount
+inline void llNativeInit(uint64_t id) { callcount::note(id); nativeInit(id); }
+#define nativeInit(id) llNativeInit(id)
 #include "natives.h"
 
 #include <windows.h>
@@ -50,6 +72,7 @@
 #include <vector>
 #include <array>
 #include <atomic>
+#include <bitset>
 
 namespace {
 
@@ -5829,21 +5852,40 @@ void copyFaulted() {
     g_copyFault.store(true);
     g_ownLock.clear(std::memory_order_release);
 }
-void poseJobCb(uintptr_t job) {
-    if (g_copyFault.load(std::memory_order_relaxed)) return;
+// (0.70.0) the time the two hooks take in the game's animation workers, for the performance report
+std::atomic<uint64_t> g_hookN[2], g_hookTicks[2], g_hookMax[2];
+struct HookTime {
+    int k; int64_t t0 = perf::ticks();
+    ~HookTime() {
+        const uint64_t d = uint64_t(perf::ticks() - t0);
+        g_hookN[k].fetch_add(1, std::memory_order_relaxed), g_hookTicks[k].fetch_add(d, std::memory_order_relaxed);
+        uint64_t m = g_hookMax[k].load(std::memory_order_relaxed);
+        while (d > m && !g_hookMax[k].compare_exchange_weak(m, d)) {}
+    }
+};
+void poseJobGuarded(uintptr_t job) {
     __try {
         poseJob(job);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         copyFaulted();
     }
 }
-void copyJobCb(uintptr_t job) {
-    if (g_copyFault.load(std::memory_order_relaxed)) return;
+void copyJobGuarded(uintptr_t job) {
     __try {
         copyJob(job);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         copyFaulted();
     }
+}
+void poseJobCb(uintptr_t job) {
+    if (g_copyFault.load(std::memory_order_relaxed)) return;
+    HookTime h{0};
+    poseJobGuarded(job);
+}
+void copyJobCb(uintptr_t job) {
+    if (g_copyFault.load(std::memory_order_relaxed)) return;
+    HookTime h{1};
+    copyJobGuarded(job);
 }
 
 // What a stage gets of a number of the body at Max: from nothing at the game's Max on.
@@ -7992,7 +8034,73 @@ bool stillTick() {
     if (still != was && told < 60) ++told, logf(still ? "still: the game's time stands: breathing and all the rest stop" : "still: the game's time goes on");
     return was = still;
 }
-void tick(void*, double dt) {
+// (0.70.0) The performance report: every 10 s for the first 5 minutes, then every minute. Per frame of the game (one tick of ours):
+// the time and the calls into the game, the whole tick and its parts; calls made outside the tick (other threads, hooks); and the
+// natives called most, by their id.
+double g_frameMs[6] = {};
+uint64_t g_frameCalls[6] = {};
+bool g_frameParts = false;
+void tickBody(void*, double dt);
+void tick(void* u, double dt) {
+    struct Win { int frames = 0, parted = 0; double ms = 0, msMax = 0, partMs[6] = {}, partMax[6] = {}, at = -1; uint64_t calls = 0, callsMax = 0, partCalls[6] = {}, outside = 0; };
+    static Win w;
+    static uint64_t lastEnd = callcount::g_total.load();
+    static int reports = 0;
+    const uint64_t c0 = callcount::g_total.load(std::memory_order_relaxed);
+    w.outside += c0 - lastEnd;
+    const int64_t t0 = perf::ticks();
+    g_frameParts = false;
+    tickBody(u, dt);
+    const double ms = perf::msOf(perf::ticks() - t0);
+    const uint64_t c1 = callcount::g_total.load(std::memory_order_relaxed), calls = c1 - c0;
+    lastEnd = c1;
+    if (w.at < 0) w.at = g_now;
+    ++w.frames, w.ms += ms, w.msMax = std::max(w.msMax, ms), w.calls += calls, w.callsMax = std::max(w.callsMax, calls);
+    if (g_frameParts) {
+        ++w.parted;
+        for (int i = 0; i < 6; ++i) w.partMs[i] += g_frameMs[i], w.partMax[i] = std::max(w.partMax[i], g_frameMs[i]), w.partCalls[i] += g_frameCalls[i];
+    }
+    const double span = g_now - w.at, every = reports < 30 ? 10.0 : 60.0;
+    if (span < every || w.frames < 2) return;
+    ++reports;
+    const double f = double(w.frames);
+    logf("perf: %.0f s, %d frames (%.0f a second): a tick %.2f ms on average, %.2f at most; %.0f calls into the game a frame on average, %llu at most, "
+         "%.0f a second; outside the tick %.0f a second", span, w.frames, f / span, w.ms / f, w.msMax, double(w.calls) / f, (unsigned long long)w.callsMax,
+         double(w.calls) / span, double(w.outside) / span);
+    if (w.parted > 0) {
+        static const char* kPart[6] = {"effects", "lifestyle", "body", "doubles", "bones", "the rest"};
+        char b[480];
+        size_t k = 0;
+        for (int i = 0; i < 6 && k < sizeof b; ++i)
+            k += snprintf(b + k, sizeof b - k, "%s%s %.2f ms (%.2f at most), %.0f calls", i ? "; " : "", kPart[i], w.partMs[i] / w.parted, w.partMax[i],
+                          double(w.partCalls[i]) / w.parted);
+        logf("perf: a frame in parts (%d of %d frames got that far): %s", w.parted, w.frames, b);
+    }
+    {   // the game's animation workers: our two hooks there, how often and how long
+        double n[2], ms[2], mx[2];
+        for (int k = 0; k < 2; ++k)
+            n[k] = double(cfit::g_hookN[k].exchange(0)), ms[k] = perf::msOf(int64_t(cfit::g_hookTicks[k].exchange(0))), mx[k] = perf::msOf(int64_t(cfit::g_hookMax[k].exchange(0)));
+        logf("perf: in the game's animation workers: posing %.0f a second (%.1f a frame), %.3f ms each on average, %.3f at most, %.2f ms a frame in all; "
+             "copying %.0f a second (%.1f a frame), %.3f ms each, %.3f at most, %.2f ms a frame in all", n[0] / span, n[0] / f, n[0] ? ms[0] / n[0] : 0, mx[0], ms[0] / f,
+             n[1] / span, n[1] / f, n[1] ? ms[1] / n[1] : 0, mx[1], ms[1] / f);
+    }
+    {   // the natives called most, a second, then counted afresh
+        struct Top { uint64_t id; uint32_t n; } top[16] = {};
+        for (uint32_t i = 0; i < callcount::kSlots; ++i) {
+            const uint32_t n = callcount::g_n[i].exchange(0, std::memory_order_relaxed);
+            if (!n) continue;
+            const uint64_t id = callcount::g_id[i].load(std::memory_order_relaxed);
+            for (int j = 0; j < 16; ++j) if (n > top[j].n) { for (int m = 15; m > j; --m) top[m] = top[m - 1]; top[j] = Top{id, n}; break; }
+        }
+        char b[480];
+        size_t k = 0;
+        for (int j = 0; j < 16 && top[j].n && k < sizeof b; ++j) k += snprintf(b + k, sizeof b - k, "%s%016llX %.0f", j ? ", " : "", (unsigned long long)top[j].id, top[j].n / span);
+        logf("perf: the natives called most, a second: %s", b);
+    }
+    w = Win{};
+}
+
+void tickBody(void*, double dt) {
     g_tickThread = GetCurrentThreadId();
     menuTickOver();
     g_now += dt;
@@ -8041,11 +8149,18 @@ void tick(void*, double dt) {
     struct Parts {
         int64_t from = perf::ticks(), last = from;
         double ms[6] = {};
-        void mark(int i) { const int64_t n = perf::ticks(); ms[i] += perf::msOf(n - last), last = n; }
+        uint64_t cl = callcount::g_total.load(std::memory_order_relaxed), calls[6] = {};
+        void mark(int i) {
+            const int64_t n = perf::ticks();
+            const uint64_t c = callcount::g_total.load(std::memory_order_relaxed);
+            ms[i] += perf::msOf(n - last), last = n, calls[i] += c - cl, cl = c;
+        }
         ~Parts() {
             static int logs = 0;
             static double next = 0;
             mark(5);
+            for (int i = 0; i < 6; ++i) g_frameMs[i] = ms[i], g_frameCalls[i] = calls[i];
+            g_frameParts = true;
             const double all = perf::msOf(last - from);
             if (all < 5.0 || logs >= 40 || g_now < next) return;
             ++logs, next = g_now + 5.0;
@@ -8830,7 +8945,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.68.0");
+    snprintf(out->version, sizeof out->version, "0.70.0");
     return KEROSENE_OK;
 }
 
@@ -8982,7 +9097,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.68.0 started (data: %s)", dir);
+    logf("Living Large 0.70.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

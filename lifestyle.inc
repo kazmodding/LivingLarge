@@ -72,7 +72,7 @@ void saveLife() {
         const std::string p = std::string("current.") + whoKey(w);
         f << p << ".cond=" << g_cond[w] << "\n" << p << ".effort=" << t.effort << "\n" << p << ".points=" << t.points << "\n"
           << p << ".burn=" << t.burn << "\n" << p << ".burn_yesterday=" << t.burnYesterday << "\n" << p << ".metres=" << t.metres << "\n" << p << ".sore=" << fx::g_tired[w].sore << "\n" << p << ".chafe=" << fx::g_tired[w].chafe << "\n" << p << ".deep=" << fx::g_tired[w].deep << "\n"
-          << p << ".sprint=" << t.sprint << "\n" << p << ".swim=" << t.swim << "\n" << p << ".eaten=" << t.eaten << "\n" << p << ".used=" << t.used << "\n" << p << ".kg=" << g_bodyOf[w].kg << "\n" << p << ".stomach=" << g_bodyOf[w].stomach << "\n"
+          << p << ".sprint=" << t.sprint << "\n" << p << ".swim=" << t.swim << "\n" << p << ".eaten=" << t.eaten << "\n" << p << ".used=" << t.used << "\n" << p << ".kg=" << g_bodyOf[w].kg << "\n" << p << ".stomach=" << g_bodyOf[w].stomach << "\n" << p << ".energy=" << g_bodyOf[w].energy << "\n"
           << p << ".stretched=" << g_bodyOf[w].grown << "\n" << p << ".stuffed=" << g_bodyOf[w].times << "\n" << p << ".stuffed_now=" << int(g_bodyOf[w].was) << "\n"
           << p << ".played=" << (t.played ? 1 : 0) << "\n" << p << ".streak=" << g_work[w].streak << "\n" << p << ".streak_day=" << g_work[w].lastDay << "\n"
           << p << ".workouts=" << g_work[w].today << "\n" << p << ".workouts_day=" << g_work[w].todayDay << "\n" << p << ".mirror_day=" << g_mirrorDay[w] << "\n";
@@ -123,7 +123,7 @@ void loadLife() {
         const std::string p = std::string("current.") + whoKey(w);
         g_cond[w] = std::min(100.f, num(p + ".cond", -1));
         t.effort = num(p + ".effort", 0), t.points = num(p + ".points", 0), t.burn = num(p + ".burn", 0), t.burnYesterday = num(p + ".burn_yesterday", 0);
-        t.eaten = num(p + ".eaten", 0), t.used = num(p + ".used", 0), g_bodyOf[w].kg = num(p + ".kg", -1), g_bodyOf[w].stomach = std::max(0.f, num(p + ".stomach", 0));
+        t.eaten = num(p + ".eaten", 0), t.used = num(p + ".used", 0), g_bodyOf[w].kg = num(p + ".kg", -1), g_bodyOf[w].stomach = std::max(0.f, num(p + ".stomach", 0)), g_bodyOf[w].energy = num(p + ".energy", -1);
         g_bodyOf[w].grown = std::max(0, std::min(10, int(num(p + ".stretched", 0)))), g_bodyOf[w].times = std::max(0, std::min(20, int(num(p + ".stuffed", 0)))), g_bodyOf[w].was = num(p + ".stuffed_now", 0) != 0;
         fx::g_tired[w].sore = std::min(100.f, std::max(0.f, num(p + ".sore", 0))), fx::g_tired[w].chafe = std::min(100.f, std::max(0.f, num(p + ".chafe", 0)));
         fx::g_tired[w].deep = std::min(100.f, std::max(fx::g_tired[w].sore, num(p + ".deep", 0)));
@@ -169,7 +169,7 @@ void load(int slot) {
     for (int w = 0; w < 2; ++w) {
         g_cond[w] = it != g_slots.end() ? it->second.cond[w] : -1.f;
         g_today[w] = Today{}, fx::g_tired[w] = fx::Tired{};
-        g_bodyOf[w].kg = it != g_slots.end() ? it->second.kg[w] : -1.f, g_bodyOf[w].stomach = it != g_slots.end() ? std::max(0.f, it->second.stomach[w]) : 0.f;
+        g_bodyOf[w].kg = it != g_slots.end() ? it->second.kg[w] : -1.f, g_bodyOf[w].stomach = it != g_slots.end() ? std::max(0.f, it->second.stomach[w]) : 0.f, g_bodyOf[w].energy = -1.f;
         if (it != g_slots.end()) g_bodyOf[w].grown = it->second.grown[w], g_bodyOf[w].times = it->second.times[w], g_bodyOf[w].was = it->second.was[w] != 0;
         else g_bodyOf[w].grown = g_bodyOf[w].times = 0, g_bodyOf[w].was = false;
         g_kgStage[w] = -1, g_effortKcal[w] = 0;
@@ -358,7 +358,7 @@ void onBigMeal(void*) {
     const int s = fx::g_run.stage;
     if (g_kcalOn) {
         const int w = pageWho();
-        if (stageOf(w) >= 0) ate(w, 0.6f * kcal::room(stageOf(w)), 0.1f);
+        if (stageOf(w) >= 0) ate(w, 0.45f * kcal::room(stageOf(w)), 0.1f, 0.6f * kcal::room(stageOf(w)));
         return;
     }
     if (s <= kVanillaMax) return notifyf("Living Large: no food coma below Chubby 1");

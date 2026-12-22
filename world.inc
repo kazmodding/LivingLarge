@@ -311,7 +311,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
             ENTITY::APPLY_FORCE_TO_ENTITY(c.e, 1, vec3(-f.x * 2.6f, -f.y * 2.6f, 1.2f), vec3(0.f, 0.f, 0.3f), 0, FALSE, TRUE, TRUE, FALSE, TRUE);
         }
         TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
-        Mood::add(g_kept[moodWho(who)], -6.f), snicker(me, here, Ped{}, 0.95f, 0.8);
+        Mood::add(g_kept[moodWho(who)], -6.f * Mood::hurtBy(g_kept[moodWho(who)], g_now), SRC_LOOKS), snicker(me, here, Ped{}, 0.95f, 0.8);
         if (on(NOTICES)) notifyf("Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");
         logf("furniture: it gives way after %.0f s", g_now - c.since);
         g_chairCalm = g_now + 240.0, c.sitOn = g_now + 0.15;

@@ -6,8 +6,23 @@
 //   diet       calories short for long: weak, hungry, low
 //   strain     the long run: heavy days, overeating and no effort add up, effort takes it away again
 //   snug       an outfit remembers the weight it was first worn at
+//   (0.67.0) the hub: sleep has a quality (0-100) from the hours, the weight, a full stomach, the mood and strain at bedtime and where they
+//              slept; it lifts or drags the next day (breath, pace in the morning, cravings, stumbles, training, mood) and fades towards
+//              evening. Feelings About Gaining (each character) decide what size, a gain or a loss, jokes and kind words do to the mood. The
+//              mood in turn reaches pace, breath, stumbles, cravings, training, the night's sleep, what strangers say, the mirror and the
+//              messages. Every change is booked under where it came from, so the Mood page shows what moves it.
 int g_moodBy = 100, g_crave = 100, g_diet = 100, g_health = 100, g_sleepBy = 100, g_stumble = 100, g_snug = 100;
-struct Kept { float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false; };  // (kept in mood.ini, per character)
+enum Src { SRC_FOOD, SRC_PEOPLE, SRC_BODY, SRC_REST, SRC_ACTIVE, SRC_LOOKS, SRC_OTHER, SRCS };
+const char* const kSrcName[SRCS] = {"food", "people", "the body", "rest and sleep", "activity", "looks and size", "settling, and the rest"};
+enum Attitude { LOVES, MIXED, SELF_CONSCIOUS };
+int g_att[2] = {MIXED, MIXED};  // Feelings About Gaining, Jason and Lucia (moodWho order)
+struct Kept {  // (kept in mood.ini, per character)
+    float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false;
+    float sleep = 65;               // (0.67.0) last night's quality
+    double wokeAt = -1e9;           // when (g_now), not kept: after a load the night is half worn off
+    float pull[SRCS] = {};          // what moved the mood lately, fading over a quarter of an hour; not kept
+    int att = MIXED;                // Feelings About Gaining, filled in by people.inc each update
+};
 
 struct Feels {
     double t = 0;
@@ -15,6 +30,8 @@ struct Feels {
     bool counts = false;                   // Weight and Calories is on: full is known
     bool burst = false;                    // this outfit has already lost a button or a seam (0.50.1): only once
     bool runs = false, winded = false, comfy = false, foot = false, special = false;
+    bool home = false;                     // (0.67.0) at a home they slept in
+    float sweat = 0;                       // (0.67.0) 0-100
     int hour = 12;
     float craveMore = 1;                   // (0.61.0) perks: cravings this much more often
 };
@@ -33,7 +50,39 @@ struct Mood {
     bool craveSaid = false, hit = false;   // hit: the last meal was what they wanted
     static float to01(float x) { return std::isfinite(x) ? std::min(1.f, std::max(0.f, x)) : 0.f; }
     static float by(int pct) { return std::min(2.f, std::max(0.f, pct / 100.f)); }
-    static void add(Kept& k, float x) { k.mood = std::isfinite(x) ? std::min(100.f, std::max(0.f, k.mood + x)) : k.mood; }
+    static void add(Kept& k, float x, int src = SRC_OTHER) {
+        if (!std::isfinite(x)) return;
+        const float was = k.mood;
+        k.mood = std::min(100.f, std::max(0.f, k.mood + x));
+        k.pull[std::min(SRCS - 1, std::max(0, src))] += k.mood - was;
+    }
+    // (0.67.0) last night, -1 to 1 (bad to good), wearing off over the day: a third is left by evening
+    static float rested(const Kept& k, double now) {
+        const float fade = 1.f - 0.65f * to01(float(now - k.wokeAt) / 2880.f), s = std::min(1.f, g_sleepBy / 100.f);
+        return (to01((k.sleep - 60.f) / 40.f) - to01((50.f - k.sleep) / 50.f) * by(g_sleepBy) / std::max(0.01f, s)) * fade * s;
+    }
+    static float goodSleep(const Kept& k, double now) { return std::max(0.f, rested(k, now)); }
+    static float badSleep(const Kept& k, double now) { return std::max(0.f, -rested(k, now)); }
+    // (0.67.0) where the mood settles by itself, and its parts (for the page)
+    struct Home { float day, tight, strain, diet, sleep, size, all; };
+    static Home homeOf(const Kept& k, float tight, float diet, float part, double now) {
+        Home h;
+        h.day = k.day, h.tight = -10.f * tight * (k.att == LOVES ? 0.5f : k.att == SELF_CONSCIOUS ? 1.4f : 1.f), h.strain = -0.10f * k.strain, h.diet = -14.f * diet;
+        h.sleep = 5.f * goodSleep(k, now) - 6.f * badSleep(k, now);
+        h.size = part > 0 ? (k.att == LOVES ? 4.f : k.att == SELF_CONSCIOUS ? -6.f : 0.f) * part : 0.f;
+        h.all = 55.f + h.day + h.tight + h.strain + h.diet + h.sleep + h.size;
+        return h;
+    }
+    // (0.67.0) the mood's reach, -1 low to 1 high, with Mood Shows
+    static float tone(const Kept& k) { return (k.mood - 50.f) / 50.f * by(g_moodBy); }
+    // training counts this much: a good mood and a good night help, a low mood and a bad night hold it back
+    static float trainBy(const Kept& k, double now) {
+        const float m = tone(k);
+        return std::max(0.5f, 1.f + 0.15f * to01(m) - 0.15f * to01(-m) + 0.15f * goodSleep(k, now) - 0.20f * badSleep(k, now));
+    }
+    // jokes hurt this much, kind words lift this much
+    static float hurtBy(const Kept& k, double now) { return (k.att == LOVES ? 0.6f : k.att == SELF_CONSCIOUS ? 1.4f : 1.f) * (1.f + 0.3f * badSleep(k, now)); }
+    static float liftBy(const Kept& k) { return k.att == LOVES ? 1.3f : k.att == SELF_CONSCIOUS ? 0.85f : 1.f; }
     bool craves(double t) const { return t < craveUntil; }
     // What to want: the favourite one time in three, else by the time of day, never the same taste twice running. Two dice.
     void pickCraving(bool hasFav, int hour, float a, float b) {
@@ -49,17 +98,17 @@ struct Mood {
     float fed(Kept& k, double t, float kc, bool isFav, float full, int taste = 0, int again = 0) {  // again: how often the same thing just before
         const float was = k.mood, big = to01(kc / 500.f);
         if (k.mood < 45.f) {  // comfort eating
-            add(k, 10.f * big);
+            add(k, 10.f * big, SRC_FOOD);
             regret = std::min(16.f, regret + 10.f * big), regretAt = t + 240.0;
-        } else add(k, (again >= 2 && !isFav ? 0.5f : 2.f) * big);  // (the same thing again and again: little joy in it)
+        } else add(k, (again >= 2 && !isFav ? 0.5f : 2.f) * big, SRC_FOOD);  // (the same thing again and again: little joy in it)
         hit = false;
         if (craves(t)) {
             const bool wanted = craveFor ? (taste & craveFor) != 0 : isFav;
-            if (wanted) add(k, 8.f + 6.f * to01(1.f - float(craveUntil - t) / 480.f)), hit = true;  // (the longer they waited, the better)
-            else if (isFav) add(k, 5.f), hit = true;
+            if (wanted) add(k, 8.f + 6.f * to01(1.f - float(craveUntil - t) / 480.f), SRC_FOOD), hit = true;  // (the longer they waited, the better)
+            else if (isFav) add(k, 5.f, SRC_FOOD), hit = true;
             else craveUntil -= std::min(150.0, kc * 0.3);  // something else takes the edge off
             if (hit || craveUntil <= t) craveUntil = -1, craveNext = t + 900.0;
-        } else if (isFav) add(k, again >= 2 ? 2.f : 5.f);
+        } else if (isFav) add(k, again >= 2 ? 2.f : 5.f, SRC_FOOD);
         k.deficit = std::max(0.f, k.deficit - kc);
         if (full > 0.45f && full < 0.95f) contentUntil = t + 60.0, sigh = true;
         return k.mood - was;
@@ -81,22 +130,27 @@ struct Mood {
         const float size = n.part > 0 ? 0.35f + 0.65f * n.part : 0.f, diet = n.counts ? starved(k) : 0.f, hungry = n.counts ? to01((0.06f - n.full) / 0.06f) : 0.f;
         auto chance = [&](float perSecond, float die) { return die < perSecond * dt; };
         // where the mood goes by itself
-        const float home = 55.f + k.day - 10.f * n.tight - 0.10f * k.strain - 14.f * diet - (k.badNight ? 5.f : 0.f);
-        k.mood += (home - k.mood) * (1.f - std::exp(-dt / 600.f));
-        add(k, dt * ((n.winded ? -0.10f : 0.f) + (n.sore > 60.f ? -0.02f : 0.f) - 0.02f * hungry + (n.comfy ? 0.05f : 0.f) + (n.runs && !n.winded ? 0.02f : 0.f)));
+        for (float& p : k.pull) p *= std::exp(-dt / 900.f);
+        const float good = goodSleep(k, n.t), bad = badSleep(k, n.t);
+        const float home = homeOf(k, n.tight, diet, n.part, n.t).all;
+        add(k, (home - k.mood) * (1.f - std::exp(-dt / 600.f)), SRC_OTHER);  // (the page shows its parts)
+        add(k, dt * ((n.winded ? -0.10f : 0.f) + (n.sore > 60.f ? -0.02f : 0.f) - 0.02f * hungry + (n.full > 0.97f && n.counts ? -0.03f : 0.f) + (n.sweat > 60.f ? -0.015f : 0.f)), SRC_BODY);
+        add(k, dt * ((n.comfy ? 0.05f : 0.f) + (n.home && n.foot ? 0.01f : 0.f)), SRC_REST);
+        if (n.runs && !n.winded) add(k, dt * 0.02f, SRC_ACTIVE);
         if (regretAt >= 0 && n.t >= regretAt) {
-            add(k, -regret);
+            add(k, -regret, SRC_FOOD);
             if (regret > 4.f) say = "the comfort food is wearing off, and it feels worse than before";
             regret = 0, regretAt = -1;
         }
         // cravings
         if (g_crave > 0 && n.counts && n.part > 0) {
             if (craveNext < 0) craveNext = n.t + 400.0 + 900.0 * r[0];
-            if (craveUntil >= 0 && n.t >= craveUntil) craveUntil = -1, craveNext = n.t + (700.0 + 900.0 * r[1]) / by(g_crave), add(k, -5.f);
+            if (craveUntil >= 0 && n.t >= craveUntil) craveUntil = -1, craveNext = n.t + (700.0 + 900.0 * r[1]) / by(g_crave), add(k, -5.f, SRC_FOOD);
             else if (craveUntil < 0 && n.t >= craveNext && n.full < 0.7f) craveUntil = n.t + 480.0, craveSaid = false, pickCraving(k.fav != 0, n.hour, r[2], r[3]), say = "@crave";
-            else if (craveUntil >= 0 && !craveSaid && craveUntil - n.t < 210.0) craveSaid = true, add(k, -2.f), say = "@still";
+            else if (craveUntil >= 0 && !craveSaid && craveUntil - n.t < 210.0) craveSaid = true, add(k, -2.f, SRC_FOOD), say = "@still";
             else if (craveUntil < 0 && (k.mood < 40.f || diet > 0)) craveNext -= dt;  // (twice as soon)
             if (craveUntil < 0 && n.craveMore > 1.f) craveNext -= dt * std::min(2.f, n.craveMore - 1.f);
+            if (craveUntil < 0 && bad > 0) craveNext -= dt * 0.5f * bad;  // (0.67.0) tired: wants something more often
         } else craveUntil = -1;
         // hunger
         if (n.counts && n.full < 0.08f && n.foot && n.part > 0) {
@@ -109,13 +163,14 @@ struct Mood {
         if (strain > 0.35f && n.breath > 80.f && n.t >= dizzyNext && chance(strain / 45.f, r[2])) dizzyNext = n.t + 300.0, dizzy = true, say = "a racing heart: slow down. More effort and lighter days would help";
         // a stumble: running on with hardly any breath left
         if (g_stumble > 0 && n.runs && n.foot && !n.special && n.deb > 0 && n.breath > 75.f && n.t - tripAt > 12.0 &&
-            chance(by(g_stumble) * std::min(1.f, n.deb) * (1.f + n.sore / 100.f) / 25.f, r[3]))
+            chance(by(g_stumble) * std::min(1.f, n.deb) * (1.f + n.sore / 100.f) * (1.f + bad + 0.5f * to01(-tone(k))) / 25.f, r[3]))
             tripAt = n.t, tripped = true, knock = 0.6f * size;
         const float ago = float(n.t - tripAt), trip = ago >= 0 && ago < 1.1f ? std::sin(3.14159265f * ago / 1.1f) : 0.f;
         // a button
         if (g_snug > 0 && !n.burst && n.tight > 0.6f && n.t >= popNext && (tripped || popAsk)) {
             popNext = n.t + 30.0;
-            if (r[0] < 0.25f * by(g_snug)) pop = true, popNext = n.t + 600.0, add(k, -7.f), say = "a button pops off: this outfit is too tight now";
+            if (r[0] < 0.25f * by(g_snug)) pop = true, popNext = n.t + 600.0, add(k, k.att == LOVES ? -3.f : k.att == SELF_CONSCIOUS ? -10.f : -7.f, SRC_LOOKS),
+                                           say = k.att == LOVES ? "a button pops off. Well, that happened. Time for something roomier" : "a button pops off: this outfit is too tight now";
         }
         popAsk = false;
         // what it does to them
@@ -124,9 +179,10 @@ struct Mood {
         const float leanTo = !walks ? 0.f : n.part > 0 ? (0.075f * low - 0.035f * high) * (0.5f + 0.5f * size) - 0.02f * content * size + 0.20f * trip : 0.f;
         ahead += (leanTo - ahead) * (1.f - std::exp(-dt / (trip > 0 ? 0.10f : 0.9f)));
         const float on = std::min(1.f, n.deb), snug = n.tight * std::min(1.f, g_snug / 100.f);
-        rate = std::max(0.6f, (1.f - (0.05f * low + 0.05f * diet + 0.03f * hungry) * on) * (1.f - 0.35f * trip));
-        breathUse = 1.f + (0.25f * strain + 0.25f * diet + 0.12f * snug) * on;
-        breathBack = std::max(0.6f, 1.f - (0.15f * low + (k.badNight ? 0.15f * std::min(1.f, g_sleepBy / 100.f) : 0.f) + 0.10f * hungry) * on + (0.15f * high + 0.15f * content) * on);
+        const float morning = n.hour >= 5 && n.hour < 12 ? 1.f : 0.f;  // (0.67.0) a bad night shows most before noon
+        rate = std::max(0.6f, (1.f - (0.05f * low + 0.05f * diet + 0.03f * hungry + 0.05f * bad * (0.4f + 0.6f * morning)) * on + 0.03f * high * on) * (1.f - 0.35f * trip));
+        breathUse = std::max(0.8f, 1.f + (0.25f * strain + 0.25f * diet + 0.12f * snug + 0.08f * bad - 0.08f * high) * on);
+        breathBack = std::max(0.6f, 1.f - (0.15f * low + 0.18f * bad + 0.10f * hungry) * on + (0.15f * high + 0.15f * content + 0.12f * good) * on);
         firm = 0.3f * snug;
         if (!std::isfinite(ahead + rate + breathUse + breathBack + k.mood + k.strain + k.deficit + regret)) { const Mood fresh; *this = fresh; k = Kept{}; }
     }

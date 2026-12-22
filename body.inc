@@ -292,7 +292,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
     if (q.scrape) hear(CREAK);
     if (q.grunt && g_effortSound > 0) AUDIO::PLAY_PAIN(me, g_effortSound, 0.f, FALSE, FALSE);
     if (q.seam) g_mood.popAsk = true;
-    if (q.moodLoss > 0) Mood::add(g_kept[i], -q.moodLoss * dt);
+    if (q.moodLoss > 0) Mood::add(g_kept[i], -q.moodLoss * dt, SRC_BODY);
     if (q.feetBack > 0) g_tired[i].sore = std::min(100.f, g_tired[i].sore + q.feetBack * 100.f / 1200.f * dt);
     if ((q.creak || q.scrape) && g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 120, int(70 + 100 * std::min(1.f, g_pinch)));
     static int told = 0;
@@ -373,7 +373,8 @@ void statusGather(int who, int s) {  // five times a second
         const float f = r.heatLoad / std::max(1.f, g_cfg.strainAfter);
         tile(S_HEAT, icons::HEAT, std::max(0.15f, f), g_now < r.strainUntil ? 3 : r.hot ? f > 0.5f ? 2 : 1 : 0, g_now < r.strainUntil ? "Heat strain" : r.hot ? "Hot" : "Cool", false);
     }
-    if (k.badNight || g_show == 3) tile(S_SLEEP, icons::SLEEP, k.badNight ? 0.25f : 1.f, k.badNight ? 1 : 0, k.badNight ? "Slept badly" : "Rested", false);
+    if (const float bad = Mood::badSleep(k, g_now), good = Mood::goodSleep(k, g_now); bad > 0.05f || good > 0.3f || g_show == 3)  // (0.67.0) last night's quality
+        tile(S_SLEEP, icons::SLEEP, k.sleep / 100.f, bad > 0.5f ? 2 : bad > 0.05f ? 1 : 0, k.sleep >= 80 ? "Well rested" : k.sleep >= 60 ? "Rested" : k.sleep >= 40 ? "So-so night" : k.sleep >= 20 ? "Slept badly" : "Barely slept", false);
     simple(S_STRAIN, icons::HEART, k.strain, 40.f, 70.f, 90.f, "Heart", "Strain adds up", "Heavy strain", "Heart at its limit");
     if (g_now < r.comaUntil) tile(S_COMA, icons::COMA, float((r.comaUntil - g_now) / std::max(1.0, r.comaTotal)), 1, "Food coma", false);
     if (g_show == 1) for (int i : {int(S_WEIGHT)}) now[i].is = g_now - g_toldAt[i] < 8.0;
@@ -403,32 +404,46 @@ void drawStatus(int who, int s) {
     if (g_show <= 0) return;
     statusGather(who, s);
     if (g_api && KEROSENE_API_HAS(g_api, get_state) && (g_api->get_state(C()) & KEROSENE_STATE_CLEAN_MODE)) return;
-    static float wide = 16.f / 9.f;
+    static float wide = 16.f / 9.f, pxH = 1080.f;  // (pxH: the window's height in pixels, for the round icons)
     static double look = 0;
     if (g_now >= look) {
         look = g_now + 2.0;
         RECT rc;
         const HWND w = GetForegroundWindow();
         DWORD pid = 0;
-        if (w && GetWindowThreadProcessId(w, &pid) && pid == GetCurrentProcessId() && GetClientRect(w, &rc) && rc.bottom > 100) wide = std::min(4.f, std::max(1.f, float(rc.right) / float(rc.bottom)));
+        if (w && GetWindowThreadProcessId(w, &pid) && pid == GetCurrentProcessId() && GetClientRect(w, &rc) && rc.bottom > 100) wide = std::min(4.f, std::max(1.f, float(rc.right) / float(rc.bottom))), pxH = float(rc.bottom);
     }
     const float h = 0.034f * g_iconSize / 100.f, w = h / wide, gap = h * 0.22f, line = std::max(0.0015f, h * 0.06f);
     float y = g_iconY;
     const bool left = g_iconX > 0.5f;  // the words go to the middle of the screen
     static const uint32_t kRgb[4] = {0x8FA3AD, 0xE6C840, 0xE8872C, 0xD8402E};
     auto rgba = [](uint32_t rgb, float a) { return (rgb << 8) | uint32_t(std::max(1.f, std::min(255.f, a * 255.f))); };
+    // (0.68.0) round: the overlay draws only rectangles, so a disc is thin rows, each as wide as the circle there. cy, ry: centre and
+    // radius in screen heights; rx the radius in screen widths; from: only the part below this height (the fill, rising)
+    // Rows lie on whole pixels, one or two high (no overlap: the colours are see-through and an overlap would show as a line).
+    auto disc = [&](float cx, float cy, float rx, float ry, uint32_t c, float from) {
+        const float px = 1.f / pxH, dy = px * std::max(1.f, std::round(2.f * ry * pxH / 40.f));
+        const float first = std::floor((cy - ry) / px) * px, from_ = from < 0 ? -1.f : std::round(from / px) * px;
+        for (float top = first; top < cy + ry; top += dy) {
+            const float t0 = std::max(top, from_), bot = top + dy;
+            if (bot <= t0) continue;
+            const float mid = (t0 + bot) * 0.5f - cy, half = rx * std::sqrt(std::max(0.f, 1.f - (mid / ry) * (mid / ry)));
+            if (half > 0.0002f) drawRect(cx - half, t0, 2.f * half, bot - t0, c);
+        }
+    };
     for (int i = 0; i < STATS; ++i) {
         const Tile& t = g_tiles[i];
         if (!t.is) continue;
         const float ago = float(g_now - g_toldAt[i]), x = g_iconX;
         const uint32_t rgb = i == S_WEIGHT ? 0x5A9FD6 : t.level == 0 && t.good ? 0x58B868 : kRgb[std::max(0, std::min(3, t.level))];
         const float pulse = t.level == 3 ? 0.10f * float(std::sin(g_now * 4.0)) : 0.f, fresh = ago < 1.f ? 0.35f * (1.f - ago) : 0.f;
-        drawRect(x - line / wide, y - line, w + 2 * line / wide, h + 2 * line, rgba(t.level || fresh > 0 ? rgb : 0x000000, 0.75f));
-        drawRect(x, y, w, h, rgba(0x14181B, 0.80f));
+        const float cx = x + w * 0.5f, cy = y + h * 0.5f, rx = w * 0.5f, ry = h * 0.5f;
+        disc(cx, cy, rx + line / wide, ry + line, rgba(t.level || fresh > 0 ? rgb : 0x000000, 0.75f), -1.f);  // the ring
+        disc(cx, cy, rx, ry, rgba(0x14181B, 0.80f), -1.f);
         const float f = std::max(0.f, std::min(1.f, t.fill));
-        if (f > 0.01f) drawRect(x, y + h * (1.f - f), w, h * f, rgba(rgb, std::min(1.f, 0.70f + pulse + fresh)));
+        if (f > 0.01f) disc(cx, cy, rx, ry, rgba(rgb, std::min(1.f, 0.70f + pulse + fresh)), y + h * (1.f - f));
         const int tex = iconTexture(t.icon);
-        if (tex >= 0) drawImage(tex, x + w * 0.12f, y + h * 0.12f, w * 0.76f, h * 0.76f, 0.95f);
+        if (tex >= 0) drawImage(tex, x + w * 0.18f, y + h * 0.18f, w * 0.64f, h * 0.64f, 0.95f);  // (0.68.0: smaller, inside the circle)
         else { const char c[2] = {t.name[0], 0}; drawText(c, x + w * 0.5f, y + h * 0.2f, h * 0.6f, rgba(0xFFFFFF, 0.95f), 1); }
         std::string text;
         if (g_names == 2 || (g_names == 1 && ago < 6.f && g_now > 8.0)) text = t.name;
@@ -451,6 +466,46 @@ void txtMood(void*, char* o, uint32_t n) {
 void txtLong(void*, char* o, uint32_t n) {
     const Kept& k = keptNow();
     snprintf(o, n, "strain %.0f of 100%s%s", k.strain, life::weighs() && Mood::starved(k) > 0 ? ", crash diet" : "", k.badNight ? ", slept badly" : "");
+}
+// (0.67.0) the hub, on the page: where the mood settles and why, what moved it lately, what it does now, and last night
+void txtSettle(void*, char* o, uint32_t n) {
+    const Kept& k = keptNow();
+    const float diet = life::weighs() ? Mood::starved(k) : 0.f;
+    const Mood::Home h = Mood::homeOf(k, g_tight, diet, partOf(stageOf(g_run.who >= 0 ? g_run.who : LUCIA)), g_now);
+    std::string s;
+    char b[48];
+    auto part = [&](float v, const char* what) { if (std::fabs(v) >= 0.5f) snprintf(b, sizeof b, ", %s %+.0f", what, v), s += b; };
+    part(h.day, "the day"), part(h.size, "size"), part(h.tight, "tight clothes"), part(h.strain, "strain"), part(h.diet, "crash diet"), part(h.sleep, "last night");
+    snprintf(o, n, "about %.0f%s", std::min(100.f, std::max(0.f, h.all)), s.c_str());
+}
+void txtPulls(void*, char* o, uint32_t n) {
+    const Kept& k = keptNow();
+    int ix[SRCS];
+    for (int i = 0; i < SRCS; ++i) ix[i] = i;
+    std::sort(ix, ix + SRCS, [&](int a, int b) { return std::fabs(k.pull[a]) > std::fabs(k.pull[b]); });
+    std::string s;
+    char b[48];
+    for (int i : ix) if (std::fabs(k.pull[i]) >= 0.5f && s.size() < 150) snprintf(b, sizeof b, "%s%s %+.0f", s.empty() ? "" : ", ", kSrcName[i], k.pull[i]), s += b;
+    snprintf(o, n, "%s", s.empty() ? "nothing much lately" : s.c_str());
+}
+void txtMoodFx(void*, char* o, uint32_t n) {
+    const Kept& k = keptNow();
+    const float m = Mood::tone(k), bad = Mood::badSleep(k, g_now);
+    std::string s;
+    char b[64];
+    auto add = [&](float pct, const char* what) { if (std::fabs(pct) >= 1.f) snprintf(b, sizeof b, "%s%s %+.0f%%", s.empty() ? "" : ", ", what, pct), s += b; };
+    add((g_mood.rate - 1.f) * 100.f, "pace"), add((g_mood.breathBack - 1.f) * 100.f, "breath back"), add((1.f - g_mood.breathUse) * 100.f, "breath lasts");
+    add((Mood::trainBy(k, g_now) - 1.f) * 100.f, "training"), add((Mood::hurtBy(k, g_now) - 1.f) * 100.f, "jokes sting");
+    if (bad > 0.05f) add(50.f * bad, "cravings");
+    if (m < -0.1f) add(50.f * Mood::to01(-m), "stumbles");
+    snprintf(o, n, "%s", s.empty() ? "nothing to speak of" : s.c_str());
+}
+void txtNight(void*, char* o, uint32_t n) {
+    const Kept& k = keptNow();
+    if (g_sleepBy <= 0) return (void)snprintf(o, n, "off");
+    const float r = Mood::rested(k, g_now);
+    snprintf(o, n, "%.0f of 100 (%s), %s", k.sleep, k.sleep >= 80 ? "wonderful" : k.sleep >= 60 ? "good" : k.sleep >= 40 ? "so-so" : k.sleep >= 20 ? "bad" : "barely slept",
+             std::fabs(r) < 0.05f ? "worn off" : r > 0 ? "still rested" : "still tired");
 }
 std::string foodName(uint32_t item) {
     char b[64];
@@ -508,6 +563,14 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_link(c, main, "Mood and People", "How they feel, what strangers say, food, sleep and clothes, and where the weight goes.", page);
     g_api->add_info(c, page, "Mood", "Kind words, new outfits, favourite food, training and rest lift it; jokes, stares, hunger, sore feet, tight clothes and bad nights wear it down.", txtMood, nullptr);
     g_api->add_info(c, page, "Long Run", "Heavy days, overeating and no effort add strain; effort and lighter days take it away.", txtLong, nullptr);
+    g_api->add_info(c, page, "Settles Toward", "Where the mood drifts by itself over some minutes, and what puts it there: the day's luck, how they feel about their size, "
+                    "tight clothes, strain, a crash diet, last night.", txtSettle, nullptr);
+    g_api->add_info(c, page, "What Moves It", "What raised or lowered the mood in the last quarter of an hour or so: food, people, the body (hunger, sore feet, "
+                    "out of breath, sweat, too full), rest and sleep, activity, looks and size.", txtPulls, nullptr);
+    g_api->add_info(c, page, "Mood Effects Now", "What the mood and last night do now. Good: faster, breath back sooner and lasting longer, more from training. "
+                    "Low or tired: slower (most in the morning after a bad night), short of breath, more cravings and stumbles, jokes sting more.", txtMoodFx, nullptr);
+    g_api->add_info(c, page, "Last Night", "How well they slept: the hours (7 to 10 is best), snoring (the heavier, the likelier), a heavy meal or hunger at bedtime, "
+                    "the mood and strain then, sore feet, their own bed or not. It wears off over the day.", txtNight, nullptr);
     g_moodPage = page;
     g_api->add_header(c, page, "Food");
     g_api->add_info(c, page, "Favourite Food", "Found by itself when they have had the same thing three times, or chosen with the button below. It lifts the mood, most of all during a craving.", txtFav, nullptr);
@@ -519,7 +582,18 @@ void makeMood(void* c, KeroMenu main) {
         keptNow().fav = g_lastItem, notifyf("Living Large: that is the favourite now"), saveMood();
     }, nullptr);
     std::vector<KeroItem> saved;
-    saved.push_back(g_api->add_int(c, page, "Food Prices", "All food and drink, in shops, at counters, machines and tables. 100%: the game's own prices, untouched.", food::g_price, 50, 500, 25, "%d%%", [](void*, int32_t v) { food::g_price = std::max(50, std::min(500, v)); }, nullptr));
+    {
+        static const char* const kAtt[] = {"Loves It", "Mixed", "Self-Conscious"};
+        for (int w : {LUCIA, JASON}) {
+            char label[48];
+            snprintf(label, sizeof label, "%s: Feelings About Gaining", whoName(w));
+            saved.push_back(g_api->add_list(c, page, label, "Loves It: a gain on the scale and a bigger size lift the mood, jokes sting less, kind words more, tight clothes "
+                            "bother less, the mirror is kinder. Self-Conscious: the other way round. Mixed: a gain feels good on a good day, bad on a bad one.",
+                            kAtt, 3, MIXED, [](void* u, int32_t v) { g_att[moodWho(int(reinterpret_cast<intptr_t>(u)))] = std::max(0, std::min(2, int(v))); },
+                            reinterpret_cast<void*>(intptr_t(w))));
+        }
+    }
+    saved.push_back(g_api->add_int(c, page, "Food Prices", "All food and drink, in shops, at counters, machines and tables. 100%: the game's own prices, untouched.", food::g_price, 50, 1000, 25, "%d%%", [](void*, int32_t v) { food::g_price = std::max(50, std::min(1000, v)); }, nullptr));
     g_api->add_info(c, page, "Prices Now", "What stands in the game's price list at this moment.", food::txtPrices, nullptr);
     saved.push_back(g_api->add_toggle(c, page, "Calories by Item", "Every food and drink has its own calories (foods.ini in the mod's folder: change them there). Off: by the game's own points, as before. Needs Weight and Calories.", 1, [](void*, int32_t v) { food::g_byItem = v != 0; }, nullptr));
     struct Dial { const char *label, *desc; int* v; int most; };
@@ -553,7 +627,7 @@ void makeMood(void* c, KeroMenu main) {
         {"Cravings", "How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Weight and Calories. 0: off.", &g_crave, 200},
         {"Crash Diet", "Far too little food for a day or more: weak, low and hungry; weight comes off slower and comes back faster. Needs Weight and Calories. 0: off.", &g_diet, 100},
         {"Health Over Time", "Strain makes breath run out sooner and, after hard effort, the heart race. 0: off.", &g_health, 200},
-        {"Bad Nights", "The heavier, the more often they snore and sleep badly; breath comes back slower until the next sleep. 0: off.", &g_sleepBy, 200},
+        {"Bad Nights", "How much sleep matters: each night gets a quality (see Last Night). A good one helps the next day, a bad one drags it; both fade by evening. 0: off.", &g_sleepBy, 200},
         {"Stumbles", "Running on with hardly any breath left, they may miss a step. They never fall. 0: off.", &g_stumble, 200},
         {"Tight Clothes", "Each outfit remembers the weight it was new at. Outgrown: less breath, a lower mood, and a button may pop. Needs Weight and Calories. 0: off.", &g_snug, 200},
         {"Comfort Spots", "Sitting down on foot (benches, sofas, chairs) eases sore feet faster and lifts the mood. 0: off.", &g_comfort, 200},
@@ -584,8 +658,7 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_header(c, page, "How They Feel");
     for (const Dial& d : kFeel) dial(d);
     saved.push_back(g_api->add_toggle(c, page, "Shade Cools", "In the shade or indoors the midday heat doesn't count.", 1, [](void*, int32_t v) { g_shadeOn = v != 0; }, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Hands Follow the Body", "Hands find the belly, hips, butt and back as they are now, whatever the size: palm, fingers and arm are laid on them. Hand Distance then does nothing.", 1, [](void*, int32_t v) { cfit::g_handsFit = v != 0; }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Hand Distance", "Only with Hands Follow the Body off: how far gesturing hands stay from the body. More if they sink in, less if they float.", g_handGap, -60, 120, 5, "%d mm", [](void*, int32_t v) { g_handGap = std::max(-60, std::min(120, v)); }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Hands Follow the Body", "Hands find the belly, hips, butt and back as they are now, whatever the size: palm, fingers and arm are laid on them.", 1, [](void*, int32_t v) { cfit::g_handsFit = v != 0; }, nullptr));
     g_api->add_info(c, page, "This Vehicle", "How little room it has, and how much of that they feel now.", txtSeat, nullptr);
     g_api->add_header(c, page, "Strangers");
     for (const Dial& d : kPeople) dial(d);

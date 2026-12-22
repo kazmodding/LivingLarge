@@ -26,7 +26,7 @@ void saveMood() {
     f << "# Living Large: how each character feels, the weight each outfit was first worn at, favourite foods. Written by the mod.\n";
     auto put = [&](const std::string& p, const Kept& k) {
         f << p << "mood=" << k.mood << "\n" << p << "day=" << k.day << "\n" << p << "strain=" << k.strain << "\n" << p << "deficit=" << k.deficit << "\n" << p << "favourite=" << k.fav << "\n"
-          << p << "bad_night=" << int(k.badNight) << "\n";
+          << p << "bad_night=" << int(k.badNight) << "\n" << p << "sleep=" << k.sleep << "\n";
     };
     for (int w = 0; w < 2; ++w) {
         const std::string key = whoKey(w == 0 ? JASON : LUCIA);
@@ -54,6 +54,7 @@ void loadMood() {
         Kept k;
         k.mood = num(p + "mood", 55, 0, 100), k.day = num(p + "day", 0, -12, 12), k.strain = num(p + "strain", 0, 0, 100), k.deficit = num(p + "deficit", 0, 0, 6000);
         k.badNight = num(p + "bad_night", 0, 0, 1) > 0.5f;
+        k.sleep = num(p + "sleep", k.badNight ? 30.f : 65.f, 0, 100), k.wokeAt = g_now - 1440.0;  // (0.67.0; a load: the night half worn off)
         if (auto it = kv.find(p + "favourite"); it != kv.end()) k.fav = uint32_t(strtoul(it->second.c_str(), nullptr, 10));
         return k;
     };
@@ -238,7 +239,7 @@ void snicker(const Ped& me, const Vector3& here, const Ped& not_, float chance, 
     last = i;
     sayOver(1, who, kSnickers[i], 0xFFD0A0, wait, 2.6);
     if (idles(who)) TASK::TASK_TURN_PED_TO_FACE_ENTITY(who, me, 3000, -1.f, -1.f, -1.f);
-    Mood::add(keptNow(), -1.5f);
+    Mood::add(keptNow(), -1.5f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);
     static int told = 0;
     if (told++ < 20) logf("people: somebody at %.1f m laughs along", best);
 }
@@ -273,7 +274,7 @@ void aside(const Ped& me, int s, const Vector3& here, float speed) {
         if (i == last) i = (i + 1) % int(std::size(kAside));
         last = i;
         if (g_jokes > 0 && !g_line[0].text) sayOver(0, who, kAside[i], 0xFFD0A0, 0.0, 2.6);
-        Mood::add(keptNow(), -1.f);
+        Mood::add(keptNow(), -1.f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);
         next = g_now + 45.0 / std::max(0.2f, Mood::by(g_aside));
         static int told = 0;
         if (told++ < 20) logf("people: one at %.1f m steps aside", best);
@@ -308,18 +309,18 @@ void meet(const Ped& me, int s, const Vector3& here, When when, bool newOutfit, 
     const Tone tone = asked ? (turn++ % 2 ? KIND : JOKE) : toneOf(float(g_jokes) * perk::jokesBy(), float(g_kind) * perk::kindBy(), float(g_stares), partOf(s), k.mood, newOutfit, when, rnd01());
     if (tone == NOTHING) return;
     next = g_now + (40.0 + 70.0 * rnd01()) / std::max(0.2f, g_often / 100.f);
-    const float shrug = 1.f - 0.6f * Mood::to01((k.mood - 60.f) / 40.f);  // confident: it hardly matters
+    const float shrug = (1.f - 0.6f * Mood::to01((k.mood - 60.f) / 40.f)) * Mood::hurtBy(k, g_now);  // confident: it hardly matters (0.67.0: and how they feel about their size, and the night)
     auto say = [&](const char* text, uint32_t colour) { sayOver(0, who, text, colour, 0.0, 4.0); };
     if (tone == JOKE) {
         const int i = pickLine(kJokes, when, lastJoke, rnd01());
         if (i < 0) return;
-        lastJoke = i, say(kJokes[i].text, 0xFFB080), Mood::add(k, -5.f * shrug);
+        lastJoke = i, say(kJokes[i].text, 0xFFB080), Mood::add(k, -5.f * shrug, SRC_PEOPLE);
         snicker(me, here, who, 0.5f, 1.4);
     } else if (tone == KIND) {
         const int i = pickLine(kKind, when, lastKind, rnd01());
         if (i < 0) return;
-        lastKind = i, say(kKind[i].text, 0xB0E8FF), Mood::add(k, 6.f);
-    } else Mood::add(k, -1.5f * shrug);
+        lastKind = i, say(kKind[i].text, 0xB0E8FF), Mood::add(k, 6.f * Mood::liftBy(k), SRC_PEOPLE);
+    } else Mood::add(k, -1.5f * shrug, SRC_PEOPLE);
     g_seen.by = who, g_seen.until = g_now + (tone == STARE ? 3.0 : 4.0), g_seen.mean = tone != KIND;
     const bool idle = idles(who);
     if (idle && g_stares > 0) TASK::TASK_TURN_PED_TO_FACE_ENTITY(who, me, 3000, -1.f, -1.f, -1.f);
@@ -367,7 +368,7 @@ void fed(int w, float kc) {  // a meal over
     const auto favHad = g_foods.find(k.fav);
     const float comfortBy = perk::comfort(i, fav, k.mood, k.fav, favHad != g_foods.end() ? favHad->second.times[i] : 0);
     float by = g_mood.fed(k, g_now, kc, fav, life::fullness(w), what ? what->taste : 0, again[i]);
-    if (comfortBy != 1.f && by > 0) Mood::add(k, by * (comfortBy - 1.f)), by *= comfortBy, logf("perks: comfort food, the lift times %.1f", comfortBy);
+    if (comfortBy != 1.f && by > 0) Mood::add(k, by * (comfortBy - 1.f), SRC_FOOD), by *= comfortBy, logf("perks: comfort food, the lift times %.1f", comfortBy);
     if (const char* p = perk::ate(i, what ? what->taste : 0, kc, life::fullness(w), winded(), g_now)) { logf("perks: %s", p); if (on(NOTICES)) notifyf("Living Large: %s", p); }
     if (craved && g_mood.hit && on(NOTICES)) notifyf("Living Large: exactly what %s wanted", whoName(w));
     static int told = 0;
@@ -382,14 +383,35 @@ void dayOver(int w, float eaten, float used, float effort, int stage) {
     logf("mood: %s's day over: strain %.0f -> %.0f, the next day %+.0f", whoName(w), was, k.strain, k.day);
 }
 double g_sleptAt = -1e9;
+// (0.67.0) How well: 0-100 from the hours, snoring (the heavier, the likelier), a full stomach, the mood and strain at bedtime, sore
+// feet, and home or not. Good: breath back faster, a little more from training, a better mood. Bad: slower before noon, breath
+// short, cravings more often, stumbles, jokes sting more. Both wear off over the day (Mood::rested).
 void slept(int w, int hours) {  // the clock went on by some hours at once
     Kept& k = g_kept[moodWho(w)];
-    const float part = partOf(stageOf(w));
-    const bool bad = g_sleepBy > 0 && rnd01() < 0.6f * part * Mood::by(g_sleepBy) * (life::weighs() && life::fullness(w) > 0.7f ? 1.4f : 1.f);
+    const float part = partOf(stageOf(w)), by = Mood::by(g_sleepBy), full = life::weighs() ? life::fullness(w) : 0.f;
+    struct Why { float v; const char* text; } why[7] = {
+        {hours < 6 ? -8.f * float(6 - hours) : hours >= 7 && hours <= 10 ? 6.f : hours > 11 ? -6.f : 0.f, hours < 6 ? "too few hours" : hours > 11 ? "slept too long, groggy" : "a full night"},
+        {-(rnd01() < 0.25f + 0.65f * part ? 12.f + 18.f * part : 0.f) * by, "snoring, awake every hour"},
+        {full > 0.85f ? -14.f * by : full > 0.7f ? -7.f * by : full < 0.05f && life::weighs() ? -6.f * by : 0.f, full > 0.7f ? "a heavy meal before bed" : "went to bed hungry"},
+        {k.mood < 40.f ? -(40.f - k.mood) * 0.45f * by : k.mood > 65.f ? 5.f : 0.f, k.mood < 40.f ? "a low mood kept them up" : "went to bed content"},
+        {-0.15f * k.strain * by, "strain: the heart and the back"},
+        {g_tired[moodWho(w)].sore > 60.f ? -5.f * by : 0.f, "sore feet and back"},
+        {atHome() ? 8.f : -4.f * by, atHome() ? "their own bed" : "not their own bed"},
+    };
+    float q = 68.f + 10.f * (rnd01() - 0.5f);
+    for (const Why& y : why) q += y.v;
+    q = std::min(100.f, std::max(0.f, q));
+    const Why* worst = &why[0];
+    const Why* best = &why[0];
+    for (const Why& y : why) { if (y.v < worst->v) worst = &y; if (y.v > best->v) best = &y; }
     g_sleptAt = g_now;
-    k.badNight = bad, Mood::add(k, bad ? -6.f : 5.f);
-    if (bad && on(NOTICES)) notifyf("Living Large: %s slept badly: snoring, and awake every hour", whoName(w));
-    logf("mood: %s slept %d hours, %s", whoName(w), hours, bad ? "badly" : "well");
+    k.sleep = g_sleepBy > 0 ? q : 65.f, k.wokeAt = g_now, k.badNight = k.sleep < 40.f;
+    Mood::add(k, (k.sleep - 55.f) / 4.f * std::min(1.f, by), SRC_REST);
+    const char* word = k.sleep >= 80 ? "slept wonderfully" : k.sleep >= 60 ? "slept well" : k.sleep >= 40 ? "slept so-so" : k.sleep >= 20 ? "slept badly" : "barely slept";
+    if (on(NOTICES) && g_sleepBy > 0)
+        notifyf("Living Large: %s %s (%.0f of 100): %s", whoName(w), word, k.sleep, k.sleep >= 60 ? best->text : worst->v < 0 ? worst->text : "a restless night");
+    logf("mood: %s slept %d hours: %.0f of 100 (hours %+.0f, snoring %+.0f, stomach %+.0f, mood %+.0f, strain %+.0f, sore %+.0f, bed %+.0f)", whoName(w), hours, k.sleep,
+         why[0].v, why[1].v, why[2].v, why[3].v, why[4].v, why[5].v, why[6].v);
 }
 
 // ---- outfits: new ones lift the mood, old ones get tight ---------------------------------------------------------------------------
@@ -422,7 +444,7 @@ float outfitTick(int who, Kept& k, bool& isNew) {  // how tight, 0-1
         const bool first = all.empty();
         if (all.size() >= 200) all.erase(all.begin());
         it = all.emplace(h, kg).first;
-        if (!first && g_now - newAt[i] > 300.0) newAt[i] = g_now, Mood::add(k, 8.f), logf("mood: a new outfit: now %.0f", k.mood);
+        if (!first && g_now - newAt[i] > 300.0) newAt[i] = g_now, Mood::add(k, 8.f, SRC_LOOKS), logf("mood: a new outfit: now %.0f", k.mood);
     } else if (kg < it->second) it->second = kg;  // (smaller now: it fits again from here)
     if (h != seen[i]) {
         seen[i] = h;
@@ -486,6 +508,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
     n.burst = g_burstFits[i].count(outfitNow()) != 0;
     n.runs = runs, n.winded = winded(), n.comfy = comfy && g_comfort > 0, n.foot = foot && !swim, n.special = special;
     n.craveMore = perk::craveBy(i);
+    n.home = atHome(), n.sweat = g_run.sweat, k.att = g_att[i];
     auto die = [] { return rnd01() * 0.9999f + rnd01() * 0.0001f; };  // (finer than rand's steps: chances of an update are small)
     const float r[4] = {die(), die(), die(), die()};
     {   // what may burst them: sitting down, a heave, setting off at a sprint, coming down from a jump (0.38.0)
@@ -535,7 +558,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
         if (g_messages > 0 && g_now >= nextMsg && n.part > 0 && calm) {
             nextMsg = g_now + (900.0 + 900.0 * rnd01()) / std::max(0.2f, g_messages / 100.f);
             const bool good = rnd01() < 0.3f + 0.4f * k.mood / 100.f;
-            notifyf("%s", good ? kMessagesGood[rand() % std::size(kMessagesGood)] : kMessagesBad[rand() % std::size(kMessagesBad)]), Mood::add(k, good ? 3.f : -3.f);
+            notifyf("%s", good ? kMessagesGood[rand() % std::size(kMessagesGood)] : kMessagesBad[rand() % std::size(kMessagesBad)]), Mood::add(k, (good ? 3.f * Mood::liftBy(k) : -3.f * Mood::hurtBy(k, g_now)), SRC_PEOPLE);
         }
         static double nextSave = 0;
         if (nextSave <= 0) nextSave = g_now + 60.0;

@@ -35,7 +35,7 @@ const Spot kSpots[] = {
     {MOTION, "#What Touches What"}, {MOTION, "E/Soft Touch"}, {MOTION, "E/Arms at the Sides"}, {MOTION, "E/Arms Against the Chest"}, {MOTION, "E/Chest on the Belly"}, {MOTION, "E/Belly Folds"},
     {MOTION, "E/Thighs Together"}, {MOTION, "M/Arms Avoid Hips"}, {MOTION, "E/Belly Against Things"}, {MOTION, "E/Belly Reaches Walls"}, {MOTION, "E/Brushing Past People"},
     {MOTION, "#Sitting and Lying"}, {MOTION, "E/Soft Sitting"}, {MOTION, "E/Belly on the Lap"}, {MOTION, "E/Seats and Walls Behind"}, {MOTION, "E/Lying Down"}, {MOTION, "E/Belly on the Wheel"},
-    {MOTION, "#Hands and Gaze"}, {MOTION, "F/Gestures"}, {MOTION, "F/Arm Carriage"}, {MOTION, "F/Gaze"}, {MOTION, "F/Hands Follow the Body"}, {MOTION, "F/Hand Distance"},
+    {MOTION, "#Hands and Gaze"}, {MOTION, "F/Gestures"}, {MOTION, "F/Arm Carriage"}, {MOTION, "F/Gaze"}, {MOTION, "F/Hands Follow the Body"},
     {MOTION, "F/Belly as a Shelf"}, {MOTION, "F/On the Belly"}, {MOTION, "F/Shelf: Least Lean Back"}, {MOTION, "F/Show Lean Angle"},
 
     {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"},
@@ -63,7 +63,8 @@ const Spot kSpots[] = {
     {REST, "#Resting"}, {REST, "E/Catch Breath"}, {REST, "E/Ground Rests"}, {REST, "E/Rest Spots"}, {REST, "F/Comfort Spots"}, {REST, "E/Tired of Standing"}, {REST, "E/Wall Leaning"}, {REST, "E/Lean When Idle"}, {REST, "E/Wall Distance"},
     {REST, "#Aches"}, {REST, "E/Feet, Back and Thighs"}, {REST, "E/Sore Feet and Back"}, {REST, "E/Chafing"}, {REST, "E/Limp Strength"},
 
-    {FEEL, "F/Mood"}, {FEEL, "F/Long Run"}, {FEEL, "F/Mood Shows"}, {FEEL, "F/Health Over Time"}, {FEEL, "F/Bad Nights"},
+    {FEEL, "F/Mood"}, {FEEL, "F/Long Run"}, {FEEL, "F/Settles Toward"}, {FEEL, "F/What Moves It"}, {FEEL, "F/Mood Effects Now"}, {FEEL, "F/Last Night"},
+    {FEEL, "F/*: Feelings About Gaining"}, {FEEL, "F/Mood Shows"}, {FEEL, "F/Health Over Time"}, {FEEL, "F/Bad Nights"},
     {FEEL, "#Strangers"}, {FEEL, "F/How Often"}, {FEEL, "F/Jokes"}, {FEEL, "F/Kind Words"}, {FEEL, "F/Stares"}, {FEEL, "F/Step Aside"}, {FEEL, "F/Messages"},
 
     {TOWN, "#Furniture"}, {TOWN, "F/Furniture Complains"}, {TOWN, "F/Seats That Break"}, {TOWN, "F/Sticky Seats"}, {TOWN, "F/Home"}, {TOWN, "F/This Is Home"}, {TOWN, "F/Forget Homes"},
@@ -74,11 +75,11 @@ const Spot kSpots[] = {
 
     {STATUS, "M/Stage Names In Fitness App"}, {STATUS, "M/Fitness App Details"}, {STATUS, "E/Tier Notices"}, {STATUS, "#Breath Bar"}, {STATUS, "E/Breath Bar*"}, {STATUS, "#Status Icons"},
 
-    {TOOLS, "#Stage"}, {TOOLS, "T/Gain One Stage"}, {TOOLS, "T/Lose One Stage"}, {TOOLS, "T/Back to the Game's Level"}, {TOOLS, "T/Preview"}, {TOOLS, "T/Preview Stage"}, {TOOLS, "T/Preview Past Max"}, {TOOLS, "T/Past Max Now"}, {TOOLS, "T/Void Test"}, {TOOLS, "T/Shower Body Piece"}, {TOOLS, "T/Snapshot the Look"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "E/Test Stage"},
+    {TOOLS, "#Stage"}, {TOOLS, "T/Gain One Stage"}, {TOOLS, "T/Lose One Stage"}, {TOOLS, "T/Back to the Game's Level"}, {TOOLS, "T/Preview"}, {TOOLS, "T/Preview Stage"}, {TOOLS, "T/Preview Past Max"}, {TOOLS, "T/Past Max Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "E/Test Stage"},
     {TOOLS, "#Weight"}, {TOOLS, "W/Gain 1 kg"}, {TOOLS, "W/Lose 1 kg"}, {TOOLS, "T/Big Meal"}, {TOOLS, "W/Empty Stomach"}, {TOOLS, "W/Unstretch the Stomach"},
     {TOOLS, "#Try the Body"}, {TOOLS, "F/*the Belly"}, {TOOLS, "F/Tug the Top Down"}, {TOOLS, "F/Stretch"}, {TOOLS, "F/Laugh"}, {TOOLS, "F/Cough"}, {TOOLS, "F/A Fright"}, {TOOLS, "F/Hiccup Now"}, {TOOLS, "F/Burp Now"}, {TOOLS, "F/Pop a Button"},
     {TOOLS, "F/Stumble Now"}, {TOOLS, "F/The Chair Gives Way"}, {TOOLS, "T/Lean on Wall"}, {TOOLS, "T/Tire Feet and Thighs"}, {TOOLS, "T/Rest Feet and Thighs"}, {TOOLS, "T/Find the Jacket's Edges"},
-    {TOOLS, "#Try the Rest"}, {TOOLS, "F/Good News"}, {TOOLS, "F/Bad News"}, {TOOLS, "F/Crave Now"}, {TOOLS, "F/Somebody Speaks Now"}, {TOOLS, "F/Hear the Sounds"}, {TOOLS, "T/Bigger Person Nearby (Test)"},
+    {TOOLS, "#Try the Rest"}, {TOOLS, "F/Good News"}, {TOOLS, "F/Bad News"}, {TOOLS, "F/Crave Now"}, {TOOLS, "F/Somebody Speaks Now"}, {TOOLS, "F/Hear the Sounds"},
     {TOOLS, "#Scooter"}, {TOOLS, "T/Mobility Scooter"}, {TOOLS, "T/Put Away Scooter"},
     {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/Reload Settings Files"},
 };

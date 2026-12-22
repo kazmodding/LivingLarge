@@ -41,6 +41,7 @@
 // the same move rate; whether the game applies it to those animations is to be seen in game.
 
 namespace life {  // lifestyle.inc
+void drawMirror();  // (0.67.0) the Mirror Check box, every frame
 float cond(int who);  // conditioning 0-100
 float fullness(int who);
 float fullLimit(int who);
@@ -83,7 +84,7 @@ struct Cfg {
     float condPerPoint = 30.f, condDayCap = 6.f, condDecay = 3.f, condRestMin = 3.f;
     // body check, rest spots, heat strain, breath bar
     int bodyFrom = 8;
-    float bodyForce = 30.f;
+    float bodyForce = 30.f, bodyShove = 4.f;  // (0.67.0) force: no longer used; shove: the most speed (m/s) a body check gives
     float restSit = 3.f;
     int strainFrom = 8;
     float strainAfter = 20.f, strainSecs = 4.f;
@@ -181,8 +182,9 @@ void writeDefaultCfg() {
          "# cancels tonight's weight gain, and that takes off one added stage (above the game's High) at the end of the day.\n"
          "metabolism.cancel_gain=100\nmetabolism.lose_stage=250\n"
          "\n# -- Body check, rest, heat strain --\n"
-         "# From this stage on, sprinting into people knocks them over, with this much force.\n"
-         "bodycheck.from=8\nbodycheck.force=30\n"
+         "# From this stage on, sprinting into people knocks them over. shove: the most speed it gives them, metres a second\n"
+         "# (by how fast you run, never more than you run).\n"
+         "bodycheck.from=8\nbodycheck.shove=4\n"
          "# Sitting on a bench or chair: breath comes back this many times faster, and sweat dries faster.\n"
          "rest.sitting=3\n"
          "# Heat strain: from this stage on, this many seconds of running in the midday heat bring a dizzy spell (walk only)\n"
@@ -296,6 +298,7 @@ void loadCfg() {
     c.burnLose = num("metabolism.lose_stage", c.burnLose, 1.f, 100000.f);
     c.bodyFrom = stage("bodycheck.from", c.bodyFrom);
     c.bodyForce = num("bodycheck.force", c.bodyForce, 0.f, 200.f);
+    c.bodyShove = num("bodycheck.shove", c.bodyShove, 0.f, 8.f);
     c.restSit = num("rest.sitting", c.restSit, 1.f, 20.f);
     c.strainFrom = stage("heat.strain_from", c.strainFrom);
     c.strainAfter = num("heat.strain_after", c.strainAfter, 3.f, 600.f);
@@ -967,7 +970,7 @@ void tick(const Ped& me, int who, double dtd) {
     static double hourAt = 0;
     if (g_now >= hourAt) {
         const int h = CLOCK::GET_CLOCK_HOURS(), gone = (h - hour + 24) % 24;
-        if (hourAt > 0 && g_now - hourAt < 5.0 && gone >= 3 && gone < 16 && !life::quiet()) g_tired[0] = g_tired[1] = Tired{}, slept(who, gone), logf("effects: %d hours in one go: rested, nothing sore", gone);
+        if (hourAt > 0 && g_now - hourAt < 5.0 && gone >= 3 && gone < 16 && !life::quiet()) slept(who, gone), g_tired[0] = g_tired[1] = Tired{}, logf("effects: %d hours in one go: rested, nothing sore", gone);
         hour = h, hourAt = g_now + 1.0;
     }
 
@@ -1356,19 +1359,21 @@ void tick(const Ped& me, int who, double dtd) {
         forNearby(me, [&](const Ped& e) {
             const Vector3 q = ENTITY::GET_ENTITY_COORDS(e, FALSE);
             const float dx = q.x - p.x, dy = q.y - p.y, d = std::sqrt(dx * dx + dy * dy);
-            if (d > 1.3f || d < 0.05f || std::fabs(q.z - p.z) > 1.2f || (dx * fw.x + dy * fw.y) / d < 0.35f) return false;
+            if (d > 1.0f || d < 0.05f || std::fabs(q.z - p.z) > 1.0f || (dx * fw.x + dy * fw.y) / d < 0.5f) return false;  // (0.67.0: touching, ahead)
             for (auto& k : r.knocked) if (k.first == e) return false;
             if (PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE) || PED::IS_PED_DEAD_OR_DYING(e, TRUE) || PED::IS_PED_RAGDOLL(e) || whoOf(e) >= 0) return false;
-            const float f = g_cfg.bodyForce * (0.6f + 0.4f * std::min(1.5f, buf));
+            // (0.67.0) The push is a change of speed (scaled by their mass): it was 30 m/s, so people flew off. Now what a heavy
+            // body running into somebody passes on: some of the run's speed, never more than bodycheck.shove, and a little up.
+            const float f = std::min(g_cfg.bodyShove, std::min(speed, 7.f) * 0.55f * (0.8f + 0.2f * std::min(1.5f, buf)));
             Vector3 push, none;
-            push.x = dx / d * f, push.y = dy / d * f, push.z = f * 0.25f;
+            push.x = dx / d * f, push.y = dy / d * f, push.z = std::min(0.8f, 0.2f * f);
             ENTITY::APPLY_FORCE_TO_ENTITY(e, 1, push, none, 0, FALSE, TRUE, TRUE, FALSE, TRUE);
             r.knocked.push_back({e, g_now});
             shake(dx / d, dy / d, 0.1f, 1.3f);
             if (on(STAMINA)) r.breath = std::min(100.f, r.breath + 4.f * deb);
             if (on(CAMERA)) CAM::SHAKE_GAMEPLAY_CAM(shakeId(), 0.05f);
             static int told = 0;
-            if (told++ < 5) logf("effects: body check at %.1f m/s", speed);
+            if (told++ < 8) logf("effects: body check at %.1f m/s: a shove of %.1f m/s", speed, f);
             return false;
         });
     }
@@ -2141,6 +2146,7 @@ void tick(const Ped& me, int who, double dtd) {
         gazeTick(me, dt, here, g_kept[moodWho(who)], may, partOf(s));
     }
     drawBar();
+    life::drawMirror();
     drawStatus(who, s);
     mateTick(me, who);
 }

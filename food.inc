@@ -4,7 +4,7 @@
 //              written, each checked first, and put back at 100 %, with the mod off and when it is unloaded. No price is shared with anything else.
 namespace food {
 constexpr uint32_t kTableRva = 0x0ABB9AA8u, kCash = 0x7C407083u;
-int g_price = 200;                 // percent of the game's own; 100: untouched
+int g_price = 400;                 // percent of the game's own; 100: untouched (0.67.0: 400 by default, up to 1000)
 bool g_byItem = true;              // calories by item
 int g_wrote = 0, g_strange = 0;  // what is in the table now
 uintptr_t g_table = 0;
@@ -85,7 +85,7 @@ uintptr_t dollarsAt(const Table& t, const FoodCost& c) {  // where the item's pr
     return 0;
 }
 int32_t priceAt(int32_t base, int pct) { return std::max(1, int32_t((int64_t(base) * pct + 50) / 100)); }
-constexpr int kLeast = 25, kMost = 600;  // percent
+constexpr int kLeast = 25, kMost = 1500;  // percent (0.67.0: was 600, so Food Prices above 500 % had no effect)
 struct Mix {  // (0.61.0) what makes a price: shops.inc
     int general = 100, here = 100, tax = 0, healthy = 0, off = 0, known = 0;  // off: today's special; known: a regular
     uint16_t special = 0;

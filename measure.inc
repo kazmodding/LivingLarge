@@ -1,6 +1,6 @@
 // Living Large: measurements (0.60.0), inside namespace life, after weight.inc. Sizes in centimetres as a tape round the body shows them, from the body's own
 // surface while they stand (cfit::g_girth). One line per in-game day in measures.csv: slot,day,who,weight,chest,waist,belly,hips. Nothing here changes anything.
-struct Tape { int slot = -1, day = 0, who = 0; float v[5] = {}; };  // kg, then cm; 0: not known
+struct Tape { int slot = -1, day = 0, who = 0, ago = 0; float v[5] = {}; };  // kg, then cm; 0: not known. ago: days before now (tapesOf)
 std::vector<Tape> g_tapes;
 double g_chartTill = 0;
 std::string tapePath() { return g_dir + "measures.csv"; }
@@ -39,11 +39,17 @@ void tapeDay(int w) {  // the day is over
     snprintf(b, sizeof b, "%d,%d,%s,%.1f,%.0f,%.0f,%.0f,%.0f\n", t.slot, t.day, whoKey(w), t.v[0], t.v[1], t.v[2], t.v[3], t.v[4]);
     f << b;
 }
-// The last days of this character in this save, the latest first (a day loaded again and played twice: its latest line)
+// The last days of this character, the latest first (a day loaded again and played twice: its latest line). (0.67.0) By character
+// only, across loads: the slot is often not known (-1) and the day count starts again with it, which hid every earlier day.
 std::vector<Tape> tapesOf(int w, size_t most) {
     std::vector<Tape> out;
-    for (auto it = g_tapes.rbegin(); it != g_tapes.rend() && out.size() < most; ++it)
-        if (it->who == w && it->slot == g_loadedSlot && it->day < g_day && (out.empty() || it->day < out.back().day)) out.push_back(*it);
+    for (auto it = g_tapes.rbegin(); it != g_tapes.rend() && out.size() < most; ++it) {
+        if (it->who != w || (it->slot == g_loadedSlot && it->day == g_day)) continue;  // today is "now"
+        bool seen = false;
+        for (const Tape& o : out) seen |= o.slot == it->slot && o.day == it->day;
+        if (seen) continue;
+        out.push_back(*it), out.back().ago = int(out.size());
+    }
     return out;
 }
 void sizeText(int w, int what, char* o, uint32_t n) {
@@ -52,9 +58,9 @@ void sizeText(int w, int what, char* o, uint32_t n) {
     if (now <= 0) for (const Tape& t : had) if (t.v[what] > 0) { now = t.v[what]; break; }
     if (now <= 0) { snprintf(o, n, "stand still for a moment, outside the menu"); return; }
     const Tape* then = nullptr;  // a week ago, or as long ago as is known
-    for (const Tape& t : had) { if (t.v[what] > 0) then = &t; if (then && t.day <= g_day - 7) break; }
+    for (const Tape& t : had) { if (t.v[what] > 0) then = &t; if (then && t.ago >= 7) break; }
     if (!then) { snprintf(o, n, "about %.0f cm", now); return; }
-    const int days = g_day - then->day, by = int(std::lround(now)) - int(std::lround(then->v[what]));
+    const int days = then->ago, by = int(std::lround(now)) - int(std::lround(then->v[what]));
     if (by == 0) snprintf(o, n, "about %.0f cm, as %d day%s ago", now, days, days == 1 ? "" : "s");
     else snprintf(o, n, "about %.0f cm, %+d in %d day%s", now, by, days, days == 1 ? "" : "s");
 }
@@ -108,7 +114,7 @@ void chartTick() {
         for (const Tape& t : days) if (const float v = t.v[kWhat[k]]; v > 0) { lo = std::min(lo, v), hi = std::max(hi, v), last = v; if (first <= 0) first = v; }
         char b[96];
         if (hi <= 0) snprintf(b, sizeof b, "%s: not measured yet", kName[k]);
-        else snprintf(b, sizeof b, "%s: %.*f %s (%+.*f in %d days)", kName[k], k ? 0 : 1, last, k ? "cm" : "kg", k ? 0 : 1, last - first, days.back().day - days.front().day);
+        else snprintf(b, sizeof b, "%s: %.*f %s (%+.*f in %d days)", kName[k], k ? 0 : 1, last, k ? "cm" : "kg", k ? 0 : 1, last - first, days.front().ago);
         drawText(b, x, top - 0.030f, 0.022f, rgba(0xFFFFFF, 0.95f), 0);
         if (hi <= 0) continue;
         const float span = std::max(hi - lo, k ? 6.f : 4.f), base = lo - 0.35f * span, step = wide / 14.f;

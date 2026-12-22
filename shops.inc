@@ -79,7 +79,7 @@ int healthyPct(uint16_t taste) { return taste & FRESH ? 30 : taste & (FRIED | SW
 int regularPct(int step) { return step * 5; }
 food::Mix mixNow() {
     food::Mix m;
-    m.general = std::max(50, std::min(500, food::g_price));
+    m.general = std::max(50, std::min(1000, food::g_price));
     m.healthy = g_healthy;
     m.special = g_special > 0 ? specialOf(g_day, g_slot) : uint16_t(0), m.off = g_special;
     m.here = 100 + (g_level - 100) * g_district / 100;

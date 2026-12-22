@@ -8,6 +8,22 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
+## 0.68.0 (installed 2026-12-22)
+- 🔵 Sleep quality, 0 to 100 each night. It comes from the hours (7 to 10 is best), snoring (likelier the heavier they are), a heavy meal or hunger at bedtime, the mood and strain then, sore feet, and whether it's their own bed. A good night: breath comes back faster and lasts longer, a little more from training, a better mood. A bad night: slower (most before noon), short of breath, more cravings and stumbles, jokes sting more. Both fade by evening. The notice says why; the status icon shows the quality.
+- 🔵 Mood as a hub. Every change is booked by where it came from (food, people, the body, rest and sleep, activity, looks and size). New inputs: too full, sweaty for long, being at home, a goal reached, the scale each night. New effects: faster when happy, how long breath lasts, stumbles, training, the night's sleep.
+- 🔵 Feelings About Gaining, for each character (Loves It, Mixed, Self-Conscious). It sets what size, a gain or a loss on the scale, tight clothes, a popped button, jokes, kind words, messages and the mirror do to the mood.
+- 🔵 Status icons are round: circles with a coloured ring, filling from the bottom, the picture a little smaller inside.
+- 🔵 New rows on the Mood page: Settles Toward (where the mood drifts and why), What Moves It, Mood Effects Now, Last Night, and Feelings About Gaining for each character.
+
+## 0.67.0 (installed 2026-12-22)
+- 🔵 Feet: Toes and Ankle now find their bones by name in the skeleton (every left bone named toe, ankle or heel, mirrored for the right). Before, fixed names found one toe bone and no ankle, so both sliders did nothing. The log's "feet:" line names the bones used. List What Is Drawn also writes every body bone's name.
+- 🔵 Removed: Hand Distance, Void Test, Shower Body Piece, Snapshot the Look, Bigger Person Nearby (Test), and the code only they used.
+- 🔵 Food Prices: 400% by default, up to 1000%. Prices were capped at 600% inside, so above 500% the slider did nothing.
+- 🔵 Body Check: a shove from some of your running speed (4 m/s at most, bodycheck.shove in effects.ini), only for someone touching and ahead. It was a 30 m/s push, which sent people flying.
+- 🔵 Mirror Check: a box in the top left corner for 16 seconds, smaller text, wrapped lines, no length limit (the game's notices cut it off).
+- 🔵 Weight by Day, Waist by Day, Show Chart, Mirror Check and the Journal keep each character's days across loads. The save slot is often not known (-1) and the day count starts again, which hid every earlier day.
+- 🔵 With Weight and Calories on, the game's nightly step is held and also taken back, so the Fitness app should give no gain or loss notice of its own. The mod's nightly notice reads "Fitness: … gaining / losing / holding steady" instead.
+
 ## 0.66.0 (installed 2026-12-22)
 - 🔵 Renamed to Living Large: the menu (Addons > Living Large and every page), notices, the log, the file (LivingLarge.asi, built from living_large.cpp) and the data folder (addons\living-large).
 - 🔵 On its first start with an empty folder of its own, it copies everything from addons\heavy-weight (left as it was, for going back) and writes the saved menu values again under the new page names, so every setting and all progress carry over.

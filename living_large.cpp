@@ -471,10 +471,6 @@ bool g_hold = false;  // (0.62.0) Hold This Size: the stage and weight stay as t
 void liveInvalidate(double delay);  // the live fitness records are looked for again after this many seconds
 bool g_preview = false;
 int g_previewStage = 0;
-// (0.63.1) Tools > Void Test: one group of the mod's own changes left out at a time, to find which one opens holes in the skin at a top's edge.
-// 0 off; 1 garment sizes and the skin pulled in under clothes; 2 the swing; 3 room in clothes, cloth stretch, jacket edges; 4 the mod's own shapes;
-// 5 the game's own Max (nothing of the mod past it); 6 all of 1 to 4. Nothing saved.
-std::atomic<int> g_void{0};
 // (0.63.0) Tools > Preview Past Max: the played body at Max and this much past it (0.5 is +50 %), nothing saved. The study: research/MORBIDLY-OBESE-STUDY.md.
 // Past Max, fat goes on along the body at Max; shapes at half the rate; where things sit and muscle stay; the face up to +30 %, the swing up to +25 %.
 std::atomic<float> g_past{0.f};
@@ -849,7 +845,6 @@ bool g_gradual = true;
 std::atomic<float> g_partNow[2] = {-1.f, -1.f};
 float partFor(int who, int stage) {
     const float p = g_partNow[who].load(std::memory_order_relaxed);
-    if (who == g_pedWho && g_void.load() == 5) return 0.f;
     if (p < 0 || stage <= kVanillaMax || stage != stageOf(who) || (who == g_pedWho && (g_edit.on || g_preview || g_past.load() > 0))) return partOf(stage);
     return p;
 }
@@ -1596,6 +1591,10 @@ struct HoldEv { int who, delta, from, to; bool conv, burnt; };
 HoldEv g_holdRing[16];
 volatile LONG g_holdHead = 0;
 LONG g_holdTail = 0;
+struct QuietEv { int who, pend; };  // (0.67.0) a nightly step quieted, logged from the tick
+QuietEv g_quietRing[8];
+volatile LONG g_quietHead = 0;
+LONG g_quietTail = 0;
 int32_t holdReport(uint32_t ch, int32_t value) {
     if (!g_enabled) return value;
     const int w = ownerWho(ch);
@@ -1609,6 +1608,11 @@ int32_t holdReport(uint32_t ch, int32_t value) {
     bool hold = false;
     if (g_hold || (life::weighs() && !(pend == -1 && prev == kVanillaMax))) {  // (Hold This Size: every step)
         if (!recPut(g_rec[w].S + 8, uint32_t(prev))) return value;
+        // (0.67.0) and the step itself taken back, so what the script does next with it (the Fitness app's notice of a
+        // gain or a loss) sees none: with the scale on, the mod's own nightly notice says what the body did
+        recPut(g_rec[w].S + 12, 0);
+        const LONG at = InterlockedIncrement(&g_quietHead) - 1;
+        g_quietRing[uint32_t(at) % 8] = {w, pend};
         return prev;  // the level stays: the scale has the say
     }
     const bool burnt = pend == 1 && life::burnCancels(w);  // Lifestyle: the day's activity burned tonight's gain off
@@ -1638,6 +1642,10 @@ int32_t holdReport(uint32_t ch, int32_t value) {
 
 // Every tick: results of the background scan, the records checked, the level read, old saves at Max converted.
 void liveTick(int who) {
+    while (g_quietTail < g_quietHead) {
+        const QuietEv q = g_quietRing[uint32_t(g_quietTail++) % 8];
+        logf("%s: the game's nightly %s held and its step taken back (the scale has the say)", whoName(q.who), q.pend > 0 ? "gain" : "loss");
+    }
     while (g_holdTail < g_holdHead) {
         const HoldEv e = g_holdRing[uint32_t(g_holdTail++) % 16];
         State& st = g_st[e.who];
@@ -6198,125 +6206,7 @@ bool pieceIn(uintptr_t ped, uint32_t cat, uint32_t* item, uint8_t* key, uint8_t*
     return false;
 }
 std::string hexOf(const uint8_t* p, int n) { std::string s; char b[4]; for (int i = 0; i < n; ++i) snprintf(b, sizeof b, "%02X", p[i]), s += b; return s; }
-// (0.63.2) Tools > Shower Body Piece: the one body piece that differs in the shower (category 0458B227: 9DF06B83 dressed, 7998A2D4 in the
-// shower, 2026-12-21). Its two keys are read from her own records when she wears each, kept in bodypiece.ini, and put on by the game's own
-// script command for one piece (_0x33E80177B03DA5B6, as Kerosene's wardrobe does), once its files are in.
-constexpr uint32_t kPieceCat = 0x0458B227u, kPieceDressed = 0x9DF06B83u, kPieceShower = 0x7998A2D4u;
-struct BodyKey { uint8_t k[12] = {}; bool ok = false; };
-BodyKey g_bodyKeys[2];  // 0 dressed, 1 shower
-std::atomic<int> g_pieceWant{-1};  // -1 nothing to do; 0 the dressed one; 1 the shower one
-int g_pieceOn = 0;                 // the menu's
-void saveBodyKeys() {
-    std::ofstream f(wpath(g_dir + "bodypiece.ini"), std::ios::trunc);
-    f << "# Living Large 0.63.2: the keys of the body piece that differs in the shower (Tools > Shower Body Piece), read from Lucia's own records.\n";
-    for (int i = 0; i < 2; ++i) if (g_bodyKeys[i].ok) f << (i ? "shower" : "dressed") << "=" << hexOf(g_bodyKeys[i].k, 12) << "\n";
-}
-void loadBodyKeys() {
-    const auto kv = readIni(g_dir + "bodypiece.ini");
-    for (int i = 0; i < 2; ++i) {
-        const auto it = kv.find(i ? "shower" : "dressed");
-        if (it == kv.end() || it->second.size() < 24) continue;
-        for (int j = 0; j < 12; ++j) g_bodyKeys[i].k[j] = uint8_t(strtoul(it->second.substr(size_t(j) * 2, 2).c_str(), nullptr, 16));
-        uint32_t item = 0;
-        memcpy(&item, g_bodyKeys[i].k, 4);
-        g_bodyKeys[i].ok = item == (i ? kPieceShower : kPieceDressed) && g_bodyKeys[i].k[11] == 0xFF;
-    }
-}
-void seeBodyPiece(uintptr_t ped) {  // on every binding of the played body: keep a key not known yet
-    uint32_t item = 0;
-    uint8_t key[12], raw[0x2C];
-    static uint32_t toldNone = 1, toldRaw[4] = {};
-    if (!pieceIn(ped, kPieceCat, &item, key, raw)) {
-        if (toldNone) toldNone = 0, logf("body piece: no piece of category 0458B227 on her now");
-        return;
-    }
-    if (key[11] != 0xFF) {  // a story character's own piece: its record holds no key (Kerosene's metaped.cpp knows these); the key is built when wanted
-        bool told = false;
-        for (uint32_t& t : toldRaw) if (t == item) told = true;
-        if (!told) {
-            for (uint32_t& t : toldRaw) if (!t) { t = item; break; }
-            logf("body piece: %08X worn; its record holds no key: %s", item, hexOf(raw, 0x2C).c_str());
-        }
-        return;
-    }
-    const int i = item == kPieceDressed ? 0 : item == kPieceShower ? 1 : -1;
-    if (i < 0 || (g_bodyKeys[i].ok && !memcmp(g_bodyKeys[i].k, key, 12))) return;
-    memcpy(g_bodyKeys[i].k, key, 12), g_bodyKeys[i].ok = true;
-    saveBodyKeys();
-    logf("body piece: the %s version's key read: %s", i ? "shower" : "dressed", hexOf(key, 12).c_str());
-}
-// (0.63.4) Tools > Snapshot the Look: raw memory around everything she wears, to a text file, so snapshots in different clothes can be
-// compared offline and the place found where the game keeps which skin a top leaves out. Read only: nothing is written to the game.
-std::atomic<bool> g_snapAsk{false};
-bool snapSafe(uintptr_t a, size_t n) {  // committed, readable, not a guard page (a thread's stack edge), the whole range
-    MEMORY_BASIC_INFORMATION m{};
-    for (uintptr_t at = a; at < a + n;) {
-        if (!VirtualQuery(reinterpret_cast<const void*>(at), &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
-            !(m.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE)))
-            return false;
-        at = reinterpret_cast<uintptr_t>(m.BaseAddress) + m.RegionSize;
-    }
-    return true;
-}
-void snapBlock(std::string& out, const char* label, uintptr_t a, size_t n) {
-    uint8_t b[0x200];
-    n = std::min(n, sizeof b);
-    char h[96];
-    snprintf(h, sizeof h, "%s @%llX:", label, (unsigned long long)a);
-    out += h;
-    if (a < 0x10000 || !snapSafe(a, n) || !peek(a, b, n)) { out += " unreadable\n"; return; }
-    out += " " + hexOf(b, int(n)) + "\n";
-}
-void snapDeep(std::string& out, const std::string& label, uintptr_t a, size_t n) {  // the block, then every pointer in it, one level down
-    snapBlock(out, label.c_str(), a, n);
-    uint8_t b[0x200];
-    if (a < 0x10000 || !snapSafe(a, std::min(n, sizeof b)) || !peek(a, b, std::min(n, sizeof b))) return;
-    for (size_t o = 0; o + 8 <= std::min(n, sizeof b); o += 8) {
-        uint64_t p = 0;
-        memcpy(&p, b + o, 8);
-        if (p < 0x10000000ull || p > 0x7FFFFFFFFFFFull || (p & 7)) continue;
-        if (!snapSafe(uintptr_t(p), 0x100)) continue;
-        char l[64];
-        snprintf(l, sizeof l, "%s+%zX", label.c_str(), o);
-        snapBlock(out, l, uintptr_t(p), 0x100);
-    }
-}
-void snapLook(const Skel& s, uintptr_t ped, const std::string& top) {
-    static int count = 0;
-    std::string out = "# Living Large 0.63.4: Snapshot the Look. Hex, little-endian. top: " + top + "\n";
-    uint32_t ecs = 0, stride = 0, n = 0;
-    uintptr_t table = 0, pool = 0, arr = 0, size = 0;
-    uint16_t ix = 0xFFFF;
-    if (rd(ped + kEcsOff, ecs) && (ecs & 0x3E0000) == 0x60000 && rd(g_base + 0x0ABBEECC, stride) && rd(g_base + 0x0ABBEED8, table) &&
-        rd(g_base + 0x0ABBEEE8, pool) && rd(table + 2 * uint64_t((ecs & 0x1FFFF) * stride + 7), ix) && ix != 0xFFFF && rd(pool + 0x70, arr) && rd(pool + 0x78, size)) {
-        const uintptr_t meta = arr + ix * size;
-        snapDeep(out, "meta", meta, 0x200);
-        snapBlock(out, "meta+200", meta + 0x200, 0x200);
-        if (rd(meta + 0x160, n) && n <= 256)
-            for (uint32_t i = 0; i < n; ++i) {
-                uintptr_t block = 0, def = 0;
-                WornItem w{};
-                if (!rd(meta + 0x168 + i / 3 * 8, block) || !rd(block + i % 3 * 0x28, def) || !rd(def + 0x50, w)) break;
-                char l[96];
-                snprintf(l, sizeof l, "piece %u %08X %s entry", i, w.item, catName(w.cat));
-                snapDeep(out, l, block + i % 3 * 0x28, 0x28);
-                snprintf(l, sizeof l, "piece %u %08X %s def", i, w.item, catName(w.cat));
-                snapDeep(out, l, def, 0x100);
-            }
-    }
-    int i = 0;
-    eachPart(s, [&](uintptr_t part, uintptr_t, uint16_t, uint32_t) {
-        char l[160];
-        snprintf(l, sizeof l, "part %d %s", i++, modelName(part).c_str());
-        snapDeep(out, l, part, 0x100);
-    });
-    char name[64];
-    snprintf(name, sizeof name, "look_%02d.txt", ++count);
-    std::ofstream f(wpath(g_dir + name), std::ios::trunc | std::ios::binary);
-    f << out;
-    logf("snapshot: %s written (%zu bytes), top %s", name, out.size(), top.empty() ? "none" : top.c_str());
-    notifyf("Living Large: %s written", name);
-}
+constexpr uint32_t kPieceCat = 0x0458B227u;  // the body piece that differs in the shower (List What Is Drawn shows its record)
 void listDrawn(const Skel& s, uintptr_t ped) {
     int i = 0;
     eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t n, uint32_t first) {
@@ -6324,6 +6214,15 @@ void listDrawn(const Skel& s, uintptr_t ped) {
         if (!boneName(list, b, sizeof b)) strcpy(b, "?");
         const std::string m = modelName(part);
         logf("drawn: part %d: %s, %u bones from %u, first %s", i++, m.empty() ? "(no name)" : m.c_str(), unsigned(n), first, b);
+        if (i == 1) {  // (0.67.0) the body's own part: every bone's name, twelve to a line
+            std::string line;
+            for (uint16_t j = 0; j < n; ++j) {
+                char nm[64];
+                if (!boneName(list + size_t(j) * 0x50, nm, sizeof nm)) strcpy(nm, "?");
+                line += (line.empty() ? "" : " ") + std::string(nm);
+                if (j % 12 == 11 || j + 1 == n) logf("drawn: bones %u-%u: %s", unsigned(first + j - j % 12), unsigned(first + j), line.c_str()), line.clear();
+            }
+        }
     });
     for (const WornItem& w : wornBy(ped)) {
         uint32_t item = 0;
@@ -6495,8 +6394,6 @@ void addShoulders(const Skel& s, SkelSet& k) {
 // game moves the same bones when he breathes (Spine1 and 0 all of it in front, about 0.7 beside, little at the sides); lower
 // down more than that, since a belly hangs there, and the skin below a top or a waistband mustn't come through.
 bool g_bellyOn = true;   // the menu's
-bool voidOff(int group) { const int v = g_void.load(); return v == group || (v == 6 && group <= 4); }
-bool bellyOn() { return g_bellyOn && !voidOff(2); }
 bool g_hipsOn = true;    // the menu's: arms off the hips
 Swing g_swings[kSkels];  // kept by skeleton while bound; only the tick gives them out
 struct WobBone { const char* name; float share, mix; };
@@ -6857,35 +6754,55 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     if (feet != std::array<float, 6>{}) {
         const float Sx = feet[0] + feet[2], Sy = feet[0] + feet[1], Sz = feet[0] + feet[3];
         static int told = 0;
+        // (0.67.0) every bone of the left foot whose name says toe, or ankle or heel, from the skeleton's own lists: the fixed names
+        // tried before found one toe and no ankle, and the sliders did nothing
+        std::vector<std::string> toes, ankles;
+        eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t) {
+            for (uint16_t j = 0; j < n; ++j) {
+                char b[64];
+                if (!boneName(list + size_t(j) * 0x50, b, sizeof b)) continue;
+                std::string low = b;
+                for (char& ch : low) ch = char(tolower((unsigned char)ch));
+                if (low.find("_l_") == std::string::npos) continue;
+                const bool toe = low.find("toe") != std::string::npos, ank = low.find("ankle") != std::string::npos || low.find("heel") != std::string::npos;
+                auto& to = toe ? toes : ank ? ankles : toes;
+                if ((toe || ank) && std::find(to.begin(), to.end(), low) == to.end()) to.push_back(low);
+            }
+        });
         for (int h = 0; h < 2; ++h) {
             const float side = h ? -1.f : 1.f;
             auto first = [&](std::initializer_list<const char*> names) {
                 for (const char* n : names) { const std::string b = h ? mirrored(n) : std::string(n); if (const int i = boneIndex(s.obj, b.c_str()); i >= 0) return std::make_pair(i, n); }
                 return std::make_pair(-1, (const char*)nullptr);
             };
-            const auto foot = first({"skel_l_foot"}), toe = first({"skel_l_toe0", "skel_l_toe1", "skel_l_toe", "mh_l_toe"});
-            const auto ankle = first({"mh_l_ankle", "rb_l_ankle", "bm_l_ankle", "mh_l_ankle_front", "rb_l_calfroll", "mh_l_calf_low"});
+            const auto foot = first({"skel_l_foot"});
             float fo[7], to[7];
             if (foot.first < 0 || !restOf(s, foot.first, fo)) continue;
-            const bool hasToe = toe.first >= 0 && restOf(s, toe.first, to);
-            const float sole = hasToe ? std::min(0.12f, std::max(0.04f, fo[6] - to[6] + 0.03f)) : 0.08f;
+            auto ix = [&](const std::string& n) { return boneIndex(s.obj, (h ? mirrored(n.c_str()) : n).c_str()); };
+            float sole = 0.08f;
+            for (const std::string& n : toes) if (const int b = ix(n); b >= 0 && restOf(s, b, to)) { sole = std::min(0.12f, std::max(0.04f, fo[6] - to[6] + 0.03f)); break; }
             shape::Field f;
             f.S[0] = Sx, f.S[1] = Sy, f.S[2] = Sz, f.T[2] = Sz * sole;
             add(foot.first, f, side, nullptr, nullptr);
-            if (hasToe) {
+            std::string tn, an;
+            for (const std::string& n : toes) {  // each toe goes along with the foot, and has its own size on top
+                const int b = ix(n);
+                if (b < 0 || b == foot.first || !restOf(s, b, to)) continue;
                 shape::Field g;
                 const float d[3] = {to[4] - fo[4], to[5] - fo[5], to[6] - fo[6]};
                 g.S[0] = Sx + feet[4], g.S[1] = Sy + feet[4], g.S[2] = Sz + feet[4];
                 g.T[0] = Sx * d[0] * side, g.T[1] = Sy * d[1], g.T[2] = Sz * d[2] + Sz * sole;
-                add(toe.first, g, side, nullptr, nullptr);
+                add(b, g, side, nullptr, nullptr), tn += (tn.empty() ? "" : " ") + n;
             }
-            if (ankle.first >= 0 && feet[5] != 0) {
-                shape::Field a;
-                a.S[0] = feet[5], a.S[1] = feet[5];
-                add(ankle.first, a, side, nullptr, nullptr);
-            }
+            if (feet[5] != 0)
+                for (const std::string& n : ankles)
+                    if (const int b = ix(n); b >= 0 && b != foot.first) {
+                        shape::Field a;
+                        a.S[0] = feet[5], a.S[1] = feet[5];
+                        add(b, a, side, nullptr, nullptr), an += (an.empty() ? "" : " ") + n;
+                    }
             if (told < 2) ++told, logf("feet: %s %s: foot %d, toes %s, ankle %s; sole %.1f cm", whoName(who), h ? "right" : "left", foot.first,
-                                       hasToe ? toe.second : "not found", ankle.first >= 0 ? ankle.second : "not found", sole * 100.f);
+                                       tn.empty() ? "none found" : tn.c_str(), an.empty() ? (ankles.empty() ? "no bone named so" : "slider at 0") : an.c_str(), sole * 100.f);
         }
     }
     // Room in Clothes
@@ -7026,7 +6943,7 @@ void addFront(const Skel& s, SkelSet& k, const std::vector<WornItem>& worn) {
 }
 void addBelly(const Skel& s, SkelSet& k, const BellyMove& m, Swing* swing) {
     k.bellyMom = m.mom * 0.01f, k.bellyGrav = m.grav * 0.01f, k.heavy = m.heavy * 0.01f;
-    k.nw = 0, k.belly = bellyOn() ? m.swing * 0.01f : 0.f, k.swing = swing;
+    k.nw = 0, k.belly = g_bellyOn ? m.swing * 0.01f : 0.f, k.swing = swing;
     k.hz = 4.2f - 2.4f * m.soft * 0.01f, k.zeta = 0.5f - 0.4f * m.rest * 0.01f;
     if (k.belly <= 0 || !swing) return;
     for (int i = 0; i < 2; ++i) k.anchor[i] = boneIndex(s.obj, i ? "bm_stomach_low" : "bm_stomach"), k.above[i] = parentOf(s, k.anchor[i]);
@@ -7313,10 +7230,10 @@ void addBobs(const Skel& s, SkelSet& k, const BellyMove& chest, const BellyMove&
     }
     const BellyMove* m[2] = {&chest, &butt};
     for (int g = 0; g < 2; ++g) {
-        k.bAmt[g] = bellyOn() ? m[g]->swing * 0.01f : 0.f;
+        k.bAmt[g] = g_bellyOn ? m[g]->swing * 0.01f : 0.f;
         k.bHz[g] = 6.0f - 3.5f * m[g]->soft * 0.01f, k.bZeta[g] = 0.45f - 0.37f * m[g]->rest * 0.01f;
     }
-    k.bAmt[2] = k.bAmt[3] = bellyOn() ? limbs : 0.f;
+    k.bAmt[2] = k.bAmt[3] = g_bellyOn ? limbs : 0.f;
     k.head = boneIndex(s.obj, "skel_head");
     if (float h[7]; k.head >= 0 && restOf(s, k.head, h) && unit(h)) memcpy(k.headRest, h, sizeof h); else k.headRest[3] = 9.f;
     k.jaw = boneIndex(s.obj, "FB_Jaw"), k.jawUp = boneIndex(s.obj, "FB_Root");
@@ -7587,9 +7504,7 @@ void tick(std::vector<Want> peds) {
             if (pk.who == played) g_dressed = d;  // the Clothes page
             if (d.love > 0) g_love[pk.ped] = d.love;
             if (pk.who == played && g_listAsk.exchange(false)) listDrawn(s, pk.ped);
-            if (pk.who == played) seeBodyPiece(pk.ped);
-            if (pk.who == played && g_snapAsk.exchange(false)) snapLook(s, pk.ped, d.owner[TOP]);
-            if (!(pk.who == played && voidOff(1))) addGarments(s, d, k), addSkin(s, d, k);
+            addGarments(s, d, k), addSkin(s, d, k);
             if (k.shoulder != 0) addShoulders(s, k);
             // The played body alone, not a double of it (0.34.3): the lean, the steps, the breath and the body's movement are kept once. With the
             // wardrobe's or a scene's double posed in turn with her, one body's feet were taken for the other's and the torso shook.
@@ -7597,10 +7512,10 @@ void tick(std::vector<Want> peds) {
             k.life = pk.who == played ? lifeOf(s.obj, pk.ped, skels) : nullptr;
             addBelly(s, k, stageBelly(pk.who, pk.stage), swingOf(s.obj, skels, before));
             const bool me = pk.who == played;
-            addShape(s, k, me && voidOff(4) ? shape::Vals{} : stageShape(pk.who, pk.stage), pk.who, k.swing,
-                     pk.stage > kVanillaMax && g_body[pk.who].s.ok && !(me && voidOff(3)) ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{});
-            addSpan(s, k, pk.who == LUCIA && pk.stage > kVanillaMax && g_body[pk.who].s.ok && !(me && voidOff(3)) ? partFor(pk.who, pk.stage) : 0.f);
-            if (!(me && voidOff(3))) addFront(s, k, wornBy(pk.ped));
+            addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing,
+                     pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{});
+            addSpan(s, k, pk.who == LUCIA && pk.stage > kVanillaMax && g_body[pk.who].s.ok ? partFor(pk.who, pk.stage) : 0.f);
+            addFront(s, k, wornBy(pk.ped));
             bool loose = false;
             for (int l : {int(TOP), int(BOTTOM)})
                 for (const char* p : {"dress", "shirtdress", "skirt", "towel"}) loose = loose || starts(kindOf(d.owner[l]), p);
@@ -7929,92 +7844,6 @@ void clothesRows();
 // the animation fall behind and jump. So what we do to the movement rests until it is over.
 double g_sceneOver = -100;                   // when the last one ended
 bool g_stageDue[2] = {};                     // a change of size that waits for it
-// (0.63.2) Shower Body Piece: the game's own routines Kerosene's metaped.cpp uses for one piece, their first bytes checked (1.0.2.1).
-struct PieceDelegate { const void* ctx; uint64_t invoke, copy, destroy; };
-using PieceResidentFn = uint8_t(__fastcall*)(const uint8_t*);
-using PieceRequestFn = void*(__fastcall*)(uint8_t*, const uint8_t*, uint32_t, const float*, const PieceDelegate*, const PieceDelegate*);
-int pieceResident(const uint8_t* key) {
-    __try { return reinterpret_cast<PieceResidentFn>(g_base + 0x019E4DD0)(key) ? 1 : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-}
-int pieceRequest(const uint8_t* key) {
-    alignas(16) uint8_t out[16] = {};
-    alignas(16) float pos[4] = {};
-    alignas(16) PieceDelegate none[2] = {};
-    __try {
-        reinterpret_cast<PieceRequestFn>(g_base + 0x007A0E80)(out, key, 0, pos, &none[0], &none[1]);
-        return memcmp(out, key, 12) == 0 ? 1 : 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-}
-using PieceKeyFn = uint8_t*(__fastcall*)(uint8_t*, uint32_t, uint32_t, uint32_t);
-int pieceBuildKey(uintptr_t ped, uint32_t item, uint8_t* key) {  // 0x01A67930 BuildItemKey(key, item, gender, pack 0); gender from the model's +0x264
-    __try {
-        uintptr_t mi = 0;
-        uint32_t h = 0;
-        if (!rd(ped + 0x20, mi) || !rd(mi + 0x264, h)) return 0;
-        reinterpret_cast<PieceKeyFn>(g_base + 0x01A67930)(key, item, h != 0 && h != 0xF6A70676u ? 1u : 0u, 0);
-        key[10] = 0x0F;
-        return 1;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-}
-bool pieceRoutinesOk() {
-    static int ok = 0;
-    if (!ok) {
-        static const uint8_t kRes[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0x48, 0x8D, 0x7C, 0x24, 0x20, 0x48, 0x89, 0xF9, 0x48, 0x89, 0xF2, 0xE8};
-        static const uint8_t kReq[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x78, 0x4C, 0x89, 0xC8, 0x4C, 0x8B, 0x8C, 0x24, 0xB8, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCF, 0x48, 0x8B, 0x8C, 0x24, 0xB0, 0x00, 0x00, 0x00};
-        uint8_t a[sizeof kRes], b[sizeof kReq];
-        static const uint8_t kKey[] = {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x44, 0x89, 0xC0, 0x44, 0x89, 0xC5, 0x89, 0x11, 0x44, 0x89, 0x49, 0x04, 0x66, 0xC7, 0x41, 0x09};
-        uint8_t c[sizeof kKey];
-        ok = peek(g_base + 0x019E4DD0, a, sizeof a) && !memcmp(a, kRes, sizeof a) && peek(g_base + 0x007A0E80, b, sizeof b) && !memcmp(b, kReq, sizeof b) &&
-             peek(g_base + 0x01A67930, c, sizeof c) && !memcmp(c, kKey, sizeof c) ? 1 : -1;
-        if (ok < 0) logf("body piece: the game's piece loader isn't where 1.0.2.1 has it: the test is off");
-    }
-    return ok > 0;
-}
-void bodyPieceTick() {
-    static int want = -1;
-    static double tryAt = 0, until = 0, askAt = 0;
-    const int w = cfit::g_pieceWant.exchange(-1);
-    if (w >= 0) {
-        want = -1;
-        if (!cfit::g_bodyKeys[w].ok && pieceRoutinesOk()) {  // build it as the game does for a piece (BuildItemKey, the default pack), as Kerosene does
-            alignas(16) uint8_t k[16] = {};
-            const int r = pieceBuildKey(g_main.ped, w ? cfit::kPieceShower : cfit::kPieceDressed, k);
-            uint32_t got = 0;
-            memcpy(&got, k, 4);
-            if (r > 0 && got == (w ? cfit::kPieceShower : cfit::kPieceDressed)) {
-                memcpy(cfit::g_bodyKeys[w].k, k, 12), cfit::g_bodyKeys[w].ok = true;
-                logf("body piece: the %s version's key built: %s", w ? "shower" : "dressed", cfit::hexOf(k, 12).c_str());
-            } else logf("body piece: the game built no key for %08X (%d)", w ? cfit::kPieceShower : cfit::kPieceDressed, r);
-        }
-        if (!cfit::g_bodyKeys[w].ok) {
-            notifyf("Living Large: the %s body piece isn't known yet. %s", w ? "shower" : "dressed", w ? "Take one shower with the mod running." : "Put on any clothes once.");
-            logf("body piece: the %s version's key isn't known yet", w ? "shower" : "dressed");
-            return;
-        }
-        if (!pieceRoutinesOk()) return;
-        want = w, tryAt = 0, askAt = 0, until = g_now + 10;
-    }
-    if (want < 0 || g_now < tryAt) return;
-    tryAt = g_now + 0.25;
-    alignas(16) uint8_t key[16] = {};
-    memcpy(key, cfit::g_bodyKeys[want].k, 12);
-    if (g_now > until) { logf("body piece: the %s version's files never came in (10 s)", want ? "shower" : "dressed"); want = -1; return; }
-    const int r = pieceResident(key);
-    if (r < 0) { logf("body piece: the game's resident check faulted: the test is off"); want = -1; return; }
-    if (r == 0) {
-        if (g_now >= askAt) askAt = g_now + 1.0, pieceRequest(key);
-        return;
-    }
-    uint64_t lo = 0;
-    uint32_t hi = 0;
-    memcpy(&lo, key, 8), memcpy(&hi, key + 8, 4);
-    const Ped me = PLAYER::PLAYER_PED_ID();
-    const BOOL ok = vh::invoke<BOOL>(0x33E80177B03DA5B6ull, me, lo, hi, TRUE);
-    logf("body piece: the %s version (%s) put on: %s", want ? "shower" : "dressed", cfit::hexOf(key, 12).c_str(), ok ? "the game took it" : "the game refused it");
-    notifyf("Living Large: %s body piece %s", want ? "shower" : "dressed", ok ? "on" : "refused");
-    want = -1;
-    ++cfit::g_version, cfit::g_refreshAt = 0;
-}
 namespace fx { bool sceneMayBe(); bool moveInput(); }
 void sceneTick(const Ped& me, bool there) {
     static double since = 0, seen = -100, walked = -1;
@@ -8175,7 +8004,6 @@ void tick(void*, double dt) {
     }
     if (!gameOk()) return;
     if (g_evLockInit) takeSaveEvents();
-    bodyPieceTick();
     if (!g_hookTried) {
         g_hookTried = true;
         if (hookSetter()) logf("body values go in as the game writes them (setter hooked)");
@@ -8422,19 +8250,6 @@ void onNames(void*, int32_t v) {
     g_namesOn = v != 0;
 }
 void onPreview(void*, int32_t v) { g_preview = v != 0; }
-void onVoid(void*, int32_t v) {
-    g_void = std::max(0, std::min(6, int(v)));
-    ++cfit::g_version, cfit::g_refreshAt = 0, cfit::g_checkAt = 0;
-    static const char* const kWhat[] = {"off", "garment sizes and the skin under clothes", "the swing", "room, cloth stretch and jacket edges",
-                                        "the mod's own shapes", "the game's own Max", "all of the mod's clothes and shape changes"};
-    logf("void test: left out: %s", kWhat[g_void.load()]);
-}
-void onBodyPiece(void*, int32_t v) {
-    v = v ? 1 : 0;
-    if (v == cfit::g_pieceOn) return;
-    cfit::g_pieceOn = v, cfit::g_pieceWant = v;
-}
-void onSnap(void*) { cfit::g_snapAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; }
 void onListDrawn(void*) { cfit::g_listAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; notifyf("Living Large: what is drawn goes to the log"); }
 void onPast(void*, int32_t v) {
     v = std::max(0, std::min(3, int(v)));
@@ -8889,7 +8704,7 @@ void onReload(void*) {
     cfit::g_fits.clear();
     cfit::loadFits(), cfit::loadRooms(), g_roomShown = "?";
     cfit::g_fitsDirty = false, ++cfit::g_version;
-    fx::loadCfg(), fx::food::loadOwn(), fx::perk::load(), cfit::loadBodyKeys();
+    fx::loadCfg(), fx::food::loadOwn(), fx::perk::load();
     notifyf("Living Large: settings files reloaded");
 }
 void onEffectsOff(void*, const KeroEventV1*) {
@@ -9015,7 +8830,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.66.0");
+    snprintf(out->version, sizeof out->version, "0.68.0");
     return KEROSENE_OK;
 }
 
@@ -9156,17 +8971,6 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                   "and Where Weight Goes send it; shapes grow at half the rate; where things sit and muscle stay; the face grows up to 30%, the swing 25%. Off: back.",
                   kPast, 4, 0, onPast, nullptr);
     api->add_info(c, tools, "Past Max Now", "What Preview Past Max shows, and how many sliders reached the most the mod allows.", txtPast, nullptr);
-    static const char* const kVoid[] = {"Off", "No Garment Sizes", "No Swing", "No Room or Stretch", "No Mod Shapes", "Game's Own Max", "All Four Off"};
-    api->add_list(c, tools, "Void Test", "Holes in the skin at a top's edge: leaves one group of the mod's changes out, on the played body, nothing saved. "
-                  "Garment Sizes: the clothes made larger and the skin pulled in under them. Swing: the body physics. Room or Stretch: Room in Clothes, "
-                  "cloth stretch, jacket edges. Mod Shapes: the mod's own breast, butt and other shapes. Game's Own Max: nothing of the mod past it. Off: back.",
-                  kVoid, 7, 0, onVoid, nullptr);
-    static const char* const kPieceOpt[] = {"Dressed (Game's)", "Shower Version"};
-    api->add_list(c, tools, "Shower Body Piece", "A test: the one body piece that is different in the shower, put on while dressed, to see if it changes "
-                  "what skin the clothes leave out. Its keys are read the first time she wears each (take one shower with the mod running). Not saved; "
-                  "changing clothes may put the game's back.", kPieceOpt, 2, 0, onBodyPiece, nullptr);
-    api->add_action(c, tools, "Snapshot the Look", "Writes the raw memory around everything you wear to look_NN.txt in the mod's folder, read only. "
-                    "Take one in each outfit (crop top, hoodie, the shower) so they can be compared.", onSnap, nullptr);
     api->add_action(c, tools, "List What Is Drawn", "Writes every model on your body's skeleton and every piece worn to the log (ViceHook.log), to see how the game builds the body under these clothes.", onListDrawn, nullptr);
     api->add_action(c, tools, "Reload Settings Files", "Reads garments.ini, effects.ini and the bodies (the folders presets and defaults) again, after a change by hand.", onReload, nullptr);
     life::makeTools(c, tools);
@@ -9178,7 +8982,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.66.0 started (data: %s)", dir);
+    logf("Living Large 0.68.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

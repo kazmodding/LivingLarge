@@ -193,7 +193,7 @@ void effort(int who, float seconds, float burn, float metres, float sprintS, flo
     t.effort += seconds, t.burn += burn, t.metres += metres, t.sprint += sprintS, t.swim += swimS;
     if (g_track && seconds > 0 && t.points < fx::g_cfg.condDayCap * fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who)) {
         const float c = cond(who);
-        const float by = fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who);  // (0.61.0) eating light; (0.62.0) a streak of workouts
+        const float by = fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who) * fx::Mood::trainBy(fx::g_kept[fx::moodWho(who)], g_now);  // (0.61.0) eating light; (0.62.0) a streak of workouts; (0.67.0) mood and sleep
         const float pts = std::min(fx::g_cfg.condDayCap * by - t.points, by * seconds / fx::g_cfg.condPerPoint * (1.f - c / 150.f));
         g_cond[who] = std::min(100.f, c + pts);
         t.points += pts;
@@ -261,11 +261,21 @@ void endOfDay() {
         appendJournal(d);
         if (g_kcalOn) {  // (0.62.0) the day in numbers
             const Day* before = nullptr;
-            for (auto it = g_journal.rbegin() + 1; it != g_journal.rend(); ++it) if (it->who == w && it->slot == d.slot && it->kg > 0) { before = &*it; break; }
+            for (auto it = g_journal.rbegin() + 1; it != g_journal.rend(); ++it) if (it->who == w && it->kg > 0) { before = &*it; break; }
             char was[48] = "";
             if (before && d.kg > 0) snprintf(was, sizeof was, " (%+.1f)", d.kg - before->kg);
             logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg%s, %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
-            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Living Large: day %d for %s: ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s.", g_day, whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was);
+            // (0.67.0) in place of the Fitness app's own gain or loss notice, which the mod now quiets (the game's step is held)
+            const float by = before && d.kg > 0 ? d.kg - before->kg : 0.f;
+            const char* way = by > 0.25f ? "gaining" : by < -0.25f ? "losing" : "holding steady";
+            if (std::fabs(by) > 0.25f) {  // (0.67.0) Feelings About Gaining: what the scale does to the mood
+                fx::Kept& km = fx::g_kept[fx::moodWho(w)];
+                const int att = fx::g_att[fx::moodWho(w)];
+                const float lift = std::max(-8.f, std::min(8.f, att == fx::LOVES ? (by > 0 ? 3.f : 2.f) * by : att == fx::SELF_CONSCIOUS ? -3.f * by : (km.mood >= 55.f ? 1.f : -1.f) * std::fabs(by)));
+                fx::Mood::add(km, lift, fx::SRC_LOOKS);
+                logf("mood: %s on the scale, %+.1f kg: %+.1f (%s)", whoName(w), by, lift, att == fx::LOVES ? "loves it" : att == fx::SELF_CONSCIOUS ? "self-conscious" : "mixed");
+            }
+            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Fitness: %s ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was, way);
         }
         tapeDay(w);
         fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
@@ -306,6 +316,7 @@ void tick(int who) {
             goalText(who, &met);
             if (met && !g_goalMet) {
                 g_goalMet = true;
+                fx::Mood::add(fx::g_kept[fx::moodWho(who)], 8.f, fx::SRC_ACTIVE);  // (0.67.0) a goal reached feels good
                 notifyf("Living Large goal reached: %s", goalText(who, nullptr).c_str());
                 logf("lifestyle: goal reached: %s", goalText(who, nullptr).c_str());
             } else if (!met && g_goal == G_STAGE) g_goalMet = false;
@@ -390,7 +401,7 @@ void txtDay(void* u, char* o, uint32_t n) {
     const int i = int(reinterpret_cast<intptr_t>(u));
     int k = 0;
     for (auto it = g_journal.rbegin(); it != g_journal.rend(); ++it) {
-        if (g_loadedSlot >= 0 && it->slot != g_loadedSlot) continue;
+        if (it->who != pageWho()) continue;  // (0.67.0) each character's own days, across loads (it was this slot's, often not known)
         if (k++ != i) continue;
         if (it->kg > 0)
             snprintf(o, n, "day %d, %s: %s, %.1f kg, ate %.0f / used %.0f kcal, %.1f km, %d workout%s, cond. %.0f, mood %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
@@ -465,8 +476,6 @@ void makeTools(void* c, KeroMenu tools) {
     g_api->add_action(c, tools, "Lean on Wall", "Close the menu and stand still within a step or two of a flat wall. From Chubby 1. Tired, one press standing, the next on the ground.",
                       [](void*) { fx::g_wallAsk = g_now; }, nullptr);
     g_api->add_action(c, tools, "Big Meal", "Fills 60% of the stomach now (with Weight and Calories off: a food coma).", onBigMeal, nullptr);
-    g_api->add_action(c, tools, "Bigger Person Nearby (Test)", "The nearest adult on foot within 12 metres gets a bigger body, to see how people in the city take it. Press it again to undo. Nothing is kept.",
-                      [](void*) { g_npcAsk = true; }, nullptr);
 }
 
 }  // namespace life

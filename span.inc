@@ -3,9 +3,6 @@
 // can't come through by it. Only arithmetic here, so that it can be tried outside the game (rotate and Keep are the file's own).
 std::atomic<bool> g_spanOn{true};
 std::atomic<float> g_spanMid{0.8f}, g_spanLow{0.5f};  // the menu's: across, and below
-// (0.64.0) A crop top ends below the breasts, and the game leaves out the skin just under its hem. As the chest grows the top hangs forward off it
-// and that missing skin shows in the gap (seen in game, 2026-12-21). On a crop top the lower rows are taken back towards the body instead of out.
-std::atomic<float> g_hemIn{0.025f};  // the menu's, metres, at the full stage
 std::atomic<float> g_spanDip{0.f}, g_spanGo{0.f}, g_spanHang{0.f};  // for the log: how far the middle lay back, how far it was brought, how far below
 constexpr float kSpanMost = 0.07f;
 struct SpanBone { int bone = -1, up = -1; Keep t; };
@@ -13,12 +10,11 @@ struct Span {
     // layers: the tops' own, what lies on them, the jackets' shell; levels: at the breasts, below them, at the belly (only read); middle, left, right
     SpanBone b[3][3][3];
     float ahead[3] = {}, high[3] = {}, much = 0;  // as the upper level's parent has them; much: fades in over the first stages
-    bool ok = false, crop = false;
+    bool ok = false;
 };
 // P: a bone's place, rotation and size in the body's space; d: a bone's own numbers below its parent.
 template <class Object, class Local> bool spanPose(Span& s, Object P, Local D, float mid, float low, float* said) {
-    const float hem = s.crop ? std::min(kSpanMost, g_hemIn.load(std::memory_order_relaxed)) : 0.f;
-    if (!s.ok || s.much <= 0 || (mid <= 0 && low <= 0 && hem <= 0)) return false;
+    if (!s.ok || s.much <= 0 || (mid <= 0 && low <= 0)) return false;
     auto dot3 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
     auto place = [&](const SpanBone& b, float* o) {
         const float *p = P(b.up), *d = D(b.bone);
@@ -28,7 +24,7 @@ template <class Object, class Local> bool spanPose(Span& s, Object P, Local D, f
         for (int a = 0; a < 3; ++a) o[a] += p[4 + a];
         return std::isfinite(o[0] + o[1] + o[2]);
     };
-    float at[3][3][3], go[3][3] = {}, ahead[3], high[3];
+    float at[3][3][3], go[2][3] = {}, ahead[3], high[3];
     bool has[3][3];
     for (int v = 0; v < 3; ++v) for (int e = 0; e < 3; ++e) has[v][e] = place(s.b[0][v][e], at[v][e]);
     const float* up = P(s.b[0][0][0].up);
@@ -44,11 +40,6 @@ template <class Object, class Local> bool spanPose(Span& s, Object P, Local D, f
         if (said) said[0] = dip, said[1] = go[0][0];
     }
     for (int e = 0; e < 3; ++e) {  // below: out to the line from the breast to the belly
-        if (s.crop) {  // a crop top: its lower rows back towards the body, so its hem stays on the skin
-            go[1][e] = has[1][e] ? -hem * s.much : 0.f, go[2][e] = has[2][e] ? -hem * s.much : 0.f;
-            if (said) said[2] = std::max(said[2], -go[1][e]);
-            continue;
-        }
         if (!has[1][e] || !has[2][e]) continue;
         float w[3], c[3];
         for (int a = 0; a < 3; ++a) at[0][e][a] += ahead[a] * go[0][e], w[a] = at[2][e][a] - at[0][e][a], c[a] = at[1][e][a] - at[0][e][a];
@@ -60,10 +51,10 @@ template <class Object, class Local> bool spanPose(Span& s, Object P, Local D, f
     }
     bool wrote = false;
     for (int l = 0; l < 3; ++l)  // what lies over the top goes as the top does, so that neither comes through the other
-        for (int v = 0; v < 3; ++v)
+        for (int v = 0; v < 2; ++v)
             for (int e = 0; e < 3; ++e) {
                 SpanBone& b = s.b[l][v][e];
-                if (std::fabs(go[v][e]) < 1e-5f || b.bone < 0) continue;
+                if (go[v][e] < 1e-5f || b.bone < 0) continue;
                 const float* p = P(b.up);
                 float* d = D(b.bone);
                 if (!p || !d) continue;

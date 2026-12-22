@@ -29,7 +29,7 @@ const Spot kSpots[] = {
     {MAIN, "#Living Big"}, {MAIN, ">W"}, {MAIN, ">A"}, {MAIN, ">E"}, {MAIN, ">R"}, {MAIN, ">F"}, {MAIN, ">U"}, {MAIN, ">C"}, {MAIN, ">L"},
     {MAIN, "#The Mod"}, {MAIN, ">S"}, {MAIN, ">T"},
 
-    {MOTION, "#Swing and Breathing"}, {MOTION, "M/Body Physics"}, {MOTION, "E/Bounce"}, {MOTION, "E/Falls with Gravity*"}, {MOTION, "E/Impact Ripple"}, {MOTION, "E/Landing Squash"}, {MOTION, "E/Soft Upper Arms"},
+    {MOTION, "#Swing and Breathing"}, {MOTION, "M/Body Physics"}, {MOTION, "E/Bounce"}, {MOTION, "E/Physics by Stage"}, {MOTION, "E/Falls with Gravity*"}, {MOTION, "E/Impact Ripple"}, {MOTION, "E/Landing Squash"}, {MOTION, "E/Soft Upper Arms"},
     {MOTION, "E/Belly Breathing"}, {MOTION, "E/Chest Breathing"}, {MOTION, "E/Waddle"}, {MOTION, "E/Heavy Posture"}, {MOTION, "E/Dancing and Shifting"}, {MOTION, "E/Hair Follows Lean"},
     {MOTION, "E/Double Chin Looking Down"}, {MOTION, "E/Constant Hurt Look"}, {MOTION, "E/Still in Photo Mode"},
     {MOTION, "#What Touches What"}, {MOTION, "E/Soft Touch"}, {MOTION, "E/Arms at the Sides"}, {MOTION, "E/Arms Against the Chest"}, {MOTION, "E/Chest on the Belly"}, {MOTION, "E/Belly Folds"},

@@ -1126,7 +1126,7 @@ void tick(const Ped& me, int who, double dtd) {
         {
             const float on = n.part > 0 ? 0.01f : 0.f;
             cfit::g_sideAmt.store(on * g_bySides, std::memory_order_relaxed), cfit::g_chestOn.store(on * g_byChest, std::memory_order_relaxed), cfit::g_armChest.store(on * g_byArms, std::memory_order_relaxed), cfit::g_legsAmt.store(on * g_byLegs, std::memory_order_relaxed), cfit::g_wallAmt.store(on * g_byWall, std::memory_order_relaxed);
-            cfit::g_backAmt.store(on * g_byBack, std::memory_order_relaxed), cfit::g_lieAmt.store((foot && !swim && !climb && !ladder && !aloft && !limpBody) || (limpBody && speed < 2.f) ? on * g_byLie : 0.f, std::memory_order_relaxed), cfit::g_bounce.store(g_byBounce * 0.01f, std::memory_order_relaxed), cfit::g_fallFeet.store(foot && !limpBody, std::memory_order_relaxed), cfit::g_fallAmt.store(swim ? 0.f : on * g_byFall, std::memory_order_relaxed), cfit::g_wheelAmt.store(on * g_byWheel, std::memory_order_relaxed);
+            cfit::g_backAmt.store(on * g_byBack, std::memory_order_relaxed), cfit::g_lieAmt.store((foot && !swim && !climb && !ladder && !aloft && !limpBody) || (limpBody && speed < 2.f) ? on * g_byLie : 0.f, std::memory_order_relaxed), cfit::g_curve.store(g_byCurve * 0.01f, std::memory_order_relaxed), cfit::g_bounce.store(g_byBounce * 0.01f, std::memory_order_relaxed), cfit::g_fallFeet.store(foot && !limpBody, std::memory_order_relaxed), cfit::g_fallAmt.store(swim ? 0.f : on * g_byFall, std::memory_order_relaxed), cfit::g_wheelAmt.store(on * g_byWheel, std::memory_order_relaxed);
             cfit::g_peopleAmt.store(on * g_byPeople, std::memory_order_relaxed), cfit::g_foldAmt.store(special || swim ? 0.f : on * g_byFold, std::memory_order_relaxed);
             const int64_t nowUs = int64_t(cfit::clockNow() * 1e6);
             {   // the seat: four times a second
@@ -2334,7 +2334,8 @@ void makePage(void* c, KeroMenu main) {
             {"Landing Squash", "Percent. Coming down from a jump or a drop, belly, chest and hips are pressed down and wide, then bounce back. 0: off.", &g_landing, 300},
             {"Soft Upper Arms", "Percent. With an arm raised or held out, its soft underside hangs a little. Needs Body Physics. 0: off.", &g_softArms, 300},
             {"Seats and Walls Behind", "Percent. Back, hips and butt are pressed flat by a seat's back, armrests, and walls they lean on or stand against. 0: off.", &g_byBack, 200},
-            {"Bounce", "Percent. How far belly, breasts and butt swing and bounce, on top of what the stage gives: a lighter stage has less of it. 200: about what High 2 has, at Chubby 3. Needs Body Physics.", &g_byBounce, 300},
+            {"Bounce", "Percent. How far belly, breasts and butt swing and bounce, on top of what the stage gives: a lighter stage has less of it. 150: about what High 2 has, at Chubby 4. Needs Body Physics.", &g_byBounce, 300},
+            {"Physics by Stage", "Percent. How the swing and the step ripples grow from Chubby 1 to Max. 0: in a straight line, so the Chubby stages have little of it. 100: Chubby 4 swings about as far as High 2 did before. 200: more still. Max stays as it is. Needs Body Physics.", &g_byCurve, 200},
             {"Falls with Gravity", "Percent. Bent far over, lying down or tumbling after a fall, belly and breasts go where down is: ahead when bent over, to the side on the side, flat and apart on the back, and they come to rest on the ground. 0: off.", &g_byFall, 300},
             {"Lying Down", "Percent. On the ground or a bed the side they lie on flattens, and belly and hips settle to the sides. 0: off.", &g_byLie, 200},
             {"Belly on the Wheel", "Percent. At the wheel of a car a belly that reaches it is pressed in by its lower edge. 0: off.", &g_byWheel, 200},

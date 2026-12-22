@@ -3998,6 +3998,15 @@ std::atomic<float> g_armChest{0.f}, g_armChestMost{0.f}, g_sideAmt{0.f}, g_chest
 std::atomic<float> g_wallGap3[3] = {9.f, 9.f, 9.f}; std::atomic<int64_t> g_wallSeen{0};       // what is straight ahead: how far, and when that was last looked at
 std::atomic<bool> g_fallFeet{false};
 std::atomic<float> g_bounce{1.f};  // (0.61.0) how far all of it swings, on top of the stage's own
+// (0.65.0) Physics by Stage: how the swing grows from Chubby 1 to Max. 0: in a straight line (Chubby 4 had 40 % of Max's);
+// above, the lower stages get more and Max stays as it is: the share is part^(1/(1+c)), so at 1 Chubby 4 has 63 %, at 2 74 %.
+std::atomic<float> g_curve{1.f};
+float curveBy(float part) {  // what the swing of a body this far along is multiplied by
+    const float c = g_curve.load(std::memory_order_relaxed), p = std::min(1.f, part);
+    if (!(p > 0.001f) || !(c > 0)) return 1.f;
+    const float by = std::pow(p, 1.f / (1.f + c)) / p;
+    return std::isfinite(by) ? by : 1.f;
+}
 std::atomic<float> g_fallAmt{0.f}, g_fallMost[2] = {}; // (0.60.0) falling with gravity: the slider; for the log: belly, chest
 std::atomic<float> g_girth[2][4] = {};  // (0.60.0) Jason, Lucia: round the chest, the waist, the belly and the hips, standing (metres)
 // A tape round a cross-section: it bridges hollows, so it is as long as the middle of how far the shape reaches, all round, times two pi.
@@ -5131,7 +5140,7 @@ void pose(uintptr_t skel) {
         }
     }
     auto pressUnder = [&](const arms::TouchNear& s, float* o) { o[0] = o[1] = o[2] = 0; for (int j = 0; j < s.n; ++j) for (int a = 0; a < 3; ++a) o[a] += 0.95f * s.share[j] * went[s.row[j]][s.col[j]][a]; };
-    auto bounced = [&](float amt) { const float by = k->played ? g_bounce.load(std::memory_order_relaxed) : 1.f; return by > 1.f ? std::max(amt, std::min(2.f, amt * by)) : amt * by; };
+    auto bounced = [&](float amt0) { const float amt = amt0 * curveBy(k->part), by = k->played ? g_bounce.load(std::memory_order_relaxed) : 1.f; return by > 1.f ? std::max(amt, std::min(2.f, amt * by)) : amt * by; };
     if (k->belly > 0 && k->swing && k->nw) {
         // The bones above the belly's aren't moved here, so their object-space places, just made by the routine, hold.
         float to[2][3] = {};
@@ -7640,7 +7649,7 @@ void tick(std::vector<Want> peds) {
         if (stages[w] < 0) { g_said[w].clear(); continue; }
         const Dressed& d = dress[w];
         char line[640];
-        int at = snprintf(line, sizeof line, "%s stage %s: shoulder width %.2f cm, arms out %.1f deg, arm gap %s, belly physics %.0f%%", whoName(w), kStageName[stages[w]], stageShoulder(w, stages[w]), stageArmsOut(w, stages[w]), !g_hipsOn || stageHips(w, stages[w]) == kNoGap ? "off" : std::to_string(stageHips(w, stages[w])).substr(0, 4).c_str(), g_bellyOn ? stageBelly(w, stages[w]).swing : 0.f);
+        int at = snprintf(line, sizeof line, "%s stage %s: shoulder width %.2f cm, arms out %.1f deg, arm gap %s, belly physics %.0f%% (by stage: %.0f%%)", whoName(w), kStageName[stages[w]], stageShoulder(w, stages[w]), stageArmsOut(w, stages[w]), !g_hipsOn || stageHips(w, stages[w]) == kNoGap ? "off" : std::to_string(stageHips(w, stages[w])).substr(0, 4).c_str(), g_bellyOn ? stageBelly(w, stages[w]).swing : 0.f, g_bellyOn ? stageBelly(w, stages[w]).swing * cfit::curveBy(partOf(stages[w])) : 0.f);
         static const char* const kLayer[LAYERS] = {"top", "bottoms", "bra"};
         for (int l = 0; l < LAYERS; ++l)
             if (d.has[l] && at > 0 && at < int(sizeof line))
@@ -8945,7 +8954,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Heavy Weight");
-    snprintf(out->version, sizeof out->version, "0.63.4");
+    snprintf(out->version, sizeof out->version, "0.65.0");
     return KEROSENE_OK;
 }
 
@@ -9107,7 +9116,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Heavy Weight 0.63.4 started (data: %s)", dir);
+    logf("Heavy Weight 0.65.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

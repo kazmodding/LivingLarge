@@ -8,6 +8,9 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
+## 0.65.0 (installed 2026-12-21)
+- 🔵 Physics by Stage (Body in Motion, under Bounce; 100 by default, 0 to 200): the swing and step ripples no longer grow in a straight line from Chubby 1 to Max. At 100 Chubby 4 swings about as far as High 2 did before (63 % of Max's instead of 40 %); Max is unchanged. 0 is the old straight line. The log's clothes line shows "by stage" next to belly physics.
+
 ## 0.64.0 (installed 2026-12-21, reverted the same day: it acted, but the gap stayed)
 - ❌ Crop Top Hem (Clothes page, 25 mm, 0 to 70): on a crop top the lower rows of the top are taken back towards the body as the chest grows, so the skin the game leaves out under the hem doesn't show in the gap.
 

@@ -1,4 +1,4 @@
-// Heavy Weight: where every row of the menu goes (0.63.4). The pages are written where their code is, as before; while they are made, their rows are only
+// Heavy Weight: where every row of the menu goes (0.64.0). The pages are written where their code is, as before; while they are made, their rows are only
 // noted, and then put down by the list below, in its order. A row the list doesn't name stays on its old page, at the end. Handles given out meanwhile are
 // ours (0x7E...) and are translated later. A saved row that moved has its value copied to its new place in values.ini, once; the old line stays, for going back.
 namespace menu {
@@ -40,7 +40,7 @@ const Spot kSpots[] = {
 
     {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"},
     {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
-    {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
+    {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Crop Top Hem"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
 
     {SCALE, "W/Calories and Weight"}, {SCALE, "W/Weight"}, {SCALE, "W/Next Sizes"}, {SCALE, "W/Fullness"}, {SCALE, "W/Stretched"}, {SCALE, "W/Today"},
     {SCALE, "#Measurements"}, {SCALE, "W/Chest"}, {SCALE, "W/Waist"}, {SCALE, "W/Belly"}, {SCALE, "W/Hips"}, {SCALE, "W/Weight by Day"}, {SCALE, "W/Waist by Day"}, {SCALE, "W/Show Chart"}, {SCALE, "L/Mirror Check"}, {SCALE, "L/Mirror Check at Home"},

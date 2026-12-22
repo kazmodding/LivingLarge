@@ -7591,6 +7591,13 @@ void tick(std::vector<Want> peds) {
             addShape(s, k, me && voidOff(4) ? shape::Vals{} : stageShape(pk.who, pk.stage), pk.who, k.swing,
                      pk.stage > kVanillaMax && g_body[pk.who].s.ok && !(me && voidOff(3)) ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{});
             addSpan(s, k, pk.who == LUCIA && pk.stage > kVanillaMax && g_body[pk.who].s.ok && !(me && voidOff(3)) ? partFor(pk.who, pk.stage) : 0.f);
+            {   // (0.64.0) a crop top: its name says so (cs_iris_tanktopcropped_fr1_000, croptop...)
+                std::string top = d.owner[TOP];
+                for (char& ch : top) ch = char(tolower(uint8_t(ch)));
+                k.span.crop = top.find("crop") != std::string::npos;
+                static std::string told;
+                if (me && k.span.crop && told != top) told = top, logf("crop top: %s: its hem is taken in by up to %.0f mm at the full stage", top.c_str(), g_hemIn.load() * 1000.f);
+            }
             if (!(me && voidOff(3))) addFront(s, k, wornBy(pk.ped));
             bool loose = false;
             for (int l : {int(TOP), int(BOTTOM)})
@@ -8945,7 +8952,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Heavy Weight");
-    snprintf(out->version, sizeof out->version, "0.63.4");
+    snprintf(out->version, sizeof out->version, "0.64.0");
     return KEROSENE_OK;
 }
 
@@ -9009,6 +9016,9 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                        [](void*, float v) { cfit::g_spanMid.store(std::isfinite(v) ? std::max(0.f, std::min(150.f, v)) * 0.01f : 0.8f); }, nullptr);
     const KeroItem sl = api->add_float(c, page, "Cloth Stretch Below", "How much the cloth hangs from the breasts to the belly. 0: close to the body, as it was. 100: straight down to it.", 50.f, 0.f, 100.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_spanLow.store(std::isfinite(v) ? std::max(0.f, std::min(100.f, v)) * 0.01f : 0.5f); }, nullptr);
+    const KeroItem ch = api->add_float(c, page, "Crop Top Hem", "A crop top's hem taken back towards the body as the chest grows, so the skin the game leaves out under it doesn't show. "
+                                       "0: hangs forward as before. Higher: closer in; too high and the skin comes through the top.", 25.f, 0.f, 70.f, 5.f, "%.0f mm",
+                                       [](void*, float v) { cfit::g_hemIn.store(std::isfinite(v) ? std::max(0.f, std::min(70.f, v)) * 0.001f : 0.025f); }, nullptr);
     const KeroItem je = api->add_float(c, page, "Jacket Edges Follow Chest", "The edges of an open jacket and what lies between the breasts go out with the chest. Only over another top. Below 0: the other way. "
                                        "0: as before 0.59.", 100.f, -200.f, 200.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_frontMuch.store(std::isfinite(v) ? std::max(-200.f, std::min(200.f, v)) * 0.01f : 1.f); }, nullptr);
@@ -9021,7 +9031,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                        [](void*, float v) { cfit::g_behind.store(std::isfinite(v) ? std::max(0.f, std::min(5.f, v)) * 0.01f : 0.01f); }, nullptr);
     const KeroItem hp = api->add_toggle(c, page, "Arms Avoid Hips", "Each arm is pushed softly off its own hip, butt and thigh when they come too close. How close they may come: "
                                         "Body Shapes. Needs Clothes Fit on.", 1, onHips, nullptr);
-    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, rb, hp}) api->item_set_saved(c, i, 1);
+    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, ch, je, jc, fh, rb, hp}) api->item_set_saved(c, i, 1);
     fx::makePage(c, page);
     life::makeScale(c, page);
     life::makePage(c, page);
@@ -9107,7 +9117,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Heavy Weight 0.63.4 started (data: %s)", dir);
+    logf("Heavy Weight 0.64.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

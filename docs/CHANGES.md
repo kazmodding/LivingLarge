@@ -8,8 +8,8 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
-## 0.64.0 (installed 2026-12-21)
-- 🔵 Crop Top Hem (Clothes page, 25 mm, 0 to 70): on a crop top the lower rows of the top are taken back towards the body as the chest grows, so the skin the game leaves out under the hem doesn't show in the gap.
+## 0.64.0 (installed 2026-12-21, reverted the same day: it acted, but the gap stayed)
+- ❌ Crop Top Hem (Clothes page, 25 mm, 0 to 70): on a crop top the lower rows of the top are taken back towards the body as the chest grows, so the skin the game leaves out under the hem doesn't show in the gap.
 
 ## 0.63.4 (installed 2026-12-21)
 - 🔵 Tools > Snapshot the Look: raw memory around every worn piece and skeleton part to look_NN.txt (read only), to find where the game keeps which skin a top leaves out. The Crop Top Hem workaround was built and dropped (user wants the game to draw the skin).

@@ -1,58 +1,87 @@
+<div align="center">
+
 # Living Large
 
-An addon for [Kerosene](https://kerosene.gg): GTA VI, Xbox Series build 1.0.2.1, story mode, offline only.
+**Bigger bodies, and the life that comes with them, for GTA VI story mode.**
 
-The game has four body fat levels. Living Large adds ten more for Lucia and Jason, Chubby 1-4, High 1-5 and Max, and the life
-that comes with them: what they eat and what it costs, how they feel, how they move, how clothes fit, the good days and the
-struggles. Eat too much and sleep, and they gain; train and eat less, and they lose it again.
+An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-It isn't a sexual mod: the body is made more appealing and its challenges real, without any adult content.
+![Version](https://img.shields.io/badge/version-0.63.4-blue)
+![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
+![Kerosene](https://img.shields.io/badge/Kerosene-0.10.0%2B-orange)
+![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
-## What it does
+</div>
 
-- **Body:** fourteen stages, a body editor with ready-made bodies, where the weight goes, the face, physics for the belly, chest
-  and butt, arms and chest that touch instead of passing through, clothes that fit and stretch.
-- **Movement:** a heavier gait, tiring, breathing, doorways, seats, vehicles, gestures and touches.
-- **Life:** food with its own calories and prices, cravings, mood, shops and perks, workouts and conditioning, a journal,
-  Mirror Check, Hold This Size.
-- **The city:** people with their own body measurements and weights.
-- Nearly every feature has its own slider, where 0 turns it off. [docs/GUIDE.md](docs/GUIDE.md) says where each one is,
-  [docs/CHANGES.md](docs/CHANGES.md) lists every version.
+<!-- Screenshots go here: one wide shot, then a row of three. -->
 
-## You need
+---
 
-- Kerosene 0.10.0 or newer with its ViceHook: https://kerosene.gg
-- Game build 1.0.2.1. Tested under larp 1.4-rc.1; other layers are untested.
+## About
+
+The game gives its characters four body fat levels and leaves it there. Living Large is for players who like their characters
+bigger and want that to mean something: fourteen stages from Low to Max, a body that moves and feels its weight, and a daily life
+where food, mood, money and effort all push the scale one way or the other.
+
+It shows the good days and the hard ones. Clothes get tight, stairs get long, strangers make jokes, and a good meal
+still feels like a reward. Eat too much and sleep, and the weight comes; train and eat less, and it goes again.
+
+> **Not an adult mod.** The body is made more appealing and its challenges more real, without any nudity or sexual content.
+
+## Features
+
+| | |
+|---|---|
+| **Fourteen stages** | Low, Medium 1-3, Chubby 1-4, High 1-5 and Max, each growing out of the last, never in a single frame. |
+| **A body of your own** | A body editor with ready-made shapes (apple, pear, hourglass), where the weight goes, the face, the feet. |
+| **Weight that moves** | Physics for the belly, chest and butt; arms, thighs and chest that touch instead of passing through. |
+| **Clothes that fit** | Garments stretch and follow the body, with their own room for each piece you wear. |
+| **Heavier movement** | A heavier gait, tiring, breathing, doorways, seats, cars, gestures, a hand on the belly. |
+| **Daily life** | Food with calories and prices, cravings, shops and perks, workouts and conditioning, mood, bad nights. |
+| **Goals and journal** | A fitness app, Mirror Check, Hold This Size, and a journal of how it's going. |
+| **The city** | Strangers who react, kindly or not; adults of every body type, with their own measurements. |
+| **Your rules** | Nearly every feature has its own slider. Set one to 0 and it's off. |
+
+Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what it changed: [docs/CHANGES.md](docs/CHANGES.md).
+
+## Requirements
+
+- GTA VI, Xbox Series build **1.0.2.1**, story mode
+- [Kerosene](https://kerosene.gg) **0.10.0 or newer**, with its ViceHook
+- Tested under larp 1.4-rc.1; other layers are untested
 
 ## Install
 
-1. Close the game. Back up your saves.
-2. Copy what is in the release's "mods" folder into your own "mods" folder, the one that has Kerosene.asi in it.
-3. Start the game and open Kerosene's menu: Addons > Heavy Weight (the addon's name inside the game, until the rename).
+1. Close the game and back up your saves.
+2. Download the latest release and copy what is in its `mods` folder into your own `mods` folder, the one with `Kerosene.asi` in it.
+3. Start the game and open Kerosene's menu: **Addons > Heavy Weight**. *(The menu keeps the old name until the rename is done.)*
 
-Don't use Kerosene's own Wardrobe > Body Shape for Jason and Lucia at the same time: both want to shape the same body.
+Don't use Kerosene's own **Wardrobe > Body Shape** on Lucia or Jason at the same time: both shape the same body.
 
-## Build
+**To remove it,** delete `HeavyWeight.asi` and the `Kerosene\addons\heavy-weight` folder from `mods`.
 
-Windows, Visual Studio 2022 with "Desktop development with C++". Clone Kerosene beside this folder (or set KSRC to it), then
-run `build.bat`:
+## Build from source
+
+Windows, Visual Studio 2022 with *Desktop development with C++*. Clone Kerosene beside this folder (or point `KSRC` at it), then:
 
 ```
 git clone https://github.com/ACDevkit/Kerosene ..\Kerosene
 build.bat
 ```
 
-`settings\` goes into `mods\Kerosene\addons\heavy-weight\`, `build\HeavyWeight.asi` into `mods\`.
+`build\HeavyWeight.asi` goes into `mods\`, and `settings\` into `mods\Kerosene\addons\heavy-weight\`.
 
 ## Credits
 
-Living Large is a fork of **Heavy Weight** 0.27.3 (GPL-3.0): the stages, the body editor and its ready-made bodies, the first
-belly physics, arms against the hips and the clothes fit are its author's work, and the repository's history keeps that
-release as it was. Everything after it is Living Large's. Heavy Weight itself is built on the work of KLVS and Z-ROX, Modmee,
-the Kerosene contributors, NaVAWU, letilav0, 0x000NULL and modpapi: the full list is in [CREDITS.txt](CREDITS.txt).
+Living Large is a fork of **Heavy Weight** 0.27.3. The stages, the body editor and its ready-made bodies, the first belly physics,
+arms against the hips and the clothes fit are its author's work, and this repository's history keeps that release exactly as it
+was published. Thank you for building the foundation.
+
+Heavy Weight itself stands on the work of KLVS and Z-ROX, Modmee, the Kerosene contributors, NaVAWU, letilav0, 0x000NULL and
+modpapi. The full list is in [CREDITS.txt](CREDITS.txt).
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). Reused code keeps its own licences: [LICENCES.txt](LICENCES.txt).
+[GPL-3.0-or-later](LICENSE), like the work it's built on. Reused code keeps its own licences: [LICENCES.txt](LICENCES.txt).
 
-A fan project, not affiliated with Rockstar Games or Take-Two. No game files are included.
+A fan project, not affiliated with Rockstar Games or Take-Two Interactive. No game files are included.

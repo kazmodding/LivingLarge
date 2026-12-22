@@ -1,4 +1,4 @@
-// Heavy Weight: how they feel (0.37.0), inside namespace fx. Only arithmetic, as move.inc: people.inc asks the game and carries it out.
+// Living Large: how they feel (0.37.0), inside namespace fx. Only arithmetic, as move.inc: people.inc asks the game and carries it out.
 //   mood       0-100. Good clothes, kind words, favourite food, training and rest lift it; jokes, stares, hunger, sore feet, tight clothes and bad nights
 //              wear it down; by itself it goes back to the middle, a little higher or lower each day. Low: slumped, slower, worse breath. High: upright.
 //   comfort    eating while low helps at once, and takes the same back some minutes later

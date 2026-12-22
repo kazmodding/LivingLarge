@@ -1,4 +1,4 @@
-// Heavy Weight: what the weight does to how the character moves (namespace fx), included into heavy_weight.cpp.
+// Living Large: what the weight does to how the character moves (namespace fx), included into living_large.cpp.
 //
 // From Chubby 1 on, every stage adds a tenth of each effect, up to the whole of it at Max (the game's own four levels
 // change nothing). Conditioning (lifestyle.inc, 0-100, built by training) eases the debuffs and adds to the buffs, Second
@@ -115,7 +115,7 @@ constexpr int kCfgVersion = HW_CFG_VERSION;  // a file of an older version is ke
 void writeDefaultCfg() {
     std::ofstream f(wpath(cfgPath()), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight effects: how the weight changes the way the character moves. Each number is the effect at Max;\n"
+    f << "# Living Large effects: how the weight changes the way the character moves. Each number is the effect at Max;\n"
          "# from Chubby 1 on every stage adds a tenth of it (the game's own four levels change nothing). Switches: the\n"
          "# addon's Effects page. After a change by hand: Tools > Reload Settings Files. Delete this file for the defaults.\n"
          "# Stages, where a row takes one: 4 Chubby 1, 5 Chubby 2, 6 Chubby 3, 7 Chubby 4, 8 High 1 .. 12 High 5, 13 Max.\n"
@@ -711,7 +711,7 @@ void tierNotice(int s) {
     const bool first = g_run.tier < 0;
     g_run.tier = t;
     if (first || !on(NOTICES)) return;
-    notifyf("Heavy Weight: %s. %s", t == 0 ? "back to normal movement" : kTier[t], t == 0 ? "" : summary(s).c_str());
+    notifyf("Living Large: %s. %s", t == 0 ? "back to normal movement" : kTier[t], t == 0 ? "" : summary(s).c_str());
 }
 
 // The game's own controls: whatever pad it is. (getPadState sees a PlayStation pad only where the layer reads it through SDL; larp
@@ -868,7 +868,7 @@ void startComa(int s, const char* why) {
     const float secs = lerpf(g_cfg.comaChubby, g_cfg.comaMax, k) * perk::comaBy();  // (0.61.0: a big eater's is shorter)
     if (secs <= 0) return;
     r.comaUntil = g_now + secs, r.comaTotal = secs;
-    if (on(NOTICES)) notifyf("Heavy Weight: food coma (%.0f s)", secs);
+    if (on(NOTICES)) notifyf("Living Large: food coma (%.0f s)", secs);
     logf("effects: food coma for %.0f s (%s)", secs, why);
 }
 
@@ -1114,7 +1114,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (mv.pad > 8) PAD::SET_CONTROL_SHAKE(0, 70, mv.pad);
         if (mv.cost > 0 && on(STAMINA) && r.breath < 85.f) r.breath = std::min(85.f, r.breath + mv.cost);
         if (mv.sound && g_effortSound > 0) AUDIO::PLAY_PAIN(me, g_effortSound, 0.f, FALSE, FALSE);
-        if (mv.say && on(NOTICES)) notifyf("Heavy Weight: %s", mv.say);
+        if (mv.say && on(NOTICES)) notifyf("Living Large: %s", mv.say);
         if (mv.say) logf("effects: %s (feet and back %.0f%%, thighs %.0f%%)", mv.say, w.sore, w.chafe);
         if (!hic && g_now < mv.hicUntil) logf("effects: ate too much: hiccups for a while");
         static int told = 0;
@@ -1311,7 +1311,7 @@ void tick(const Ped& me, int who, double dtd) {
                     r.climbCutAt = g_now;
                     logf("effects: climb given up at %.1f m (limit %.1f m)", z - r.climbFromZ, limit);
                     static double toldAt = -100;
-                    if (on(NOTICES) && g_now - toldAt > 30) notifyf("Heavy Weight: too heavy to pull up that high"), toldAt = g_now;
+                    if (on(NOTICES) && g_now - toldAt > 30) notifyf("Living Large: too heavy to pull up that high"), toldAt = g_now;
                 } else if (g_now - r.climbCutAt > 0.4) {
                     TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, FALSE);  // still going: at once
                     r.climbCutAt = g_now - 1.0;
@@ -1329,7 +1329,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.windReady = r.windUntil + g_cfg.windCooldown;
             r.exert = 0;
             r.breath = std::min(r.breath, 40.f);
-            if (on(NOTICES)) notifyf("Heavy Weight: second wind, %.0f s", g_cfg.windFor);
+            if (on(NOTICES)) notifyf("Living Large: second wind, %.0f s", g_cfg.windFor);
             logf("effects: second wind");
         }
     }
@@ -1342,7 +1342,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.heatLoad = 0;
             r.strainUntil = g_now + g_cfg.strainSecs;
             r.breath = std::max(r.breath, 80.f);
-            if (on(NOTICES)) notifyf("Heavy Weight: heat strain, slow down");
+            if (on(NOTICES)) notifyf("Living Large: heat strain, slow down");
             logf("effects: heat strain: walk %.0f s", g_cfg.strainSecs);
         }
     } else r.heatLoad = std::max(0.f, r.heatLoad - dt / 3.f);
@@ -1686,7 +1686,7 @@ void tick(const Ped& me, int who, double dtd) {
                     Wall w;
                     r.wallNext = g_now + 10.0;
                     if (findWall(me, s, w, false, false)) r.catchState = 1, r.leisure = true, r.wallTired = asked;
-                    else if (asked) notifyf("Heavy Weight: no flat wall within reach"), logf("effects: wall: none found");
+                    else if (asked) notifyf("Living Large: no flat wall within reach"), logf("effects: wall: none found");
                     g_wallAsk = -1;
                 }
             }
@@ -1981,7 +1981,7 @@ void tick(const Ped& me, int who, double dtd) {
             if (g_standBy > 0 && tired > 0.55f) {
                 if (said == 1) {
                     said = 2, sighAt = g_now + 3.0;
-                    if (on(NOTICES)) notifyf("Heavy Weight: %s has been standing for long: a seat or a wall to lean on would help", whoName(who));
+                    if (on(NOTICES)) notifyf("Living Large: %s has been standing for long: a seat or a wall to lean on would help", whoName(who));
                 }
                 if (g_now >= sighAt) sighAt = g_now + 45.0 + 30.0 * rnd01(), g_mood.sigh = true;
                 if (g_soreBy > 0) { Tired& w = g_tired[moodWho(who)]; w.sore = std::min(100.f, w.sore + float(dt) * tired * by * 100.f / 1200.f), w.deep = std::max(w.deep, w.sore); }
@@ -2231,7 +2231,7 @@ void txtSore(void*, char* o, uint32_t n) {
 }
 KeroMenu g_fxPage = 0;
 void makePage(void* c, KeroMenu main) {
-    const KeroMenu page = g_fxPage = g_api->menu_create(c, "Heavy Weight Effects");
+    const KeroMenu page = g_fxPage = g_api->menu_create(c, "Living Large Effects");
     g_api->add_link(c, main, "Effects", "How the weight changes the way the character moves: debuffs and buffs that grow from Chubby 1 to Max.", page);
     g_api->add_info(c, page, "Now", "The stage the effects follow, how fast the legs move now, and how strong the debuffs and buffs are.", txtNow, nullptr);
     g_api->add_info(c, page, "Breath", "Sprinting, swimming, ladders, jumps and climbs use it, rest brings it back. Empty: no sprinting until it is back under 40 % "

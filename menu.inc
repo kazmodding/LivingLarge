@@ -1,26 +1,26 @@
-// Heavy Weight: where every row of the menu goes (0.63.4). The pages are written where their code is, as before; while they are made, their rows are only
+// Living Large: where every row of the menu goes (0.63.4). The pages are written where their code is, as before; while they are made, their rows are only
 // noted, and then put down by the list below, in its order. A row the list doesn't name stays on its old page, at the end. Handles given out meanwhile are
 // ours (0x7E...) and are translated later. A saved row that moved has its value copied to its new place in values.ini, once; the old line stays, for going back.
 namespace menu {
 enum Src : char { MAIN = 'M', FX = 'E', FEEL = 'F', SCALE = 'W', LIFE = 'L', JOURNAL = 'J', CITY = 'C', CLOTHES = 'K', TOOLS = 'T', STATUS = 'S', MOTION = 'B', FOOD = 'A', REST = 'R', TOWN = 'U', BODY = 'O', ROOM = 'Q', SRCS };
 struct Page { char id; const char *title, *label, *desc; bool heads; };  // heads: the headers written in the code are kept for what stays there
 const Page kPages[] = {
-    {MAIN, "Heavy Weight", "", "", false},
-    {BODY, "Heavy Weight Body Shapes", "Body Shapes", "Make the body at Max yourself. The stages below grow evenly towards it.", true},
-    {MOTION, "Heavy Weight Body in Motion", "Body in Motion", "Swing, breathing, waddle and gravity; how soft parts press on seats, walls and each other; hands and gaze.", false},
-    {CLOTHES, "Heavy Weight Clothes", "Clothes", "How clothes follow the body, cloth stretch, jackets, and a size for each garment worn now.", true},
+    {MAIN, "Living Large", "", "", false},
+    {BODY, "Living Large Body Shapes", "Body Shapes", "Make the body at Max yourself. The stages below grow evenly towards it.", true},
+    {MOTION, "Living Large Body in Motion", "Body in Motion", "Swing, breathing, waddle and gravity; how soft parts press on seats, walls and each other; hands and gaze.", false},
+    {CLOTHES, "Living Large Clothes", "Clothes", "How clothes follow the body, cloth stretch, jackets, and a size for each garment worn now.", true},
     {ROOM, "Room in Clothes", "Room in Clothes", "", true},
-    {SCALE, "Heavy Weight Scale", "Weight and Measurements", "The scale, sizes in centimetres, calories, how full they are, and where the weight goes.", false},
-    {FOOD, "Heavy Weight Food", "Food", "Prices, shops, perks, calories, favourite food, cravings, hiccups, burps and the food coma.", false},
-    {FX, "Heavy Weight Effects", "Movement and Strength", "How the weight slows and strengthens: legs, breath, climbing, swimming, heat, buffs. Difficulty for each character.", false},
-    {REST, "Heavy Weight Rest and Aches", "Steps, Rest and Aches", "Heavy steps and their sounds, catching breath, leaning, sore feet, chafing.", false},
-    {FEEL, "Heavy Weight Mood", "Mood and Strangers", "How they feel, and what people in the street say and do.", false},
-    {TOWN, "Heavy Weight Around Town", "Seats, Cars and Gaps", "Furniture, homes, small cars, narrow gaps, doorways, crowds, water and tight clothes.", false},
-    {CITY, "Heavy Weight City", "People of the City", "Weights and figures of their own for the people of Vice City.", true},
-    {LIFE, "Heavy Weight Lifestyle", "Goals and Journal", "Conditioning, the day's activity, one goal at a time, and a line for each day.", true},
-    {STATUS, "Heavy Weight Status Icons", "On the Screen", "Status icons, the breath bar, notices and the stage names.", true},
-    {TOOLS, "Heavy Weight Tools", "Tools", "Change or preview a stage, try things at once, readings, the scooter, reload files.", false},
-    {JOURNAL, "Heavy Weight Journal", "", "", false},
+    {SCALE, "Living Large Scale", "Weight and Measurements", "The scale, sizes in centimetres, calories, how full they are, and where the weight goes.", false},
+    {FOOD, "Living Large Food", "Food", "Prices, shops, perks, calories, favourite food, cravings, hiccups, burps and the food coma.", false},
+    {FX, "Living Large Effects", "Movement and Strength", "How the weight slows and strengthens: legs, breath, climbing, swimming, heat, buffs. Difficulty for each character.", false},
+    {REST, "Living Large Rest and Aches", "Steps, Rest and Aches", "Heavy steps and their sounds, catching breath, leaning, sore feet, chafing.", false},
+    {FEEL, "Living Large Mood", "Mood and Strangers", "How they feel, and what people in the street say and do.", false},
+    {TOWN, "Living Large Around Town", "Seats, Cars and Gaps", "Furniture, homes, small cars, narrow gaps, doorways, crowds, water and tight clothes.", false},
+    {CITY, "Living Large City", "People of the City", "Weights and figures of their own for the people of Vice City.", true},
+    {LIFE, "Living Large Lifestyle", "Goals and Journal", "Conditioning, the day's activity, one goal at a time, and a line for each day.", true},
+    {STATUS, "Living Large Status Icons", "On the Screen", "Status icons, the breath bar, notices and the stage names.", true},
+    {TOOLS, "Living Large Tools", "Tools", "Change or preview a stage, try things at once, readings, the scooter, reload files.", false},
+    {JOURNAL, "Living Large Journal", "", "", false},
 };
 struct Spot { char page; const char* what; };  // "#text": a heading; ">X": a link to page X; "X/label": the row, by the page it was written for. A label may end or begin with *.
 const Spot kSpots[] = {

@@ -1,4 +1,4 @@
-// Heavy Weight's calories and scale (namespace life), included into lifestyle.inc (0.32.0).
+// Living Large's calories and scale (namespace life), included into lifestyle.inc (0.32.0).
 //
 // The game's fitness record has a calorie balance of the day (S+16: 100 and more is the phone's "calorie excess"). Every rise of it is
 // something eaten or drunk, however the game shows it, and how much. That goes into the stomach (fullness), is digested over some hours of
@@ -96,7 +96,7 @@ void toStage(int w) {  // the weight may have gone over to another size
     if (g_scene && !g_sceneBlack) { g_stageDue[w] = true; return; }  // not in view of a scene: the body and clothes are made anew
     g_st[w].extra = to - g_st[w].vanilla, g_dirty = true, g_kgStage[w] = to;
     logf("weight: %s at %.1f kg: %s -> %s", whoName(w), g_bodyOf[w].kg, kStageName[s], kStageName[to]);
-    if (fx::on(fx::NOTICES)) notifyf("Heavy Weight: %s, %.1f kg: now %s", whoName(w), g_bodyOf[w].kg, kStageName[to]);
+    if (fx::on(fx::NOTICES)) notifyf("Living Large: %s, %.1f kg: now %s", whoName(w), g_bodyOf[w].kg, kStageName[to]);
 }
 void ate(int w, float kc, float pts) {
     const int s = stageOf(w);
@@ -108,8 +108,8 @@ void ate(int w, float kc, float pts) {
         const kcal::Body& b = g_bodyOf[w];
         logf("weight: %s is stuffed (%d of %d)%s: full is %.0f, stuffed %.0f", whoName(w), did == 2 ? g_stretchAfter : b.times, g_stretchAfter, did == 2 ? ", the stomach has stretched" : "", kcal::limit(b) * 100.f, (kcal::limit(b) + kcal::kStuffed) * 100.f);
         if (fx::on(fx::NOTICES)) {
-            if (did == 2) notifyf("Heavy Weight: %s's stomach has stretched: full is %.0f now", whoName(w), kcal::limit(b) * 100.f);
-            else notifyf("Heavy Weight: %s is stuffed (%d of %d until the stomach stretches)", whoName(w), b.times, g_stretchAfter);
+            if (did == 2) notifyf("Living Large: %s's stomach has stretched: full is %.0f now", whoName(w), kcal::limit(b) * 100.f);
+            else notifyf("Living Large: %s is stuffed (%d of %d until the stomach stretches)", whoName(w), b.times, g_stretchAfter);
         }
     }
     g_lifeDirty = true;
@@ -205,8 +205,8 @@ void kcalTick(int who) {  // once a second
         logf("weight: %s ate %.0f kcal (%.1f of the game's balance%s): %.0f of %.0f full, %.1f kg", whoName(who), g_mealIn, g_mealPts,
              g_mealLost > 1 ? ", more than fits" : "", fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f, b.kg);
         if (fx::on(fx::NOTICES)) {
-            if (g_mealLost > 1) notifyf("Heavy Weight: %s is too full: the rest doesn't count", whoName(who));
-            else notifyf("Heavy Weight: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f);
+            if (g_mealLost > 1) notifyf("Living Large: %s is too full: the rest doesn't count", whoName(who));
+            else notifyf("Living Large: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f);
         }
         fx::fed(who, g_mealIn);
         g_mealIn = g_mealPts = g_mealLost = 0;
@@ -271,7 +271,7 @@ void txtGame(void*, char* o, uint32_t n) {
 }
 void moreKg(float kg) {
     const int w = pageWho();
-    if (!g_kcalOn) return notifyf("Heavy Weight: Calories and Weight is off");
+    if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off");
     matchKg(w);
     if (g_bodyOf[w].kg <= 0) return;
     g_bodyOf[w].kg += kg, g_lifeDirty = true;
@@ -280,7 +280,7 @@ void moreKg(float kg) {
 int pct300(int32_t v) { return std::max(0, std::min(300, v)); }
 KeroMenu g_scalePage = 0;
 void makeScale(void* c, KeroMenu main) {
-    const KeroMenu page = g_scalePage = g_api->menu_create(c, "Heavy Weight Scale");
+    const KeroMenu page = g_scalePage = g_api->menu_create(c, "Living Large Scale");
     g_api->add_link(c, main, "Weight and Calories", "The scale in kilograms, calories, and how full they are.", page);
     g_api->add_info(c, page, "Weight", "The scale. The size follows it.", txtKg, nullptr);
     measureRows(c, page);

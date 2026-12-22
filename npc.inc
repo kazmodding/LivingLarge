@@ -1,4 +1,4 @@
-// Heavy Weight: somebody in the street made bigger, as a test (0.53.0). People in the city have the same body controls as Lucia and Jason (51 or 52 of them, read in
+// Living Large: somebody in the street made bigger, as a test (0.53.0). People in the city have the same body controls as Lucia and Jason (51 or 52 of them, read in
 // the running game on 2026-12-21), so the same sliders should do. One at a time, by hand, only adults of npc_adults.inc; given back on the second press, when the
 // mod is switched off and when it unloads. Nothing is kept.
 #include "npc_adults.inc"
@@ -24,7 +24,7 @@ void npcBack(const char* why) {
 void npcTick(const Ped& me) {
     if (g_npcAsk) {
         g_npcAsk = false;
-        if (g_npc.h.ped) { npcBack("asked"); return notifyf("Heavy Weight: they have their own body back"); }
+        if (g_npc.h.ped) { npcBack("asked"); return notifyf("Living Large: they have their own body back"); }
         const Vector3 at = ENTITY::GET_ENTITY_COORDS(me, FALSE);
         float near_ = 12.f, passed = 12.f;  // passed: the closest one who is left alone (0.53.1: said, no longer silent)
         Ped best;
@@ -36,11 +36,11 @@ void npcTick(const Ped& me) {
             else if (d < passed) passed = d;
             return false;
         });
-        if (!best.valid()) return notifyf(passed < 12.f ? "Heavy Weight: nobody here is on the list of adults it may change: try the street" : "Heavy Weight: nobody within 12 metres: walk up to an adult on foot");
+        if (!best.valid()) return notifyf(passed < 12.f ? "Living Large: nobody here is on the list of adults it may change: try the street" : "Living Large: nobody within 12 metres: walk up to an adult on foot");
         NpcTry n;
         n.h.ped = guardedResolve(best.a, best.b), n.h.model = modelRecord(n.h.ped), n.h.store = storeOf(n.h.ped), n.whose = npcSex(n.h.ped);
         Vec now;
-        if (!rd(n.h.ped + kEcsOff, n.ecs) || !n.h.store || !readDofs(n.h.store, now) || !g_body[n.whose].s.ok) return notifyf("Heavy Weight: this person's body can't be read: try another");
+        if (!rd(n.h.ped + kEcsOff, n.ecs) || !n.h.store || !readDofs(n.h.store, now) || !g_body[n.whose].s.ok) return notifyf("Living Large: this person's body can't be read: try another");
         syncOwn(n.h, now);
         const ShapeFile& to = g_body[n.whose].s;  // the body at Max of the same sex, 70 % of the way
         for (auto& kv : now) {
@@ -51,7 +51,7 @@ void npcTick(const Ped& me) {
         logf("bigger person: a %s %.1f m away, %d controls, fat %.2f, asked for %d changes", n.whose == LUCIA ? "woman" : "man", near_, int(now.size()), fatIndex(fatOnly(now)), int(n.want.size()));
         g_npc = std::move(n);
         if (passed < near_) logf("bigger person: somebody closer (%.1f m) isn't on the list of adults", passed);
-        notifyf("Heavy Weight: a %s %.0f m away is bigger now%s. Press it again to undo", g_npc.whose == LUCIA ? "woman" : "man", near_, passed < near_ ? " (somebody closer isn't on the list of adults)" : "");
+        notifyf("Living Large: a %s %.0f m away is bigger now%s. Press it again to undo", g_npc.whose == LUCIA ? "woman" : "man", near_, passed < near_ ? " (somebody closer isn't on the list of adults)" : "");
     }
     if (!g_npc.h.ped || g_now < g_npc.look) return;
     g_npc.look = g_now + 0.25;
@@ -315,7 +315,7 @@ void txtCity(void*, char* out, uint32_t cap) {
     else snprintf(out, cap, "%d of %d", g_cityNow, g_citySeen);
 }
 void makeCity(void* c, KeroMenu main) {
-    const KeroMenu page = g_api->menu_create(c, "Heavy Weight City");
+    const KeroMenu page = g_api->menu_create(c, "Living Large City");
     g_api->add_link(c, main, "City", "Weights and figures of their own for the people of Vice City.", page);
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_int(c, page, "People", "Percent. How many of the adults around get a weight and a figure of their own, on top of the body the game gave them. The rest stay as they are. 0: off, and everybody has their own body back.",

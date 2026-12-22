@@ -1,4 +1,4 @@
-// Heavy Weight: skin on skin (0.39.0), inside namespace fx. The soft slap and plop of thighs, butt and chest with the steps, made by the mod. Each one is
+// Living Large: skin on skin (0.39.0), inside namespace fx. The soft slap and plop of thighs, butt and chest with the steps, made by the mod. Each one is
 // made from noise and a falling tone (slapWave); three of each kind and loudness, left and right.
 enum Flesh { THIGHS, CHEEKS, CHEST_, FLESH };
 // One of them, stereo, 44100 a second. loud: 0-1, the peak; high: times the pitch; cloth: 0 bare, 1 under thick clothes; pan: -1 left, 1 right.

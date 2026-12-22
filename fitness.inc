@@ -1,4 +1,4 @@
-// Heavy Weight: the exercise loop and the mirror (0.62.0), inside namespace life, in lifestyle.inc before effort().
+// Living Large: the exercise loop and the mirror (0.62.0), inside namespace life, in lifestyle.inc before effort().
 //   calories   made plain: today in, used by the body at rest and by effort, and what that does to the scale
 //   resting    a fitter body uses more at rest: up to a tenth more at conditioning 100
 //   workouts   5 minutes of effort with no break over a minute: conditioning, mood, an afterburn for half an hour;
@@ -31,7 +31,7 @@ void workDone(int w) {
     char streak[48] = "";
     if (k.streak >= 2) snprintf(streak, sizeof streak, " %d days in a row.", k.streak);
     logf("lifestyle: %s's workout: %.0f s, %.0f kcal, %.0f more over half an hour, streak %d", whoName(w), secs, kc, 0.15f * kc, k.streak);
-    if (fx::on(fx::NOTICES)) notifyf("Heavy Weight: a workout, %d min and %.0f kcal (%.0f more over the next half hour). Hungry sooner for a while.%s", int(secs / 60.f), kc, 0.15f * kc, streak);
+    if (fx::on(fx::NOTICES)) notifyf("Living Large: a workout, %d min and %.0f kcal (%.0f more over the next half hour). Hungry sooner for a while.%s", int(secs / 60.f), kc, 0.15f * kc, streak);
 }
 // From effort(): seconds of effort and the burn (points) just now
 void workStep(int w, float seconds, float burn) {
@@ -104,7 +104,7 @@ void mirrorCheck(int w, bool asked) {
 }
 void mirrorTick(int w) {  // once a second
     if (g_mirrorAsk > 0) {
-        if (g_now - g_mirrorAt < 20.0) notifyf("Heavy Weight: a moment, the last look was just now");
+        if (g_now - g_mirrorAt < 20.0) notifyf("Living Large: a moment, the last look was just now");
         else mirrorCheck(w, true);
         g_mirrorAsk = -1;
         return;

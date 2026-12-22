@@ -1,4 +1,4 @@
-// Heavy Weight: when each foot lands (0.42.1), inside namespace cfit. From the feet in the pose, only arithmetic, so that it can be tried outside the game.
+// Living Large: when each foot lands (0.42.1), inside namespace cfit. From the feet in the pose, only arithmetic, so that it can be tried outside the game.
 // A foot that was lifted lands when it stops falling: in front, as it starts to go back under the body, or wherever it is down at its lowest again.
 // Windows takes a moment to start a sound: once the stride is known the sound is asked for that much before the foot is down, once for each step.
 struct Footfall {

@@ -1,4 +1,4 @@
-// Heavy Weight: body physics for people close by (0.54.0), inside namespace cfit. Each has a place of its own, apart from the sets of Lucia and Jason (g_sets), so that
+// Living Large: body physics for people close by (0.54.0), inside namespace cfit. Each has a place of its own, apart from the sets of Lucia and Jason (g_sets), so that
 // somebody walking past never has their bodies bound anew. Only the springs: belly, chest, butt, thighs, arms and the clothes over them.
 constexpr int kNpcMost = 12, kNpcSlots = 16;  // at once; the rest are for those just let go of
 struct NpcSlot {

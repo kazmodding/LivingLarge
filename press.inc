@@ -1,4 +1,4 @@
-// Heavy Weight: soft parts that press on each other (0.45.0), inside namespace cfit, after touch.inc. Only arithmetic, so that it can be tried outside the game.
+// Living Large: soft parts that press on each other (0.45.0), inside namespace cfit, after touch.inc. Only arithmetic, so that it can be tried outside the game.
 // The belly of somebody sitting rests on the thighs: lifted, flattened from below, pushed ahead and to the sides. And flesh gives way under a hand that lies on it,
 // swells around it, is dragged along a little by a rub and springs back. Both are one smooth field: skin and clothes ask it for their own place, so they go together.
 // Places and ways are the body's: to the right, ahead and up from the pelvis (metres).

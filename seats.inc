@@ -1,4 +1,4 @@
-// Heavy Weight: the game's idles that sit on something (0.49.3), by the names in Kerosene's list. Sorted.
+// Living Large: the game's idles that sit on something (0.49.3), by the names in Kerosene's list. Sorted.
 const uint32_t kSeats[] = {
     0x0066E3E6u, 0x00F53088u, 0x016476CCu, 0x02394357u, 0x037D369Fu, 0x03F03A9Au, 0x051AB0CFu, 0x052C98C8u, 0x05F5805Cu, 0x0735256Du,
     0x089A2D90u, 0x096F07BEu, 0x09E69F60u, 0x0A143E92u, 0x0B208817u, 0x0B423CE7u, 0x0B55B37Fu, 0x0F1D26A4u, 0x0F8B1DBBu, 0x10D08D28u,

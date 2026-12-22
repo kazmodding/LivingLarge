@@ -1,4 +1,4 @@
-# Heavy Weight: menus
+# Living Large: menus (written as Heavy Weight; page titles now begin "Living Large")
 
 Built in 0.60.0 (2026-12-21) in heavy-weight/menu.inc (0.61.0 adds Shops and Perks to Food, and Bounce to Body in Motion): the list `kSpots` says which row stands where. Saved values are copied to their new page; the file as it was stays next to it as "values before 0.60.ini".
 

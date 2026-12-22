@@ -1,4 +1,4 @@
-// Heavy Weight: a Kerosene addon (GTA VI, Xbox Series build 1.0.2.1 under larp / Vodka) that extends the game's four
+// Living Large: a Kerosene addon (GTA VI, Xbox Series build 1.0.2.1 under larp / Vodka) that extends the game's four
 // body-fat levels to fourteen stages for Lucia and Jason.
 //
 //   0 Low        vanilla Low
@@ -27,7 +27,7 @@
 // which credits the Modmee Character Editor and the research of KLVS and Z-ROX (GPL-3.0-or-later).
 #define NOMINMAX
 #ifndef WS_ID
-#define WS_ID "heavy-weight"  // the addon's id and its data folder's name; never changed again: settings live there
+#define WS_ID "living-large"  // the addon's id and its data folder's name (0.66.0; until then "heavy-weight": bringOver() copies it once)
 #endif
 #include "kerosene_addon.h"
 #include "natives.h"
@@ -381,7 +381,7 @@ void loadShapes() {
     shapesChanged();
 }
 std::string bodyText(int who, const Vals& v) {
-    std::string t = std::string("# Heavy Weight: the body of ") + whoName(who) + " at Max. Written by Body Shapes in the addon's menu.\r\n"
+    std::string t = std::string("# Living Large: the body of ") + whoName(who) + " at Max. Written by Body Shapes in the addon's menu.\r\n"
                     "# After a change by hand: Tools > Reload Settings Files.\r\n";
     auto row = [&](const std::string& key) {
         auto it = v.find(key);
@@ -490,7 +490,7 @@ uint64_t g_namesAt = 0x1CD5270, g_namesGet = 0x3756770;
 void saveState() {
     std::ofstream f(wpath(g_dir + "state.ini"), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight state. vanilla: the game's fat level (0 Low .. 3 Max). extra: stages added on top.\n";
+    f << "# Living Large state. vanilla: the game's fat level (0 Low .. 3 Max). extra: stages added on top.\n";
     char hint[40];
     snprintf(hint, sizeof hint, "find.hint=%llX\n", (unsigned long long)g_findHint);
     f << hint;
@@ -1097,7 +1097,7 @@ void loadSlots() {
 }
 void saveSlots() {
     std::ofstream f(wpath(g_dir + "saves.ini"), std::ios::trunc);
-    f << "# Heavy Weight per save slot (SARC number): <slot>.<who>=<vanilla level>,<added stages>\n";
+    f << "# Living Large per save slot (SARC number): <slot>.<who>=<vanilla level>,<added stages>\n";
     for (int w = 0; w < 2; ++w)
         for (auto& s : g_slot[w]) f << s.first << "." << whoKey(w) << "=" << s.second.first << "," << s.second.second << "\n";
 }
@@ -1645,7 +1645,7 @@ void liveTick(int who) {
             life::burnUsed(e.who);
             logf("%s: tonight's gain (%s -> %s) burned off by the day's activity: held at %s", whoName(e.who), kVanillaName[e.from],
                  kVanillaName[std::min(3, e.from + 1)], kVanillaName[e.to]);
-            notifyf("Heavy Weight: %s's activity burned off tonight's weight gain", whoName(e.who));
+            notifyf("Living Large: %s's activity burned off tonight's weight gain", whoName(e.who));
         } else if (e.conv) {
             ++st.extra;
             logf("%s: Max -> High staged by the mod: extra %d (stage kept)", whoName(e.who), st.extra);
@@ -5969,7 +5969,7 @@ Fit fitOf(const std::string& name) {
 void saveFits() {
     std::ofstream f(wpath(g_dir + "garments.ini"), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight: clothes per garment, percent. size, belly: larger than the body. under, chest, butt, arms: the skin\n"
+    f << "# Living Large: clothes per garment, percent. size, belly: larger than the body. under, chest, butt, arms: the skin\n"
          "# smaller below it. hips: the garment smaller there. love: less of the shape's love handles while worn. Delete a line for the default. While the game runs: Tools > Reload Settings Files after a change.\n";
     char b[64];
     for (auto& g : g_fits) {
@@ -6010,7 +6010,7 @@ std::string g_gapOn;
 void saveRooms() {
     std::ofstream f(wpath(g_dir + "rooms.ini"), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight: Room in Clothes, per garment, percent. Written by the menu. A garment that isn't here has the general values (presets).\n";
+    f << "# Living Large: Room in Clothes, per garment, percent. Written by the menu. A garment that isn't here has the general values (presets).\n";
     char b[64];
     for (auto& g : g_rooms) {
         f << g.first << ".own=1\n";
@@ -6208,7 +6208,7 @@ std::atomic<int> g_pieceWant{-1};  // -1 nothing to do; 0 the dressed one; 1 the
 int g_pieceOn = 0;                 // the menu's
 void saveBodyKeys() {
     std::ofstream f(wpath(g_dir + "bodypiece.ini"), std::ios::trunc);
-    f << "# Heavy Weight 0.63.2: the keys of the body piece that differs in the shower (Tools > Shower Body Piece), read from Lucia's own records.\n";
+    f << "# Living Large 0.63.2: the keys of the body piece that differs in the shower (Tools > Shower Body Piece), read from Lucia's own records.\n";
     for (int i = 0; i < 2; ++i) if (g_bodyKeys[i].ok) f << (i ? "shower" : "dressed") << "=" << hexOf(g_bodyKeys[i].k, 12) << "\n";
 }
 void loadBodyKeys() {
@@ -6283,7 +6283,7 @@ void snapDeep(std::string& out, const std::string& label, uintptr_t a, size_t n)
 }
 void snapLook(const Skel& s, uintptr_t ped, const std::string& top) {
     static int count = 0;
-    std::string out = "# Heavy Weight 0.63.4: Snapshot the Look. Hex, little-endian. top: " + top + "\n";
+    std::string out = "# Living Large 0.63.4: Snapshot the Look. Hex, little-endian. top: " + top + "\n";
     uint32_t ecs = 0, stride = 0, n = 0;
     uintptr_t table = 0, pool = 0, arr = 0, size = 0;
     uint16_t ix = 0xFFFF;
@@ -6315,7 +6315,7 @@ void snapLook(const Skel& s, uintptr_t ped, const std::string& top) {
     std::ofstream f(wpath(g_dir + name), std::ios::trunc | std::ios::binary);
     f << out;
     logf("snapshot: %s written (%zu bytes), top %s", name, out.size(), top.empty() ? "none" : top.c_str());
-    notifyf("Heavy Weight: %s written", name);
+    notifyf("Living Large: %s written", name);
 }
 void listDrawn(const Skel& s, uintptr_t ped) {
     int i = 0;
@@ -7987,7 +7987,7 @@ void bodyPieceTick() {
             } else logf("body piece: the game built no key for %08X (%d)", w ? cfit::kPieceShower : cfit::kPieceDressed, r);
         }
         if (!cfit::g_bodyKeys[w].ok) {
-            notifyf("Heavy Weight: the %s body piece isn't known yet. %s", w ? "shower" : "dressed", w ? "Take one shower with the mod running." : "Put on any clothes once.");
+            notifyf("Living Large: the %s body piece isn't known yet. %s", w ? "shower" : "dressed", w ? "Take one shower with the mod running." : "Put on any clothes once.");
             logf("body piece: the %s version's key isn't known yet", w ? "shower" : "dressed");
             return;
         }
@@ -8011,7 +8011,7 @@ void bodyPieceTick() {
     const Ped me = PLAYER::PLAYER_PED_ID();
     const BOOL ok = vh::invoke<BOOL>(0x33E80177B03DA5B6ull, me, lo, hi, TRUE);
     logf("body piece: the %s version (%s) put on: %s", want ? "shower" : "dressed", cfit::hexOf(key, 12).c_str(), ok ? "the game took it" : "the game refused it");
-    notifyf("Heavy Weight: %s body piece %s", want ? "shower" : "dressed", ok ? "on" : "refused");
+    notifyf("Living Large: %s body piece %s", want ? "shower" : "dressed", ok ? "on" : "refused");
     want = -1;
     ++cfit::g_version, cfit::g_refreshAt = 0;
 }
@@ -8242,7 +8242,7 @@ void tick(void*, double dt) {
             fx::shop::knownPlaces(at.x, at.y, places, nearby);
             if (const char* p = fx::perk::tick(i, life::g_day, h * 60 + m, life::weighs() ? life::fullness(who) : 0.f, fx::g_kept[i].mood, stageOf(who), fx::winded(), places, nearby)) {
                 logf("perks: %s", p);
-                if (fx::on(fx::NOTICES)) notifyf("Heavy Weight: %s", p);
+                if (fx::on(fx::NOTICES)) notifyf("Living Large: %s", p);
             }
             fx::perk::save();
         }
@@ -8356,8 +8356,8 @@ void tick(void*, double dt) {
         clothesRows();
     }
     if (g_fault) {
-        logf("a game call faulted: Heavy Weight is off until restart");
-        notifyf("Heavy Weight: a game call failed, switched off (ViceHook.log)");
+        logf("a game call faulted: Living Large is off until restart");
+        notifyf("Living Large: a game call failed, switched off (ViceHook.log)");
         return;
     }
     // stage changes are only logged: the game's own notification and the Fitness app (stage names) show them
@@ -8435,7 +8435,7 @@ void onBodyPiece(void*, int32_t v) {
     cfit::g_pieceOn = v, cfit::g_pieceWant = v;
 }
 void onSnap(void*) { cfit::g_snapAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; }
-void onListDrawn(void*) { cfit::g_listAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; notifyf("Heavy Weight: what is drawn goes to the log"); }
+void onListDrawn(void*) { cfit::g_listAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; notifyf("Living Large: what is drawn goes to the log"); }
 void onPast(void*, int32_t v) {
     v = std::max(0, std::min(3, int(v)));
     g_past.store(0.5f * float(v)), g_pastCapped = 0;
@@ -8841,7 +8841,7 @@ void makeParts(int who) {
         g_api->add_action(c, g_defaultsPage, g_defaults[i].name.c_str(), "Makes this the body at Max.", onLoadDefault, reinterpret_cast<void*>(intptr_t(i)));
 }
 void makePages(void* c, KeroMenu page) {
-    g_bodyPage = g_api->menu_create(c, "Heavy Weight Body Shapes");
+    g_bodyPage = g_api->menu_create(c, "Living Large Body Shapes");
     g_api->add_link(c, page, "Body Shapes", "Make the body at Max yourself. The stages below grow evenly towards it.", g_bodyPage);
     g_defaultsPage = g_api->menu_create(c, "Load a Default");
     for (int i = 0; i < kParts; ++i) g_partPage[i] = g_api->menu_create(c, kPartName[i]);
@@ -8890,7 +8890,7 @@ void onReload(void*) {
     cfit::loadFits(), cfit::loadRooms(), g_roomShown = "?";
     cfit::g_fitsDirty = false, ++cfit::g_version;
     fx::loadCfg(), fx::food::loadOwn(), fx::perk::load(), cfit::loadBodyKeys();
-    notifyf("Heavy Weight: settings files reloaded");
+    notifyf("Living Large: settings files reloaded");
 }
 void onEffectsOff(void*, const KeroEventV1*) {
     g_enabled = false;
@@ -8948,13 +8948,74 @@ DWORD cleanUp() {
 
 }  // namespace
 
+// (0.66.0) The mod was Heavy Weight, with its data in addons\heavy-weight\. The first time Living Large starts with an empty folder of its own,
+// everything there is copied over (the old folder stays as it is, for going back), and the saved menu values are written again under the
+// new page names ("Heavy Weight Food/..." as "Living Large Food/...").
+namespace {
+int copyTree(const std::wstring& from, const std::wstring& to) {
+    CreateDirectoryW(to.c_str(), nullptr);
+    WIN32_FIND_DATAW f;
+    const HANDLE h = FindFirstFileW((from + L"*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int n = 0;
+    do {
+        const std::wstring name = f.cFileName;
+        if (name == L"." || name == L"..") continue;
+        if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) n += copyTree(from + name + L"\\", to + name + L"\\");
+        else if (CopyFileW((from + name).c_str(), (to + name).c_str(), TRUE)) ++n;
+    } while (FindNextFileW(h, &f));
+    FindClose(h);
+    return n;
+}
+void bringOver() {
+    std::string dir = g_dir;
+    while (!dir.empty() && (dir.back() == '\\' || dir.back() == '/')) dir.pop_back();
+    const size_t cut = dir.find_last_of("\\/");
+    if (cut == std::string::npos) return;
+    const std::wstring old = wpath(dir.substr(0, cut + 1) + "heavy-weight\\"), now = wpath(dir + "\\");
+    if (GetFileAttributesW(old.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    for (const wchar_t* f : {L"state.ini", L"values.ini", L"lifestyle.ini"})
+        if (GetFileAttributesW((now + f).c_str()) != INVALID_FILE_ATTRIBUTES) return;  // (already ours)
+    const int n = copyTree(old, now);
+    int keys = 0;
+    {
+        std::ifstream in(now + L"values.ini", std::ios::binary);
+        const std::string was((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        std::set<std::string> have;
+        std::vector<std::string> lines;
+        for (size_t a = 0; a < was.size();) {
+            size_t e = was.find('\n', a);
+            if (e == std::string::npos) e = was.size();
+            std::string l = was.substr(a, e - a);
+            a = e + 1;
+            while (!l.empty() && l.back() == '\r') l.pop_back();
+            const size_t q = l.find('=');
+            if (q != std::string::npos) have.insert(l.substr(0, q)), lines.push_back(l);
+        }
+        std::string more;
+        for (const std::string& l : lines)
+            if (l.rfind("Heavy Weight", 0) == 0) {
+                const std::string to = "Living Large" + l.substr(12), key = to.substr(0, to.find('='));
+                if (!have.count(key)) more += to + "\r\n", have.insert(key), ++keys;
+            }
+        if (!more.empty()) {
+            std::ofstream f(now + L"values.ini", std::ios::binary | std::ios::app);
+            if (!was.empty() && was.back() != '\n') f << "\r\n";
+            f << more;
+        }
+    }
+    logf("data: %d files copied from addons\\heavy-weight (it stays as it was), %d saved values under the new page names", n, keys);
+}
+}  // namespace
+
 extern "C" {
 KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
     out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
-    snprintf(out->name, sizeof out->name, "Heavy Weight");
-    snprintf(out->version, sizeof out->version, "0.65.0");
+    snprintf(out->name, sizeof out->name, "Living Large");
+    snprintf(out->version, sizeof out->version, "0.66.0");
     return KEROSENE_OK;
 }
 
@@ -8965,6 +9026,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     char dir[512] = "";
     if (api->get_data_dir(c, dir, sizeof dir) != KEROSENE_OK) return KEROSENE_ERROR;
     g_dir = dir;
+    bringOver();
     loadShapes();
     loadState();
     loadSlots();
@@ -8975,8 +9037,8 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     fx::loadMood(), fx::food::loadOwn(), fx::shop::loadVisits(), fx::perk::load();
 
     g_api = api = menu::begin(api);  // (rows are noted, and put on their pages at the end)
-    const KeroMenu page = api->menu_create(c, "Heavy Weight");
-    const KeroMenu tools = api->menu_create(c, "Heavy Weight Tools");
+    const KeroMenu page = api->menu_create(c, "Living Large");
+    const KeroMenu tools = api->menu_create(c, "Living Large Tools");
     api->add_info(c, page, "Character", "Whose body is shaped now.", txtWho, nullptr);
     api->add_info(c, page, "Fat", "The weight stage now (14 stages: Low, Medium 1-3, Chubby 1-4, High 1-5, Max).",
                   txtStage, nullptr);
@@ -9039,7 +9101,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     fx::makeStatus(c, page);
     makePages(c, page);
     api->add_info(c, page, "Clothes Fit Now", "How far clothes are moved off the body now (the furthest point), and the shoulder width added.", txtFit, nullptr);
-    const KeroMenu clothes = api->menu_create(c, "Heavy Weight Clothes");
+    const KeroMenu clothes = api->menu_create(c, "Living Large Clothes");
     api->add_link(c, page, "Clothes Now Worn", "A size for each garment, remembered for it.", clothes);
     static const char* const kSlot[cfit::LAYERS] = {"Top, Dress or Skirt", "Bottoms", "Bra"};
     static const char* const kRows[cfit::LAYERS][5] = {{"Top", "Top Size", "Top Belly", "Belly Under Top", "Chest Under Top"},
@@ -9116,7 +9178,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Heavy Weight 0.65.0 started (data: %s)", dir);
+    logf("Living Large 0.66.0 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

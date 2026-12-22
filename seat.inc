@@ -1,4 +1,4 @@
-// Heavy Weight: hips, butt and thighs pressed flat on a seat (0.38.0), inside namespace cfit. Only arithmetic, so that it can be tried outside the game.
+// Living Large: hips, butt and thighs pressed flat on a seat (0.38.0), inside namespace cfit. Only arithmetic, so that it can be tried outside the game.
 // Each side is a soft weight on a spring: it spreads as they sit down, goes too far, comes back and settles; bumps press it out again, and a car's
 // bends and brakes push it along. The skin and the clothes over it are all stretched by the same field about the middle of the seat, so that nothing
 // comes through anything: wider, flatter, and the butt a little further back.

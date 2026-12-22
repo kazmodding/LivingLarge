@@ -1,5 +1,5 @@
 @echo off
-rem Builds HeavyWeight.asi (a Kerosene addon) with MSVC. Needs Visual Studio 2022 with "Desktop development with C++".
+rem Builds LivingLarge.asi (a Kerosene addon) with MSVC. Needs Visual Studio 2022 with "Desktop development with C++".
 setlocal
 cd /d "%~dp0"
 if not defined KSRC set "KSRC=%~dp0..\Kerosene"
@@ -18,5 +18,5 @@ call "%VCVARS%" >nul
 :have_cl
 if not exist build mkdir build
 lib /nologo /def:"%VHSDK%\ViceHook.def" /machine:x64 /out:build\ViceHook.lib >nul || exit /b 1
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /I"%KSRC%\include" /I"%VHSDK%\inc" heavy_weight.cpp /Fo:build\ /Fe:build\HeavyWeight.asi /link /NOLOGO /MAP:build\HeavyWeight.map /LIBPATH:build ViceHook.lib user32.lib || exit /b 1
-echo Built build\HeavyWeight.asi
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /I"%KSRC%\include" /I"%VHSDK%\inc" living_large.cpp /Fo:build\ /Fe:build\LivingLarge.asi /link /NOLOGO /MAP:build\LivingLarge.map /LIBPATH:build ViceHook.lib user32.lib || exit /b 1
+echo Built build\LivingLarge.asi

@@ -1,4 +1,4 @@
-// Heavy Weight: measurements (0.60.0), inside namespace life, after weight.inc. Sizes in centimetres as a tape round the body shows them, from the body's own
+// Living Large: measurements (0.60.0), inside namespace life, after weight.inc. Sizes in centimetres as a tape round the body shows them, from the body's own
 // surface while they stand (cfit::g_girth). One line per in-game day in measures.csv: slot,day,who,weight,chest,waist,belly,hips. Nothing here changes anything.
 struct Tape { int slot = -1, day = 0, who = 0; float v[5] = {}; };  // kg, then cm; 0: not known
 std::vector<Tape> g_tapes;

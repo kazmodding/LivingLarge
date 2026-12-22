@@ -1,4 +1,4 @@
-// Heavy Weight: the status icons (0.38.0). Only arithmetic: each is drawn here, white on nothing, and written as a PNG of 64 by 64 that
+// Living Large: the status icons (0.38.0). Only arithmetic: each is drawn here, white on nothing, and written as a PNG of 64 by 64 that
 // ViceHook's overlay can show. Nothing of the game's and no file to ship. x to the right, y down, the middle at 0, the edges at 1.
 namespace icons {
 enum Icon { WEIGHT, FOOD, MOOD_LOW, MOOD_MID, MOOD_HIGH, FEET, CHAFE, TIGHT, SLEEP, HEART, CRAVE, HEAT, BREATH, SEAT, COMA, ICONS };

@@ -1,4 +1,4 @@
-// Heavy Weight: the belly as a shelf (0.48.0), inside namespace fx, after body.inc. A drink, a snack or the phone put on the belly while they sit. The place comes from the
+// Living Large: the belly as a shelf (0.48.0), inside namespace fx, after body.inc. A drink, a snack or the phone put on the belly while they sit. The place comes from the
 // live surface (press.inc, Press::shelf), the arm from gesture.inc (GRAB). Made by Kerosene's own spawn call in a job, and attached to the body, so that it goes along in a car.
 //   ask      a hand goes to the belly, the thing is made meanwhile, out of sight below
 //   on       it stands there and goes with every breath; now and then the hand takes it to the mouth (a snack: only the hand goes), and after some sips it is empty
@@ -178,7 +178,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
         // looked for only while they sit and it could come
         if (asked && g_shelfBad) g_shelfBad = false, logf("shelf: asked for: tried once more");
         if (asked && g_now - g_shelfNow > 1.5) {
-            if (const char* why = shelfNo(me, stage, sits, quiet, speed, fits)) { notifyf("Heavy Weight: %s", why), logf("shelf: asked for, but: %s", why), g_shelfNow = -1; return; }
+            if (const char* why = shelfNo(me, stage, sits, quiet, speed, fits)) { notifyf("Living Large: %s", why), logf("shelf: asked for, but: %s", why), g_shelfNow = -1; return; }
         }
         const bool may = !g_shelfBad && upright < 0 && sits && quiet && partOf(stage) > 0 && KEROSENE_API_HAS(g_api, spawn_object) && still;
         if (s.next < 0) s.next = g_now + 20.0;
@@ -233,7 +233,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
             static int told = 0;
             if (told++ < 20) logf("shelf: given up: %s", crash ? "a hard knock" : !sits ? "not seated any more" : !quiet ? "trouble" : "no place on the belly any more");
             if (sits && quiet && !crash && g_now - s.from < 0.8) return;  // (once more)
-            if (s.wanted) { const char* why = shelfNo(me, stage, sits, quiet, speed, fits); notifyf("Heavy Weight: %s", crash ? "that was too hard a knock" : why ? why : "that didn't work here: try again"); }
+            if (s.wanted) { const char* why = shelfNo(me, stage, sits, quiet, speed, fits); notifyf("Living Large: %s", crash ? "that was too hard a knock" : why ? why : "that didn't work here: try again"); }
         }
         if (s.st == Shelf::ON) return shelfFalls(me, crash ? "a hard knock" : !sits ? "they got up with it still there" : !quiet ? "trouble" : "no flat place any more");
         return shelfAway();
@@ -253,7 +253,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
     };
     auto tipOf = [&](float sip) { return -lies * (1.f - sip) + (s.what == 1 ? 0.75f * sip * sip : 0.f); };
     if (s.st == Shelf::ASK) {
-        if (g_now - s.from > 8.0) { (void)(s.wanted && (notifyf("Heavy Weight: the hand couldn't get to the belly in this seat"), true)), logf("shelf: the hand couldn't get there (%.0f%% of the way, the thing %s)", there * 100.f, made ? "made" : "not made"); return shelfAway(); }
+        if (g_now - s.from > 8.0) { (void)(s.wanted && (notifyf("Living Large: the hand couldn't get to the belly in this seat"), true)), logf("shelf: the hand couldn't get there (%.0f%% of the way, the thing %s)", there * 100.f, made ? "made" : "not made"); return shelfAway(); }
         hand();
         if (known && there > 0.97f) s.st = Shelf::ON, s.from = g_now, s.next = g_now + 12.0 + 14.0 * rnd01(), shelfPut(me, c, tipOf(0), still);
         return;

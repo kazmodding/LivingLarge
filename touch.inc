@@ -1,4 +1,4 @@
-// Heavy Weight: the body's surface where hands rest on it (0.43.0), inside namespace cfit, after gesture.inc and hip_rings.inc. Only arithmetic, so that it can be
+// Living Large: the body's surface where hands rest on it (0.43.0), inside namespace cfit, after gesture.inc and hip_rings.inc. Only arithmetic, so that it can be
 // tried outside the game. Rings of points round waist, belly, hips and butt, each carried by the skin's own bones with their sizes of now: whatever the body's
 // shape, the stomach, a breath or the swing make of them. Hips, butt and the belly up to the navel are measured (hip_rings.inc); the two rings above it are the
 // places of a top's bones, their shares carried on from the ring below.

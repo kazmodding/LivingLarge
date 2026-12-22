@@ -1,4 +1,4 @@
-// Heavy Weight: perks (0.61.0), inside namespace fx, after shops.inc. The rules: research/city-and-food/SHOPS-AND-PERKS.md.
+// Living Large: perks (0.61.0), inside namespace fx, after shops.inc. The rules: research/city-and-food/SHOPS-AND-PERKS.md.
 // Each character has their own. Only arithmetic and what the rest of the mod already counts; the game is asked nothing here but where the player stands.
 //   P1 Regular's Discount   shops.inc (Regulars)
 //   P2 On the House         every 5th visit at a place known for 30 visits: a second portion, wanted or not
@@ -144,7 +144,7 @@ void save() {
     if (!g_dirty) return;
     g_dirty = false;
     std::ofstream f(wpath(g_dir + "perks.ini"), std::ios::trunc);
-    f << "# Heavy Weight: perks, written by the mod.\n";
+    f << "# Living Large: perks, written by the mod.\n";
     for (int i = 0; i < 2; ++i) {
         const State& s = g_s[i];
         const std::string p = i ? "lucia." : "jason.";

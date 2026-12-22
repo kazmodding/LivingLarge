@@ -1,4 +1,4 @@
-// Heavy Weight: the wristwatch goes with the arm (0.49.5). A watch has bones of its own, Watch_Root with its case, strap and buckle, and Watch_Root hangs on
+// Living Large: the wristwatch goes with the arm (0.49.5). A watch has bones of its own, Watch_Root with its case, strap and buckle, and Watch_Root hangs on
 // the skeleton's root: the game puts it where the wrist is (Watch_L_Wrist or Watch_R_Wrist) and only then is the body posed here, so an arm moved
 // by us left it in the air. Seen in the running game, 2026-12-19. How it lies on the wrist is taken before anything is moved, and given back after.
 struct Watch {

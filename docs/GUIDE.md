@@ -1,5 +1,5 @@
-# Heavy Weight 0.50.0: where is what
-In the game: Kerosene menu > Heavy Weight > **Guide: Where Is What** (first link). It has the same list, with a link to each page.
+# Living Large: where is what
+In the game: Kerosene menu > Living Large > **Guide: Where Is What** (first link). It has the same list, with a link to each page.
 Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slider, where 0 turns it off.
 
 | What | Where |

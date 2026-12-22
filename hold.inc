@@ -1,4 +1,4 @@
-// Heavy Weight: where a thing attached to the body really is (0.49.1), plain sums only, inside namespace fx. The game attaches to a point of its own with axes of its own, which are told
+// Living Large: where a thing attached to the body really is (0.49.1), plain sums only, inside namespace fx. The game attaches to a point of its own with axes of its own, which are told
 // nowhere; so the thing is first put at four places out of sight, and from where it turns up there the point and the axes are known. Places are in the body's space: right, ahead, up.
 struct Hold {
     enum { PROBE, OK, FAIL } st = PROBE;

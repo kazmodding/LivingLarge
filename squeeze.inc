@@ -1,4 +1,4 @@
-// Heavy Weight: tight squeezes (0.38.0), inside namespace fx. Only arithmetic, as move.inc: body.inc asks the game and carries it out.
+// Living Large: tight squeezes (0.38.0), inside namespace fx. Only arithmetic, as move.inc: body.inc asks the game and carries it out.
 //   tightness    from the vehicle's own size (low, narrow, short) and the stage. Bikes, boats and roomy cars: none
 //   getting in   slower, then wedged behind the wheel: a push or two, the car rocks, seat and springs creak, a few heavy breaths
 //   sitting      hardly any rest for breath and feet while it pinches, the mood wears down, now and then they shift about

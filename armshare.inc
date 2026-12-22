@@ -1,4 +1,4 @@
-// Heavy Weight: what is worn on an arm goes with it (0.49.4). Watches, bracelets and rings are worked out from copies of the frame, as hair is, and
+// Living Large: what is worn on an arm goes with it (0.49.4). Watches, bracelets and rings are worked out from copies of the frame, as hair is, and
 // those are made before the body is posed: an arm laid on the belly was only in the skeleton, and what is worn on it stayed where the
 // game has the arm. As with the lean (LeanShare): the first to come, copy or pose, settles how a frame's arm stands, the other takes the same.
 struct ArmShare {

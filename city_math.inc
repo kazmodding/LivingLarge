@@ -1,4 +1,4 @@
-// Heavy Weight: a body of their own for people in the city (0.54.0): only arithmetic, so that it can be tried outside the game.
+// Living Large: a body of their own for people in the city (0.54.0): only arithmetic, so that it can be tried outside the game.
 // The same person (seed) always gets the same: how heavy, and where it goes. Raising the share adds people and changes nobody who already had one.
 struct CityBody { bool in = false; float weight = 0; float part[5] = {1, 1, 1, 1, 1}; };  // part: belly and back, hips and legs, chest, arms and shoulders, neck
 uint32_t cityMix(uint32_t h) { h ^= h >> 16, h *= 0x85EBCA6Bu, h ^= h >> 13, h *= 0xC2B2AE35u; return h ^ (h >> 16); }

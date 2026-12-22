@@ -1,4 +1,4 @@
-// Heavy Weight: water, laughs and coughs, furniture, crowds, sticky seats (0.49.0), inside namespace fx, after shelf.inc. The springs themselves are in heavy_weight.cpp
+// Living Large: water, laughs and coughs, furniture, crowds, sticky seats (0.49.0), inside namespace fx, after shelf.inc. The springs themselves are in living_large.cpp
 // (cfit::g_float, g_stick); here is when, and how much.
 int g_waterBy = 100, g_laughBy = 100, g_furnBy = 100, g_crowdBy = 100, g_stickBy = 100;
 
@@ -209,7 +209,7 @@ bool atHome() { return g_homeHere; }
 void saveHomes() {
     std::ofstream f(wpath(g_dir + "homes.ini"), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight: where home is (x y z). No seat within 25 metres breaks. Written by the mod.\n";
+    f << "# Living Large: where home is (x y z). No seat within 25 metres breaks. Written by the mod.\n";
     for (const Home& h : g_homes) f << h.x << " " << h.y << " " << h.z << "\n";
 }
 void homeTick(const Ped& me, const Vector3& here) {
@@ -231,8 +231,8 @@ void homeTick(const Ped& me, const Vector3& here) {
     if ((slept || g_homeAsk) && !g_homeHere && g_homes.size() < 50) {
         g_homes.push_back({here.x, here.y, here.z}), saveHomes(), g_homeHere = true;
         logf("home: learnt at %.0f %.0f %.0f (%s)", here.x, here.y, here.z, slept ? "slept here" : "by the menu");
-        if (g_homeAsk || on(NOTICES)) notifyf("Heavy Weight: this is home now: no seat breaks here");
-    } else if (g_homeAsk) notifyf("Heavy Weight: this is home already");
+        if (g_homeAsk || on(NOTICES)) notifyf("Living Large: this is home now: no seat breaks here");
+    } else if (g_homeAsk) notifyf("Living Large: this is home already");
     if (slept) g_sleptAt = -1e9;
     g_homeAsk = false;
 }
@@ -275,7 +275,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
         return;
     }
     if (!may || !g_move.seated || r.catchState != 0 || part < 0.15f || (g_furnBy <= 0 && !asked)) {
-        if (asked) notifyf("Heavy Weight: sit down first (a bench, a chair)"), g_chairAsk = -1;
+        if (asked) notifyf("Living Large: sit down first (a bench, a chair)"), g_chairAsk = -1;
         c = Chair{};
         return;
     }
@@ -288,7 +288,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
         if (told++ < 30) logf("furniture: they sit on model %016llX, %s%s", static_cast<unsigned long long>(c.key), c.kind == 1 ? "a flimsy chair or stool" : c.kind == 2 ? "a chair" : c.kind == 3 ? "a bench" : c.key ? "not a chair, stool or bench" : "part of the map", g_homeHere ? ", at home: never breaks" : g_indoors && g_homes.empty() ? ", indoors and no home known yet: doesn't break" : "");
         if (mayBreak(c.kind) && g_now >= g_chairCalm && rnd01() < (0.08f + 0.32f * part) * by * (c.kind == 1 ? 1.f : c.kind == 2 ? 0.5f : 0.3f)) c.gives = g_now + 5.0 + 9.0 * rnd01(), c.creak = c.gives - 3.2;
     }
-    if (asked && g_homeHere) { g_chairAsk = -1; notifyf("Heavy Weight: they are at home: seats never break here"); return; }
+    if (asked && g_homeHere) { g_chairAsk = -1; notifyf("Living Large: they are at home: seats never break here"); return; }
     if (asked && !c.looked) return;  // (which seat it is comes first)
     if (quietSeat() && !asked && c.warned == 0) { c.gives = -1, c.creak = g_now + (6.0 + 10.0 * rnd01()) / std::max(0.3f, by); return; }  // no creak, nobody laughs, nothing breaks
     if (asked) g_chairAsk = -1, c.gives = g_now + 2.4, c.creak = g_now + 0.2, c.warned = 1;
@@ -312,7 +312,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
         }
         TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
         Mood::add(g_kept[moodWho(who)], -6.f), snicker(me, here, Ped{}, 0.95f, 0.8);
-        if (on(NOTICES)) notifyf("Heavy Weight: the %s gave way", c.kind == 3 ? "bench" : "chair");
+        if (on(NOTICES)) notifyf("Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");
         logf("furniture: it gives way after %.0f s", g_now - c.since);
         g_chairCalm = g_now + 240.0, c.sitOn = g_now + 0.15;
     }
@@ -379,7 +379,7 @@ void stickTick(float dt, bool hot, bool foot, bool special, float part) {
             if (!quietSeat()) hear(PEEL);
             shake(0, 0, 1.f, (0.7f + 0.7f * part) * std::min(2.f, g_stickBy / 100.f));
             if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 50, 60);
-            if (on(NOTICES) && rnd01() < 0.35f) notifyf("Heavy Weight: stuck to the seat");
+            if (on(NOTICES) && rnd01() < 0.35f) notifyf("Living Large: stuck to the seat");
             logf("sticky: off the seat%s", foot ? "" : " of the car");
         }
     }

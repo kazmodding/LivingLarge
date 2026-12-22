@@ -162,11 +162,13 @@ The mod covers **35 of the 56** things players most often ask for in a weight mo
 
 1. Close the game and back up your saves.
 2. Download the latest release and copy what is in its `mods` folder into your own `mods` folder, the one with `Kerosene.asi` in it.
-3. Start the game and open Kerosene's menu: **Addons > Heavy Weight**. *(The menu keeps the old name until the rename is done.)*
+3. Start the game and open Kerosene's menu: **Addons > Living Large**.
 
 Don't use Kerosene's own **Wardrobe > Body Shape** on Lucia or Jason at the same time: both shape the same body.
 
-**To remove it,** delete `HeavyWeight.asi` and the `Kerosene\addons\heavy-weight` folder from `mods`.
+**Coming from Heavy Weight?** Remove `HeavyWeight.asi` from `mods` first. On its first start Living Large copies your settings and progress from `Kerosene\addons\heavy-weight` to its own folder, `Kerosene\addons\living-large`, and leaves the old one as it was.
+
+**To remove it,** delete `LivingLarge.asi` and the `Kerosene\addons\living-large` folder from `mods`.
 
 ## Build from source
 
@@ -177,7 +179,7 @@ git clone https://github.com/ACDevkit/Kerosene ..\Kerosene
 build.bat
 ```
 
-`build\HeavyWeight.asi` goes into `mods\`, and `settings\` into `mods\Kerosene\addons\heavy-weight\`.
+`build\LivingLarge.asi` goes into `mods\`, and `settings\` into `mods\Kerosene\addons\living-large\`.
 
 ## Credits
 

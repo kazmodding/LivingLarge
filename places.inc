@@ -1,4 +1,4 @@
-// Heavy Weight: places (0.61.0), made by research/city-and-food/makeshops.py from "GTA VI Landmarks Data" (CC BY 4.0) by gtadb.org and contributors,
+// Living Large: places (0.61.0), made by research/city-and-food/makeshops.py from "GTA VI Landmarks Data" (CC BY 4.0) by gtadb.org and contributors,
 // https://map.gtadb.org, by way of Kerosene's locations.txt (changed: kinds and price levels are ours). Placed by the community: approximate.
 enum PlaceKind : uint8_t { P_NONE, P_DAY, P_MEAL, P_CAFE, P_FAST, P_NIGHT, P_LATE, P_ALWAYS };
 struct Place { float x, y; uint8_t kind, level; const char* name; const char* area; };

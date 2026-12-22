@@ -1,4 +1,4 @@
-// Heavy Weight: every food and drink of the game (0.60.0), made by research/city-and-food/makefoods.py. Don't edit by hand; the player's own numbers go in foods.ini.
+// Living Large: every food and drink of the game (0.60.0), made by research/city-and-food/makefoods.py. Don't edit by hand; the player's own numbers go in foods.ini.
 enum Taste : uint16_t { SWEET = 1, SALTY = 2, FRIED = 4, MEAT = 8, FRESH = 16, COFFEE = 32, BAKED = 64, FIZZY = 128, BOOZE = 256, SEAFOOD = 512 };
 struct FoodRow { uint32_t id; int16_t kcal; uint16_t taste; const char* name; const char* key; };
 const FoodRow kFood[] = {  // sorted by id

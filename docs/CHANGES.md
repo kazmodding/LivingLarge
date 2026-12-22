@@ -8,6 +8,10 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
+## 0.66.0 (installed 2026-12-22)
+- 🔵 Renamed to Living Large: the menu (Addons > Living Large and every page), notices, the log, the file (LivingLarge.asi, built from living_large.cpp) and the data folder (addons\living-large).
+- 🔵 On its first start with an empty folder of its own, it copies everything from addons\heavy-weight (left as it was, for going back) and writes the saved menu values again under the new page names, so every setting and all progress carry over.
+
 ## 0.65.0 (installed 2026-12-21)
 - 🔵 Physics by Stage (Body in Motion, under Bounce; 100 by default, 0 to 200): the swing and step ripples no longer grow in a straight line from Chubby 1 to Max. At 100 Chubby 4 swings about as far as High 2 did before (63 % of Max's instead of 40 %); Max is unchanged. 0 is the old straight line. The log's clothes line shows "by stage" next to belly physics.
 

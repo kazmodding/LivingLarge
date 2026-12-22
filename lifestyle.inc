@@ -1,10 +1,10 @@
-// Heavy Weight Lifestyle (namespace life), included into heavy_weight.cpp after effects.inc.
+// Living Large Lifestyle (namespace life), included into living_large.cpp after effects.inc.
 //
 //   conditioning  fitness 0-100 per character, kept per save slot: effort (sprinting, running, swimming, climbing, cycling)
 //                 builds it, a little less the fitter you are, up to conditioning.most_a_day points a day; a day played with
 //                 almost no effort takes conditioning.idle_loss off. It eases the debuffs and adds to the buffs (effects.inc).
 //   metabolism    the day's activity burn. When the game's fitness script makes its nightly gain (holdReport in
-//                 heavy_weight.cpp), a burn of metabolism.cancel_gain or more cancels it: the level is put back as for High.
+//                 living_large.cpp), a burn of metabolism.cancel_gain or more cancels it: the level is put back as for High.
 //                 At the end of the day, a burn of metabolism.lose_stage or more takes off one added stage (above the game's
 //                 High). Eating can't be seen by the mod: the game's own rule decides the gains, the burn only offsets them.
 //   journal       one line per in-game day: journal.csv (slot, day, who, stage, distance, sprint, swim, effort, burn,
@@ -65,7 +65,7 @@ float cond(int who) {
 void saveLife() {
     std::ofstream f(wpath(lifePath()), std::ios::trunc);
     if (!f) return;
-    f << "# Heavy Weight Lifestyle: conditioning (0-100) and the in-game day, now and per save slot (SARC number), and today's tallies.\n";
+    f << "# Living Large Lifestyle: conditioning (0-100) and the in-game day, now and per save slot (SARC number), and today's tallies.\n";
     f << "current.day=" << g_day << "\n";
     for (int w = 0; w < 2; ++w) {
         const Today& t = g_today[w];
@@ -265,7 +265,7 @@ void endOfDay() {
             char was[48] = "";
             if (before && d.kg > 0) snprintf(was, sizeof was, " (%+.1f)", d.kg - before->kg);
             logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg%s, %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
-            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Heavy Weight: day %d for %s: ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s.", g_day, whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was);
+            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Living Large: day %d for %s: ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s.", g_day, whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was);
         }
         tapeDay(w);
         fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
@@ -275,7 +275,7 @@ void endOfDay() {
             g_dirty = true;
             burnLeft = 0;
             logf("lifestyle: %s burned %.0f today: one added stage off (extra %d)", whoName(w), t.burn, g_st[w].extra);
-            if (fx::on(fx::NOTICES)) notifyf("Heavy Weight: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
+            if (fx::on(fx::NOTICES)) notifyf("Living Large: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
         }
         const float y = burnLeft;
         t = Today{};
@@ -306,7 +306,7 @@ void tick(int who) {
             goalText(who, &met);
             if (met && !g_goalMet) {
                 g_goalMet = true;
-                notifyf("Heavy Weight goal reached: %s", goalText(who, nullptr).c_str());
+                notifyf("Living Large goal reached: %s", goalText(who, nullptr).c_str());
                 logf("lifestyle: goal reached: %s", goalText(who, nullptr).c_str());
             } else if (!met && g_goal == G_STAGE) g_goalMet = false;
         }
@@ -321,15 +321,15 @@ uint64_t g_scooter[2] = {};
 void KEROSENE_CALL scooterJob(void*) {
     if (g_scooter[0] || g_scooter[1]) g_api->delete_spawned(C(), g_scooter), g_scooter[0] = g_scooter[1] = 0;
     float at[4];
-    if (g_api->get_player_position(C(), at) != KEROSENE_OK) return notifyf("Heavy Weight: no player to give the scooter to");
+    if (g_api->get_player_position(C(), at) != KEROSENE_OK) return notifyf("Living Large: no player to give the scooter to");
     const uint64_t key = g_api->model_key(C(), "mobilityscooter");
-    if (!key || g_api->model_kind(C(), key) != KEROSENE_ENTITY_VEHICLE) return notifyf("Heavy Weight: this game build has no mobility scooter");
+    if (!key || g_api->model_kind(C(), key) != KEROSENE_ENTITY_VEHICLE) return notifyf("Living Large: this game build has no mobility scooter");
     const float h = at[3];
     uint64_t out[2] = {};
     const int32_t rc = g_api->spawn_vehicle(C(), key, at[0] - std::sin(h) * 2.f, at[1] + std::cos(h) * 2.f, at[2], h, out);
     if (rc != KEROSENE_OK) {
         logf("lifestyle: scooter not spawned (%d)", rc);
-        return notifyf(rc == KEROSENE_LIMIT ? "Heavy Weight: Kerosene's spawn limit is reached" : "Heavy Weight: the scooter couldn't be made here");
+        return notifyf(rc == KEROSENE_LIMIT ? "Living Large: Kerosene's spawn limit is reached" : "Living Large: the scooter couldn't be made here");
     }
     g_scooter[0] = out[0], g_scooter[1] = out[1];
     Vehicle v;
@@ -339,8 +339,8 @@ void KEROSENE_CALL scooterJob(void*) {
     logf("lifestyle: mobility scooter spawned");
 }
 void onScooter(void*) {
-    if (!KEROSENE_API_HAS(g_api, spawn_vehicle) || !KEROSENE_API_HAS(g_api, get_player_position)) return notifyf("Heavy Weight: needs Kerosene 0.12 or later");
-    if (g_api->post_job(C(), "Mobility Scooter", scooterJob, nullptr) != KEROSENE_OK) notifyf("Heavy Weight: busy, try again");
+    if (!KEROSENE_API_HAS(g_api, spawn_vehicle) || !KEROSENE_API_HAS(g_api, get_player_position)) return notifyf("Living Large: needs Kerosene 0.12 or later");
+    if (g_api->post_job(C(), "Mobility Scooter", scooterJob, nullptr) != KEROSENE_OK) notifyf("Living Large: busy, try again");
 }
 int pageWho();
 void onBigMeal(void*) {
@@ -350,12 +350,12 @@ void onBigMeal(void*) {
         if (stageOf(w) >= 0) ate(w, 0.6f * kcal::room(stageOf(w)), 0.1f);
         return;
     }
-    if (s <= kVanillaMax) return notifyf("Heavy Weight: no food coma below Chubby 1");
-    if (!fx::on(fx::COMA)) return notifyf("Heavy Weight: Food Coma is switched off (Effects)");
+    if (s <= kVanillaMax) return notifyf("Living Large: no food coma below Chubby 1");
+    if (!fx::on(fx::COMA)) return notifyf("Living Large: Food Coma is switched off (Effects)");
     fx::startComa(s, "Tools > Big Meal");
 }
 void onScooterAway(void*) {
-    if (!(g_scooter[0] || g_scooter[1]) || !KEROSENE_API_HAS(g_api, delete_spawned)) return notifyf("Heavy Weight: no scooter out");
+    if (!(g_scooter[0] || g_scooter[1]) || !KEROSENE_API_HAS(g_api, delete_spawned)) return notifyf("Living Large: no scooter out");
     g_api->delete_spawned(C(), g_scooter);
     g_scooter[0] = g_scooter[1] = 0;
 }
@@ -412,12 +412,12 @@ void onGoalCond(void*, int32_t v) { g_goalCond = v, g_goalMet = false; }
 void onConditionReset(void*) {
     const int w = pageWho();
     g_cond[w] = -1.f;
-    notifyf("Heavy Weight: %s's conditioning back to %.0f (from the game's muscle level)", whoName(w), cond(w));
+    notifyf("Living Large: %s's conditioning back to %.0f (from the game's muscle level)", whoName(w), cond(w));
 }
 
 KeroMenu g_lifePage = 0;
 void makePage(void* c, KeroMenu main) {
-    const KeroMenu page = g_lifePage = g_api->menu_create(c, "Heavy Weight Lifestyle");
+    const KeroMenu page = g_lifePage = g_api->menu_create(c, "Living Large Lifestyle");
     g_api->add_link(c, main, "Lifestyle", "Conditioning, the day's activity burn, goals and the journal.", page);
     g_api->add_info(c, page, "Conditioning", "Fitness 0-100: sprinting, running, swimming, climbing and cycling build it (up to 6 points a day, a little slower the "
                     "fitter you are); a day with almost no effort takes 3 off. It eases the debuffs and adds to the buffs. Kept per save slot.", txtCond, nullptr);
@@ -450,7 +450,7 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_int(c, page, "Goal Sprint", "For Sprint Today.", g_goalSprint, 1, 30, 1, "%d min", onGoalSprint, nullptr));
     saved.push_back(g_api->add_int(c, page, "Goal Conditioning", "For Conditioning.", g_goalCond, 5, 100, 5, "%d", onGoalCond, nullptr));
     g_api->add_info(c, page, "Progress", "How far the goal is.", txtGoal, nullptr);
-    const KeroMenu journal = g_api->menu_create(c, "Heavy Weight Journal");
+    const KeroMenu journal = g_api->menu_create(c, "Living Large Journal");
     g_api->add_link(c, page, "Journal", "One line per in-game day for this save slot: stage, distance, sprint, burn, conditioning (all of it: journal.csv).", journal);
     static const char* const kDays[10] = {"Latest Day", "Earlier Day 1", "Earlier Day 2", "Earlier Day 3", "Earlier Day 4",
                                           "Earlier Day 5", "Earlier Day 6", "Earlier Day 7", "Earlier Day 8", "Earlier Day 9"};

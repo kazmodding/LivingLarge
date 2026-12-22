@@ -1,4 +1,4 @@
-// Heavy Weight: the weight going from one leg to the other on the spot (0.50.9), inside namespace cfit. From the pose, only arithmetic, so that it can be
+// Living Large: the weight going from one leg to the other on the spot (0.50.9), inside namespace cfit. From the pose, only arithmetic, so that it can be
 // tried outside the game. Until 0.50.8 only feet passing each other counted; shifting about, both feet stay where they are and the hips go over one of them.
 struct Shift {
     double t = -10;

@@ -1,4 +1,4 @@
-// Heavy Weight: the weight in every movement (0.36.0), inside namespace fx. Only arithmetic: what is going on goes in (Now), what to do about it
+// Living Large: the weight in every movement (0.36.0), inside namespace fx. Only arithmetic: what is going on goes in (Now), what to do about it
 // comes out, so that it can be tried outside the game; effects.inc asks the game and carries it out. Nothing here ever takes walking or running away.
 //   momentum     the body stays behind as they set off, goes on as they stop, sways out of a turn
 //   steps        each foot that comes down sends a small knock up through the soft body (and the pad, when running or on stairs)
@@ -7,7 +7,7 @@
 //   sore         feet and back, over the distance walked; sitting takes it away, a night's sleep all of it
 //   chafe        thighs, by walking hot or sweaty; a wider, slower walk; a swim takes it away quickly
 //   hiccups      for a while after eating more than fits
-//   a full belly from half full on it is carried: leaning back, a wider and slower walk, shorter breaths; the belly itself firmer (heavy_weight.cpp)
+//   a full belly from half full on it is carried: leaning back, a wider and slower walk, shorter breaths; the belly itself firmer (living_large.cpp)
 int g_landing = 100, g_softArms = 100;  // 0.51.0
 int g_standBy = 100;  // (0.53.0) Tired of Standing
 int g_sweatBy = 100;  // (0.53.0) Sweat Buildup: how fast it comes, not how much

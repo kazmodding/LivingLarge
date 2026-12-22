@@ -1,5 +1,5 @@
 // The mod's own shape of the butt, the hips and the breasts (0.34.0), on top of the game's controls: how far each bone's skin is moved, turned and
-// made larger. Only arithmetic here, so that it can be tried outside the game; binding and posing are in heavy_weight.cpp. Needs hip_rings.inc.
+// made larger. Only arithmetic here, so that it can be tried outside the game; binding and posing are in living_large.cpp. Needs hip_rings.inc.
 // Space: the skeleton at rest, metres: x to the left, y back, z up, the pelvis at 0. All for the left side; the right is the mirror image.
 namespace shape {
 enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, C_SIZE, C_ROUND, L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, EXS };

@@ -1,4 +1,4 @@
-// Heavy Weight: food by name (0.61.0), inside namespace fx. The list is foods.inc: every food and drink of the game, with our calories and tastes.
+// Living Large: food by name (0.61.0), inside namespace fx. The list is foods.inc: every food and drink of the game, with our calories and tastes.
 //   calories   by what was eaten, not by the game's points (a bottle of water used to count as 750). The player's own numbers: foods.ini.
 //   prices     the game keeps them in a table; its place is at a fixed spot of the image (0x0ABB9AA8 -> +0x30). Only the dollars of food and drink are
 //              written, each checked first, and put back at 100 %, with the mod off and when it is unloaded. No price is shared with anything else.
@@ -45,7 +45,7 @@ void loadOwn() {
         std::map<std::string, const char*> name;
         for (const FoodRow& r : kFood) name.emplace(r.key, r.name);
         std::ofstream f(wpath(path), std::ios::trunc);
-        f << "# Heavy Weight: kilocalories of every food and drink. Change a number, save, then Tools > Reload Settings Files.\n# Delete this file to get the mod's own numbers back.\n";
+        f << "# Living Large: kilocalories of every food and drink. Change a number, save, then Tools > Reload Settings Files.\n# Delete this file to get the mod's own numbers back.\n";
         for (const auto& a : all) f << a.first << "=" << a.second << "\n";
         return;
     }

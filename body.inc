@@ -1,4 +1,4 @@
-// Heavy Weight: hands, gaze, tight squeezes and the status icons in the game (0.38.0), inside namespace fx. The sums are in squeeze.inc, gesture.inc, icons.inc.
+// Living Large: hands, gaze, tight squeezes and the status icons in the game (0.38.0), inside namespace fx. The sums are in squeeze.inc, gesture.inc, icons.inc.
 
 // ---- gestures and gaze ------------------------------------------------------------------------------------------------------------
 namespace arms = cfit::arms;
@@ -52,7 +52,7 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
                 if (told++ < 40) logf("gesture: %s (%.0f%% full, %.0f s after eating)", kName[h.what], full * 100.f, std::min(9999.f, ate));
             }
         }
-    } else if (asked && !calm && g_now - g_pickNow > 5.5) g_pickNow = -1, notifyf("Heavy Weight: stand still with empty hands for this");
+    } else if (asked && !calm && g_now - g_pickNow > 5.5) g_pickNow = -1, notifyf("Living Large: stand still with empty hands for this");
     const float t = h.what ? float(g_now - h.from) : 0.f;
     for (int i = 0; i < 2; ++i) {  // (two hands never set off as one: the second a moment later)
         const bool uses = h.what && (h.what == arms::TUG || (h.side & (1 << i))), pair = h.what == arms::TUG || h.side == 3;
@@ -262,7 +262,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
             const int r = ++g_rides[i][g_cabin.model];
             last = g_cabin.model, ridden = g_now;
             logf("squeeze: ride %d in this one, pinch %.0f%%", r, g_pinch * 100.f);
-            if (r == 8 && g_cabin.cramped > 0.3f && on(NOTICES) && part > 0) notifyf("Heavy Weight: used to squeezing into this one by now");
+            if (r == 8 && g_cabin.cramped > 0.3f && on(NOTICES) && part > 0) notifyf("Living Large: used to squeezing into this one by now");
         }
         if (in && (ENTITY::IS_ENTITY_IN_WATER(v) || FIRE::IS_ENTITY_ON_FIRE(v) || ENTITY::GET_ENTITY_UPRIGHT_VALUE(v) < 0.5f)) n.danger = true;
         if (in && ENTITY::GET_ENTITY_SPEED(v) < 3.f) {
@@ -296,7 +296,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
     if (q.feetBack > 0) g_tired[i].sore = std::min(100.f, g_tired[i].sore + q.feetBack * 100.f / 1200.f * dt);
     if ((q.creak || q.scrape) && g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 120, int(70 + 100 * std::min(1.f, g_pinch)));
     static int told = 0;
-    if (q.say) { if (on(NOTICES)) notifyf("Heavy Weight: %s", q.say); if (told++ < 60) logf("squeeze: %s (pinch %.0f%%, between walls %.2f m)", q.say, g_pinch * 100.f, n.gap); }
+    if (q.say) { if (on(NOTICES)) notifyf("Living Large: %s", q.say); if (told++ < 60) logf("squeeze: %s (pinch %.0f%%, between walls %.2f m)", q.say, g_pinch * 100.f, n.gap); }
     if (q.freed && told++ < 60) logf("squeeze: out");
 }
 // Percent off a small car's top speed, for its driver.
@@ -487,13 +487,13 @@ void txtCrave(void*, char* o, uint32_t n) {
     else snprintf(o, n, "soon");
 }
 void onFoodName(void*, const char* text) {
-    if (!text || !g_lastItem) return notifyf("Heavy Weight: eat something first");
+    if (!text || !g_lastItem) return notifyf("Living Large: eat something first");
     std::string t;
     for (const char* c = text; *c && t.size() < 40; ++c) if (uint8_t(*c) >= 32 && *c != '=' && *c != '#' && *c != ';') t += *c;
     while (!t.empty() && t.back() == ' ') t.pop_back();
     if (t.empty()) return;
     g_foods[g_lastItem].name = t, saveMood();
-    notifyf("Heavy Weight: that is called %s now", t.c_str());
+    notifyf("Living Large: that is called %s now", t.c_str());
 }
 KeroMenu g_moodPage = 0;
 void txtSeat(void*, char* o, uint32_t n) {
@@ -504,7 +504,7 @@ void txtSeat(void*, char* o, uint32_t n) {
     snprintf(o, n, "cramped %.0f%%, felt %.0f%%, ride %d", g_cabin.cramped * 100.f, g_pinch * 100.f, it != r.end() ? it->second : 0);
 }
 void makeMood(void* c, KeroMenu main) {
-    const KeroMenu page = g_api->menu_create(c, "Heavy Weight Mood");
+    const KeroMenu page = g_api->menu_create(c, "Living Large Mood");
     g_api->add_link(c, main, "Mood and People", "How they feel, what strangers say, food, sleep and clothes, and where the weight goes.", page);
     g_api->add_info(c, page, "Mood", "Kind words, new outfits, favourite food, training and rest lift it; jokes, stares, hunger, sore feet, tight clothes and bad nights wear it down.", txtMood, nullptr);
     g_api->add_info(c, page, "Long Run", "Heavy days, overeating and no effort add strain; effort and lighter days take it away.", txtLong, nullptr);
@@ -515,8 +515,8 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Last Food", "What was eaten or drunk last, and what it gave. The same thing again and again lifts the mood less.", txtLastFood, nullptr);
     if (KEROSENE_API_HAS(g_api, add_text_input)) g_api->add_text_input(c, page, "Name the Last Food", "Type what it was, for example Empanada.", "What was it?", "", onFoodName, nullptr);
     g_api->add_action(c, page, "Last Food Is the Favourite", "What was eaten or drunk last becomes the favourite.", [](void*) {
-        if (!g_lastItem) return notifyf("Heavy Weight: nothing eaten yet since the mod started");
-        keptNow().fav = g_lastItem, notifyf("Heavy Weight: that is the favourite now"), saveMood();
+        if (!g_lastItem) return notifyf("Living Large: nothing eaten yet since the mod started");
+        keptNow().fav = g_lastItem, notifyf("Living Large: that is the favourite now"), saveMood();
     }, nullptr);
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_int(c, page, "Food Prices", "All food and drink, in shops, at counters, machines and tables. 100%: the game's own prices, untouched.", food::g_price, 50, 500, 25, "%d%%", [](void*, int32_t v) { food::g_price = std::max(50, std::min(500, v)); }, nullptr));
@@ -610,7 +610,7 @@ void makeMood(void* c, KeroMenu main) {
     saved.push_back(g_api->add_list(c, page, "Seats That Break", "Which seats Furniture Complains may break, outside the home. Never anything else.", kBreakable, 3, g_breaks, [](void*, int32_t v) { g_breaks = std::max(0, std::min(2, v)); }, nullptr));
     g_api->add_info(c, page, "Home", "Seats at home make no sound and never break. A home is learnt when they sleep there. Until one is known, that goes for every seat indoors.", txtHome, nullptr);
     g_api->add_action(c, page, "This Is Home", "Stand in their home: from now on no seat within 25 metres breaks.", [](void*) { g_homeAsk = true; }, nullptr);
-    g_api->add_action(c, page, "Forget Homes", "All of them.", [](void*) { g_homes.clear(), saveHomes(), notifyf("Heavy Weight: no home known now"); }, nullptr);
+    g_api->add_action(c, page, "Forget Homes", "All of them.", [](void*) { g_homes.clear(), saveHomes(), notifyf("Living Large: no home known now"); }, nullptr);
     g_api->add_header(c, page, "Try It");
     g_api->add_action(c, page, "Burp Now", "The sound and the mouth.", [](void*) { burpNow(); }, nullptr);
     g_api->add_action(c, page, "Good News", "Mood up by 20.", [](void*) { Mood::add(keptNow(), 20.f); }, nullptr);
@@ -634,7 +634,7 @@ void makeMood(void* c, KeroMenu main) {
 // ---- the status icons' page
 KeroMenu g_statusPage = 0;
 void makeStatus(void* c, KeroMenu main) {
-    const KeroMenu page = g_statusPage = g_api->menu_create(c, "Heavy Weight Status Icons");
+    const KeroMenu page = g_statusPage = g_api->menu_create(c, "Living Large Status Icons");
     g_api->add_link(c, main, "Status Icons", "Small pictures on the screen for weight, food, mood, sore feet, chafing, tight clothes and the rest: what shows, where, how large.", page);
     static const char* const kShow[] = {"Off", "When They Matter", "Main Ones Always", "All Always"};
     static const char* const kNames[] = {"Never", "On a Change", "Always"};

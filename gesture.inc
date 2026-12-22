@@ -1,4 +1,4 @@
-// Heavy Weight: arms of the mod's own (0.38.0), inside namespace cfit. Only arithmetic: where a hand goes and how the arm gets there. The space is the
+// Living Large: arms of the mod's own (0.38.0), inside namespace cfit. Only arithmetic: where a hand goes and how the arm gets there. The space is the
 // skeleton's: x to the body's right, y ahead, z up, metres. An arm's bones run along their x; the elbow bends towards their y; the palm looks along z
 // on the left and against it on the right (from the bones' places at rest: the thumb, the elbow's crease).
 namespace arms {

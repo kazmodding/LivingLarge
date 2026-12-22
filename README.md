@@ -30,17 +30,37 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 
 ## Features
 
-| | |
-|---|---|
-| **Fourteen stages** | Low, Medium 1-3, Chubby 1-4, High 1-5 and Max, each growing out of the last, never in a single frame. |
-| **A body of your own** | A body editor with ready-made shapes (apple, pear, hourglass), where the weight goes, the face, the feet. |
-| **Weight that moves** | Physics for the belly, chest and butt; arms, thighs and chest that touch instead of passing through. |
-| **Clothes that fit** | Garments stretch and follow the body, with their own room for each piece you wear. |
-| **Heavier movement** | A heavier gait, tiring, breathing, doorways, seats, cars, gestures, a hand on the belly. |
-| **Daily life** | Food with calories and prices, cravings, shops and perks, workouts and conditioning, mood, bad nights. |
-| **Goals and journal** | A fitness app, Mirror Check, Hold This Size, and a journal of how it's going. |
-| **The city** | Strangers who react, kindly or not; adults of every body type, with their own measurements. |
-| **Your rules** | Nearly every feature has its own slider. Set one to 0 and it's off. |
+### The body
+- **Fourteen stages** instead of the game's four: Low, Medium 1-3, Chubby 1-4, High 1-5 and Max. Changes blend in gradually, never in a single frame.
+- **Where the weight goes:** evenly, belly first, hips and thighs, chest, or arms and back, on top of ready-made apple, pear and hourglass bodies.
+- **A body editor** with sliders for every area, the feet included, and a face that grows fuller with each stage, down to a double chin when looking down.
+- **Fullness you can see:** a big meal swells the belly for a while, and a stomach that's often stuffed slowly learns to hold more.
+- **Jiggle everywhere:** belly, chest, butt, thighs and upper arms, with a bounce on landing and a belly and chest that settle with gravity.
+- **Soft contact:** arms, thighs, chest and belly press against each other instead of passing through, and the belly really meets walls, counters and seats.
+- **Clothes that fit:** garments follow and stretch with the body, with their own room for each piece. Tight clothes may pop a button or split a seam.
+
+### Living with it
+- **A heavier walk:** a waddle, a heavier posture, momentum that carries through stops, heavy steps, panting and sweat.
+- **Everyday struggles:** tiring from standing, catching breath, leaning on walls, sore feet, chafing, hiccups and stomach growls, a food coma after a feast.
+- **Vice City heat:** midday sun wears a bigger body down faster, and shade helps.
+- **Tight spaces:** turning sideways through doorways, squeezing through gaps, seats that are snug or sticky, creaking chairs, cars that sit lower and small ones that struggle.
+- **Size as a play style:** perks like steady footing, heavier hits and a second wind, against costs to speed, stamina and breath.
+
+### Daily life
+- **Food that matters:** calories and prices for each food, cravings by taste, favourite foods, shop hours, regulars' discounts and burps after a big meal.
+- **Mood:** confidence, good and bad days, bad nights, comfort spots, and crash diets that take their toll.
+- **Fitness:** workouts, conditioning and streaks. A fitter body burns more at rest.
+- **Tracking:** the game's own fitness app shows the stage, plus a journal with weight, calories, measurements and a chart, and a mirror check at home.
+- **Hold This Size:** keep the body as it is while everything else goes on.
+
+### The city
+- **People notice:** jokes, kind words, stares, and strangers stepping aside as you push through a crowd.
+- **Bodies of every size:** adults around the city get their own weights, figures and body physics.
+
+### Your rules
+- **Mod Profile:** Full, Visual Only (the body changes, no gameplay effects) or Static Body.
+- **A slider for nearly everything.** Set one to 0 and it's off.
+- **Jason too.** Most of it works for both Lucia and Jason.
 
 Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what it changed: [docs/CHANGES.md](docs/CHANGES.md).
 
@@ -73,9 +93,9 @@ build.bat
 
 ## Credits
 
-Living Large is a fork of **Heavy Weight** 0.27.3. The stages, the body editor and its ready-made bodies, the first belly physics,
+Living Large is a fork of [**Heavy Weight**](https://github.com/sweetbellly/heavy-weight-kerosene) 0.27.3 by **sweetbellly**. The stages, the body editor and its ready-made bodies, the first belly physics,
 arms against the hips and the clothes fit are its author's work, and this repository's history keeps that release exactly as it
-was published. Thank you for building the foundation.
+was published. Thank you, sweetbellly, for building the foundation.
 
 Heavy Weight itself stands on the work of KLVS and Z-ROX, Modmee, the Kerosene contributors, NaVAWU, letilav0, 0x000NULL and
 modpapi. The full list is in [CREDITS.txt](CREDITS.txt).

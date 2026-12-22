@@ -1,0 +1,472 @@
+// Heavy Weight Lifestyle (namespace life), included into heavy_weight.cpp after effects.inc.
+//
+//   conditioning  fitness 0-100 per character, kept per save slot: effort (sprinting, running, swimming, climbing, cycling)
+//                 builds it, a little less the fitter you are, up to conditioning.most_a_day points a day; a day played with
+//                 almost no effort takes conditioning.idle_loss off. It eases the debuffs and adds to the buffs (effects.inc).
+//   metabolism    the day's activity burn. When the game's fitness script makes its nightly gain (holdReport in
+//                 heavy_weight.cpp), a burn of metabolism.cancel_gain or more cancels it: the level is put back as for High.
+//                 At the end of the day, a burn of metabolism.lose_stage or more takes off one added stage (above the game's
+//                 High). Eating can't be seen by the mod: the game's own rule decides the gains, the burn only offsets them.
+//   journal       one line per in-game day: journal.csv (slot, day, who, stage, distance, sprint, swim, effort, burn,
+//                 conditioning); the last days on the Journal page.
+//   goals         one at a time: reach a stage, a distance or sprint time today, a conditioning.
+//   scooter       Tools > Mobility Scooter: the game's mobilityscooter, spawned through Kerosene (ABI 1.2), you in it.
+//
+// The day ends when the game's clock goes past midnight (or a sleep jumps it back); a load doesn't count as a day.
+
+namespace life {
+
+struct Today {
+    float effort = 0, points = 0, burn = 0, burnYesterday = 0, metres = 0, sprint = 0, swim = 0, eaten = 0, used = 0;  // eaten, used: kilocalories
+    bool played = false;
+};
+float g_cond[2] = {-1, -1};  // -1: not known yet: taken from the game's muscle level
+Today g_today[2];
+struct Work {
+    double lastMove = -1e9, afterUntil = -1, hungryUntil = -1;
+    float secs = 0, kcal = 0, afterRate = 0;
+    int streak = 0, lastDay = -1, today = 0, todayDay = -1;
+};
+Work g_work[2];
+bool g_workOn = true, g_mirrorHome = true;
+constexpr float kWorkSecs = 300.f, kBreak = 60.f, kAfter = 1800.f;
+int g_mirrorDay[2] = {-1, -1};  // (fitness.inc)
+std::atomic<float> g_burnNight[2];  // read by the nightly hook on the script thread
+int g_day = 1;
+int g_lastHour = -1;
+double g_quietUntil = 0;  // after a load the clock jumps: not a day
+bool g_track = true, g_metab = true;
+bool g_lifeDirty = false;
+double g_saveAt = 0;
+struct SlotLife { float cond[2] = {-1, -1}, kg[2] = {-1, -1}, stomach[2] = {}; int grown[2] = {}, times[2] = {}, was[2] = {}; int day = 1; };
+std::map<int, SlotLife> g_slots;
+struct Day { int slot = -1, day = 0, who = 0, stage = -1; float metres = 0, sprint = 0, swim = 0, effort = 0, burn = 0, cond = 0, kg = 0, eaten = 0, used = 0, mood = -1; int workouts = 0; };  // (kg to workouts: 0.62.0)
+std::vector<Day> g_journal;
+
+void measureRows(void* c, KeroMenu page);
+float cond(int who);
+float workHunger(int w);
+float restBy(int w);
+#include "weight.inc"
+
+std::string lifePath() { return g_dir + "lifestyle.ini"; }
+#include "measure.inc"
+std::string journalPath() { return g_dir + "journal.csv"; }
+
+float cond(int who) {
+    const int w = who == JASON ? JASON : LUCIA;
+    if (g_cond[w] < 0) {  // first time: the game's own muscle level as a start (0, 20, 40, 60)
+        g_cond[w] = std::min(4, std::max(0, g_st[w].muscle)) * 20.f;
+        g_lifeDirty = true;
+    }
+    return g_cond[w];
+}
+
+void saveLife() {
+    std::ofstream f(wpath(lifePath()), std::ios::trunc);
+    if (!f) return;
+    f << "# Heavy Weight Lifestyle: conditioning (0-100) and the in-game day, now and per save slot (SARC number), and today's tallies.\n";
+    f << "current.day=" << g_day << "\n";
+    for (int w = 0; w < 2; ++w) {
+        const Today& t = g_today[w];
+        const std::string p = std::string("current.") + whoKey(w);
+        f << p << ".cond=" << g_cond[w] << "\n" << p << ".effort=" << t.effort << "\n" << p << ".points=" << t.points << "\n"
+          << p << ".burn=" << t.burn << "\n" << p << ".burn_yesterday=" << t.burnYesterday << "\n" << p << ".metres=" << t.metres << "\n" << p << ".sore=" << fx::g_tired[w].sore << "\n" << p << ".chafe=" << fx::g_tired[w].chafe << "\n" << p << ".deep=" << fx::g_tired[w].deep << "\n"
+          << p << ".sprint=" << t.sprint << "\n" << p << ".swim=" << t.swim << "\n" << p << ".eaten=" << t.eaten << "\n" << p << ".used=" << t.used << "\n" << p << ".kg=" << g_bodyOf[w].kg << "\n" << p << ".stomach=" << g_bodyOf[w].stomach << "\n"
+          << p << ".stretched=" << g_bodyOf[w].grown << "\n" << p << ".stuffed=" << g_bodyOf[w].times << "\n" << p << ".stuffed_now=" << int(g_bodyOf[w].was) << "\n"
+          << p << ".played=" << (t.played ? 1 : 0) << "\n" << p << ".streak=" << g_work[w].streak << "\n" << p << ".streak_day=" << g_work[w].lastDay << "\n"
+          << p << ".workouts=" << g_work[w].today << "\n" << p << ".workouts_day=" << g_work[w].todayDay << "\n" << p << ".mirror_day=" << g_mirrorDay[w] << "\n";
+    }
+    for (auto& e : g_slots) {
+        f << e.first << ".day=" << e.second.day << "\n";
+        for (int w = 0; w < 2; ++w) f << e.first << "." << whoKey(w) << ".cond=" << e.second.cond[w] << "\n" << e.first << "." << whoKey(w) << ".kg=" << e.second.kg[w] << "\n"
+                                          << e.first << "." << whoKey(w) << ".stomach=" << e.second.stomach[w] << "\n"
+                                          << e.first << "." << whoKey(w) << ".stretched=" << e.second.grown[w] << "\n" << e.first << "." << whoKey(w) << ".stuffed=" << e.second.times[w] << "\n" << e.first << "." << whoKey(w) << ".stuffed_now=" << e.second.was[w] << "\n";
+    }
+    g_lifeDirty = false;
+}
+
+void loadJournal() {
+    loadTapes();
+    g_journal.clear();
+    std::ifstream f(wpath(journalPath()));
+    std::string line;
+    while (std::getline(f, line)) {
+        Day d;
+        char who[16] = "";
+        const int got = sscanf(line.c_str(), "%d,%d,%15[^,],%d,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%d", &d.slot, &d.day, who, &d.stage, &d.metres, &d.sprint, &d.swim, &d.effort, &d.burn,
+                               &d.cond, &d.kg, &d.eaten, &d.used, &d.mood, &d.workouts);
+        if (got != 10 && got != 15) continue;  // (the header; lines before 0.62.0 have 10)
+        d.who = strcmp(who, "jason") == 0 ? JASON : LUCIA;
+        g_journal.push_back(d);
+    }
+    if (g_journal.size() > 2000) g_journal.erase(g_journal.begin(), g_journal.end() - 2000);
+}
+void appendJournal(const Day& d) {
+    const bool fresh = GetFileAttributesW(wpath(journalPath()).c_str()) == INVALID_FILE_ATTRIBUTES;
+    std::ofstream f(wpath(journalPath()), std::ios::app);
+    if (!f) return;
+    if (fresh) f << "slot,day,who,stage,distance_m,sprint_s,swim_s,effort_s,burn,conditioning,weight_kg,eaten_kcal,used_kcal,mood,workouts\n";
+    char b[260];
+    snprintf(b, sizeof b, "%d,%d,%s,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%d\n", d.slot, d.day, whoKey(d.who), d.stage, d.metres, d.sprint, d.swim, d.effort, d.burn, d.cond,
+             d.kg, d.eaten, d.used, d.mood, d.workouts);
+    f << b;
+    g_journal.push_back(d);
+}
+
+void loadLife() {
+    auto kv = readIni(lifePath());
+    auto num = [&](const std::string& k, float def) { return kv.count(k) ? float(atof(kv[k].c_str())) : def; };
+    g_day = std::max(1, int(num("current.day", 1)));
+    for (int w = 0; w < 2; ++w) {
+        Today& t = g_today[w];
+        const std::string p = std::string("current.") + whoKey(w);
+        g_cond[w] = std::min(100.f, num(p + ".cond", -1));
+        t.effort = num(p + ".effort", 0), t.points = num(p + ".points", 0), t.burn = num(p + ".burn", 0), t.burnYesterday = num(p + ".burn_yesterday", 0);
+        t.eaten = num(p + ".eaten", 0), t.used = num(p + ".used", 0), g_bodyOf[w].kg = num(p + ".kg", -1), g_bodyOf[w].stomach = std::max(0.f, num(p + ".stomach", 0));
+        g_bodyOf[w].grown = std::max(0, std::min(10, int(num(p + ".stretched", 0)))), g_bodyOf[w].times = std::max(0, std::min(20, int(num(p + ".stuffed", 0)))), g_bodyOf[w].was = num(p + ".stuffed_now", 0) != 0;
+        fx::g_tired[w].sore = std::min(100.f, std::max(0.f, num(p + ".sore", 0))), fx::g_tired[w].chafe = std::min(100.f, std::max(0.f, num(p + ".chafe", 0)));
+        fx::g_tired[w].deep = std::min(100.f, std::max(fx::g_tired[w].sore, num(p + ".deep", 0)));
+        t.metres = num(p + ".metres", 0), t.sprint = num(p + ".sprint", 0), t.swim = num(p + ".swim", 0), t.played = num(p + ".played", 0) != 0;
+        g_work[w] = Work{};
+        g_work[w].streak = std::max(0, std::min(9999, int(num(p + ".streak", 0)))), g_work[w].lastDay = int(num(p + ".streak_day", -1));
+        g_work[w].today = std::max(0, std::min(99, int(num(p + ".workouts", 0)))), g_work[w].todayDay = int(num(p + ".workouts_day", -1)), g_mirrorDay[w] = int(num(p + ".mirror_day", -1));
+    }
+    g_slots.clear();
+    for (auto& e : kv) {
+        int slot = -1;
+        char rest[32] = "";
+        if (sscanf(e.first.c_str(), "%d.%31s", &slot, rest) != 2 || slot < 0) continue;
+        SlotLife& s = g_slots[slot];
+        if (strcmp(rest, "day") == 0) s.day = std::max(1, atoi(e.second.c_str()));
+        else if (strcmp(rest, "lucia.cond") == 0) s.cond[LUCIA] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "jason.cond") == 0) s.cond[JASON] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "lucia.kg") == 0) s.kg[LUCIA] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "jason.kg") == 0) s.kg[JASON] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "lucia.stomach") == 0) s.stomach[LUCIA] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "jason.stomach") == 0) s.stomach[JASON] = float(atof(e.second.c_str()));
+        for (int w = 0; w < 2; ++w) {
+            const std::string p = std::string(whoKey(w)) + ".";
+            const int v = std::max(0, atoi(e.second.c_str()));
+            if (p + "stretched" == rest) s.grown[w] = std::min(10, v);
+            else if (p + "stuffed" == rest) s.times[w] = std::min(20, v);
+            else if (p + "stuffed_now" == rest) s.was[w] = v != 0;
+        }
+    }
+    loadJournal();
+}
+
+// A save written: conditioning and the day go with it. A save loaded: they come back (a save from before: from muscle).
+void keep(int slot) {
+    SlotLife& s = g_slots[slot];
+    for (int w = 0; w < 2; ++w) s.cond[w] = g_cond[w], s.kg[w] = g_bodyOf[w].kg, s.stomach[w] = g_bodyOf[w].stomach, s.grown[w] = g_bodyOf[w].grown, s.times[w] = g_bodyOf[w].times, s.was[w] = g_bodyOf[w].was;
+    s.day = g_day;
+    saveLife();
+    fx::moodKept(slot);
+}
+void load(int slot) {
+    auto it = g_slots.find(slot);
+    for (int w = 0; w < 2; ++w) {
+        g_cond[w] = it != g_slots.end() ? it->second.cond[w] : -1.f;
+        g_today[w] = Today{}, fx::g_tired[w] = fx::Tired{};
+        g_bodyOf[w].kg = it != g_slots.end() ? it->second.kg[w] : -1.f, g_bodyOf[w].stomach = it != g_slots.end() ? std::max(0.f, it->second.stomach[w]) : 0.f;
+        if (it != g_slots.end()) g_bodyOf[w].grown = it->second.grown[w], g_bodyOf[w].times = it->second.times[w], g_bodyOf[w].was = it->second.was[w] != 0;
+        else g_bodyOf[w].grown = g_bodyOf[w].times = 0, g_bodyOf[w].was = false;
+        g_kgStage[w] = -1, g_effortKcal[w] = 0;
+    }
+    fx::moodLoaded(slot);
+    g_balance = NAN, g_lastMinute = -1;
+    g_day = it != g_slots.end() ? it->second.day : 1;
+    g_lastHour = -1;
+    g_quietUntil = g_now + 15.0;
+    g_lifeDirty = true;
+    logf("lifestyle: slot %d: day %d, conditioning Lucia %.0f, Jason %.0f", slot, g_day, cond(LUCIA), cond(JASON));
+}
+
+#include "fitness.inc"
+void effort(int who, float seconds, float burn, float metres, float sprintS, float swimS) {
+    if (who < 0) return;
+    workStep(who, seconds, burn);
+    Today& t = g_today[who];
+    t.played = true;
+    g_effortKcal[who] += 3.f * burn;
+    t.effort += seconds, t.burn += burn, t.metres += metres, t.sprint += sprintS, t.swim += swimS;
+    if (g_track && seconds > 0 && t.points < fx::g_cfg.condDayCap * fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who)) {
+        const float c = cond(who);
+        const float by = fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who);  // (0.61.0) eating light; (0.62.0) a streak of workouts
+        const float pts = std::min(fx::g_cfg.condDayCap * by - t.points, by * seconds / fx::g_cfg.condPerPoint * (1.f - c / 150.f));
+        g_cond[who] = std::min(100.f, c + pts);
+        t.points += pts;
+        if (t.points >= fx::g_cfg.condDayCap && t.points - pts < fx::g_cfg.condDayCap) logf("lifestyle: %s's conditioning: today's most reached (%.0f)", whoName(who), g_cond[who]);
+    }
+    if (seconds > 0 || burn > 0) g_lifeDirty = true;
+}
+
+// The nightly hook (script thread): does the day's burn cancel tonight's gain? burnUsed: it did (the tick, after).
+bool weighs() { return g_kcalOn; }
+bool quiet() { return g_now < g_quietUntil; }
+bool burnCancels(int w) { return !g_kcalOn && g_metab && w >= 0 && w < 2 && g_burnNight[w].load() >= fx::g_cfg.burnCancel; }
+void burnUsed(int w) {
+    g_today[w].burn = 0, g_today[w].burnYesterday = 0, g_burnNight[w] = 0.f;
+    g_lifeDirty = true;
+}
+
+// ---- goals ----------------------------------------------------------------------------------------------------------
+enum Goal { G_OFF, G_STAGE, G_DISTANCE, G_SPRINT, G_COND, GOALS };
+int g_goal = G_OFF, g_goalStage = 8, g_goalKm = 3, g_goalSprint = 2, g_goalCond = 50;
+bool g_goalMet = false;
+std::string goalText(int who, bool* met) {
+    char b[128] = "";
+    const Today& t = g_today[who < 0 ? LUCIA : who];
+    bool m = false;
+    switch (g_goal) {
+    case G_STAGE: {
+        const int s = who >= 0 ? stageOf(who) : -1;
+        m = s == g_goalStage;
+        snprintf(b, sizeof b, "reach %s: now %s", kStageName[g_goalStage], s < 0 ? "?" : kStageName[s]);
+        break;
+    }
+    case G_DISTANCE:
+        m = t.metres >= g_goalKm * 1000.f;
+        snprintf(b, sizeof b, "%d km on foot today: %.2f km", g_goalKm, t.metres / 1000.f);
+        break;
+    case G_SPRINT:
+        m = t.sprint >= g_goalSprint * 60.f;
+        snprintf(b, sizeof b, "%d min of sprinting today: %d:%02d", g_goalSprint, int(t.sprint) / 60, int(t.sprint) % 60);
+        break;
+    case G_COND:
+        m = who >= 0 && cond(who) >= g_goalCond;
+        snprintf(b, sizeof b, "conditioning %d: now %.0f", g_goalCond, who >= 0 ? cond(who) : 0.f);
+        break;
+    default: snprintf(b, sizeof b, "none");
+    }
+    if (met) *met = m;
+    return b;
+}
+
+// ---- the day ----------------------------------------------------------------------------------------------------------
+void endOfDay() {
+    for (int w = 0; w < 2; ++w) {
+        Today& t = g_today[w];
+        if (!t.played) continue;
+        const float c = cond(w);
+        if (g_track && t.effort < fx::g_cfg.condRestMin * 60.f && fx::g_cfg.condDecay > 0) {
+            g_cond[w] = std::max(0.f, c - fx::g_cfg.condDecay);
+            logf("lifestyle: %s barely moved today (%.0f s of effort): conditioning %.0f -> %.0f", whoName(w), t.effort, c, g_cond[w]);
+        }
+        Day d;
+        d.slot = g_loadedSlot, d.day = g_day, d.who = w, d.stage = stageOf(w);
+        d.metres = t.metres, d.sprint = t.sprint, d.swim = t.swim, d.effort = t.effort, d.burn = t.burn, d.cond = g_cond[w];
+        d.kg = std::max(0.f, kgOf(w)), d.eaten = t.eaten, d.used = t.used, d.mood = fx::g_kept[fx::moodWho(w)].mood, d.workouts = g_work[w].todayDay == g_day ? g_work[w].today : 0;
+        appendJournal(d);
+        if (g_kcalOn) {  // (0.62.0) the day in numbers
+            const Day* before = nullptr;
+            for (auto it = g_journal.rbegin() + 1; it != g_journal.rend(); ++it) if (it->who == w && it->slot == d.slot && it->kg > 0) { before = &*it; break; }
+            char was[48] = "";
+            if (before && d.kg > 0) snprintf(was, sizeof was, " (%+.1f)", d.kg - before->kg);
+            logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg%s, %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
+            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Heavy Weight: day %d for %s: ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s.", g_day, whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was);
+        }
+        tapeDay(w);
+        fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
+        float burnLeft = t.burn;
+        if (!g_kcalOn && g_metab && t.burn >= fx::g_cfg.burnLose && g_st[w].vanilla >= 0 && g_st[w].extra > 0) {
+            --g_st[w].extra;
+            g_dirty = true;
+            burnLeft = 0;
+            logf("lifestyle: %s burned %.0f today: one added stage off (extra %d)", whoName(w), t.burn, g_st[w].extra);
+            if (fx::on(fx::NOTICES)) notifyf("Heavy Weight: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
+        }
+        const float y = burnLeft;
+        t = Today{};
+        t.burnYesterday = y;
+    }
+    ++g_day;
+    if (g_goal == G_DISTANCE || g_goal == G_SPRINT) g_goalMet = false;
+    g_lifeDirty = true;
+    logf("lifestyle: day %d begins", g_day);
+}
+
+void tick(int who) {
+    static double clockAt = 0;
+    if (g_now >= clockAt && who >= 0) {
+        clockAt = g_now + 1.0;
+        const int h = CLOCK::GET_CLOCK_HOURS();
+        if (h >= 0 && h < 24) {
+            if (g_lastHour >= 0 && h < g_lastHour && g_now >= g_quietUntil) endOfDay();
+            g_lastHour = h;
+        }
+        kcalTick(who);
+        for (int w = 0; w < 2; ++w) workTick(w);
+        mirrorTick(who);
+        fx::figureTick();
+        for (int w = 0; w < 2; ++w) g_burnNight[w] = std::max(g_today[w].burn, g_today[w].burnYesterday);
+        bool met = false;
+        if (g_goal != G_OFF) {
+            goalText(who, &met);
+            if (met && !g_goalMet) {
+                g_goalMet = true;
+                notifyf("Heavy Weight goal reached: %s", goalText(who, nullptr).c_str());
+                logf("lifestyle: goal reached: %s", goalText(who, nullptr).c_str());
+            } else if (!met && g_goal == G_STAGE) g_goalMet = false;
+        }
+    }
+    swellTick();
+    gradualTick();
+    if (g_lifeDirty && g_now >= g_saveAt) saveLife(), g_saveAt = g_now + 30.0;
+}
+
+// ---- the mobility scooter (Tools) -------------------------------------------------------------------------------------
+uint64_t g_scooter[2] = {};
+void KEROSENE_CALL scooterJob(void*) {
+    if (g_scooter[0] || g_scooter[1]) g_api->delete_spawned(C(), g_scooter), g_scooter[0] = g_scooter[1] = 0;
+    float at[4];
+    if (g_api->get_player_position(C(), at) != KEROSENE_OK) return notifyf("Heavy Weight: no player to give the scooter to");
+    const uint64_t key = g_api->model_key(C(), "mobilityscooter");
+    if (!key || g_api->model_kind(C(), key) != KEROSENE_ENTITY_VEHICLE) return notifyf("Heavy Weight: this game build has no mobility scooter");
+    const float h = at[3];
+    uint64_t out[2] = {};
+    const int32_t rc = g_api->spawn_vehicle(C(), key, at[0] - std::sin(h) * 2.f, at[1] + std::cos(h) * 2.f, at[2], h, out);
+    if (rc != KEROSENE_OK) {
+        logf("lifestyle: scooter not spawned (%d)", rc);
+        return notifyf(rc == KEROSENE_LIMIT ? "Heavy Weight: Kerosene's spawn limit is reached" : "Heavy Weight: the scooter couldn't be made here");
+    }
+    g_scooter[0] = out[0], g_scooter[1] = out[1];
+    Vehicle v;
+    v.a = out[0], v.b = out[1];
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    if (me.valid() && fx::alive(v) && PED::IS_PED_ON_FOOT(me)) PED::SET_PED_INTO_VEHICLE(me, v, -1);
+    logf("lifestyle: mobility scooter spawned");
+}
+void onScooter(void*) {
+    if (!KEROSENE_API_HAS(g_api, spawn_vehicle) || !KEROSENE_API_HAS(g_api, get_player_position)) return notifyf("Heavy Weight: needs Kerosene 0.12 or later");
+    if (g_api->post_job(C(), "Mobility Scooter", scooterJob, nullptr) != KEROSENE_OK) notifyf("Heavy Weight: busy, try again");
+}
+int pageWho();
+void onBigMeal(void*) {
+    const int s = fx::g_run.stage;
+    if (g_kcalOn) {
+        const int w = pageWho();
+        if (stageOf(w) >= 0) ate(w, 0.6f * kcal::room(stageOf(w)), 0.1f);
+        return;
+    }
+    if (s <= kVanillaMax) return notifyf("Heavy Weight: no food coma below Chubby 1");
+    if (!fx::on(fx::COMA)) return notifyf("Heavy Weight: Food Coma is switched off (Effects)");
+    fx::startComa(s, "Tools > Big Meal");
+}
+void onScooterAway(void*) {
+    if (!(g_scooter[0] || g_scooter[1]) || !KEROSENE_API_HAS(g_api, delete_spawned)) return notifyf("Heavy Weight: no scooter out");
+    g_api->delete_spawned(C(), g_scooter);
+    g_scooter[0] = g_scooter[1] = 0;
+}
+
+// ---- the pages --------------------------------------------------------------------------------------------------------
+int pageWho() { return fx::g_run.who >= 0 ? fx::g_run.who : (g_pedWho >= 0 ? g_pedWho : LUCIA); }
+void txtCond(void*, char* o, uint32_t n) {
+    const int w = pageWho();
+    const float c = cond(w);
+    snprintf(o, n, "%s %.0f / 100: debuffs -%.0f%%, buffs +%.0f%%; today +%.1f of %.0f", whoName(w), c, fx::g_cfg.condEase * c, fx::g_cfg.condBuff * c,
+             g_today[w].points, fx::g_cfg.condDayCap);
+}
+void txtToday(void*, char* o, uint32_t n) {
+    const Today& t = g_today[pageWho()];
+    snprintf(o, n, "day %d: %.2f km on foot, sprint %d:%02d, swim %d:%02d, effort %d:%02d", g_day, t.metres / 1000.f, int(t.sprint) / 60, int(t.sprint) % 60,
+             int(t.swim) / 60, int(t.swim) % 60, int(t.effort) / 60, int(t.effort) % 60);
+}
+void txtBurn(void*, char* o, uint32_t n) {
+    const Today& t = g_today[pageWho()];
+    if (g_kcalOn) return (void)snprintf(o, n, "%.0f kcal by effort today, taken off what was eaten", 3.f * t.burn);
+    if (!g_metab) return (void)snprintf(o, n, "off");
+    snprintf(o, n, "%.0f today%s: %.0f cancels tonight's gain, %.0f takes off a stage", t.burn,
+             t.burnYesterday > 0 ? (" (+" + std::to_string(int(t.burnYesterday)) + " from yesterday for tonight)").c_str() : "", fx::g_cfg.burnCancel,
+             fx::g_cfg.burnLose);
+}
+void txtGoal(void*, char* o, uint32_t n) {
+    bool met = false;
+    const std::string t = goalText(pageWho(), &met);
+    snprintf(o, n, "%s%s", t.c_str(), g_goal != G_OFF && met ? " (done)" : "");
+}
+void txtDay(void* u, char* o, uint32_t n) {
+    const int i = int(reinterpret_cast<intptr_t>(u));
+    int k = 0;
+    for (auto it = g_journal.rbegin(); it != g_journal.rend(); ++it) {
+        if (g_loadedSlot >= 0 && it->slot != g_loadedSlot) continue;
+        if (k++ != i) continue;
+        if (it->kg > 0)
+            snprintf(o, n, "day %d, %s: %s, %.1f kg, ate %.0f / used %.0f kcal, %.1f km, %d workout%s, cond. %.0f, mood %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
+                     it->kg, it->eaten, it->used, it->metres / 1000.f, it->workouts, it->workouts == 1 ? "" : "s", it->cond, it->mood);
+        else
+            snprintf(o, n, "day %d, %s: %s, %.1f km, sprint %d:%02d, burn %.0f, cond. %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
+                     it->metres / 1000.f, int(it->sprint) / 60, int(it->sprint) % 60, it->burn, it->cond);
+        return;
+    }
+    snprintf(o, n, i == 0 ? "no days yet (one line per in-game day, at midnight)" : "-");
+}
+void onTrack(void*, int32_t v) { g_track = v != 0; }
+void onMetab(void*, int32_t v) { g_metab = v != 0; }
+void onGoal(void*, int32_t v) { g_goal = std::max(0, std::min(GOALS - 1, v)), g_goalMet = false; }
+void onGoalStage(void*, int32_t v) { g_goalStage = std::max(0, std::min(kStages - 1, v)), g_goalMet = false; }
+void onGoalKm(void*, int32_t v) { g_goalKm = v, g_goalMet = false; }
+void onGoalSprint(void*, int32_t v) { g_goalSprint = v, g_goalMet = false; }
+void onGoalCond(void*, int32_t v) { g_goalCond = v, g_goalMet = false; }
+void onConditionReset(void*) {
+    const int w = pageWho();
+    g_cond[w] = -1.f;
+    notifyf("Heavy Weight: %s's conditioning back to %.0f (from the game's muscle level)", whoName(w), cond(w));
+}
+
+KeroMenu g_lifePage = 0;
+void makePage(void* c, KeroMenu main) {
+    const KeroMenu page = g_lifePage = g_api->menu_create(c, "Heavy Weight Lifestyle");
+    g_api->add_link(c, main, "Lifestyle", "Conditioning, the day's activity burn, goals and the journal.", page);
+    g_api->add_info(c, page, "Conditioning", "Fitness 0-100: sprinting, running, swimming, climbing and cycling build it (up to 6 points a day, a little slower the "
+                    "fitter you are); a day with almost no effort takes 3 off. It eases the debuffs and adds to the buffs. Kept per save slot.", txtCond, nullptr);
+    g_api->add_info(c, page, "Today", "This in-game day's activity. A new day starts at midnight.", txtToday, nullptr);
+    g_api->add_info(c, page, "Activity Burn", "Walking, running, sprinting, swimming, climbing and cycling burn; heavier stages burn more. Enough cancels the "
+                    "game's weight gain tonight; much more takes off an added stage at the end of the day. Eating can't be seen: the game decides "
+                    "the gains, the burn offsets them. With Weight and Calories on: kilocalories, taken off what was eaten.", txtBurn, nullptr);
+    g_api->add_info(c, page, "Calories Today", "What was eaten, what the body used at rest (a fitter body uses up to a tenth more) and by effort, and what that does to the scale "
+                    "once it is digested. Only with Weight and Calories on.", txtCalories, nullptr);
+    g_api->add_info(c, page, "Workouts Today", "Five minutes of effort with no break longer than a minute make a workout: a little conditioning, a better mood, and "
+                    "a sixth more burned over the next half hour; but hungry sooner for that half hour. Workouts on days in a row make a streak; "
+                    "from three days on conditioning builds 15% faster.", txtWork, nullptr);
+    std::vector<KeroItem> saved;
+    saved.push_back(g_api->add_toggle(c, page, "Workouts", "Off: effort only burns; no workouts, afterburn, hunger or streaks.", 1, [](void*, int32_t v) { g_workOn = v != 0; }, nullptr));
+    g_api->add_action(c, page, "Mirror Check", "A look in the mirror: the stage, the scale and the tape, the hands where the mood puts them, and what they think of it. "
+                      "Stand still with empty hands.", [](void*) { g_mirrorAsk = g_now; }, nullptr);
+    saved.push_back(g_api->add_toggle(c, page, "Mirror Check at Home", "Once a game day, at home and standing still for a while, from Chubby 1: a look in the mirror by itself.", 1,
+                                      [](void*, int32_t v) { g_mirrorHome = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Build Conditioning", "Off: conditioning stays where it is.", g_track ? 1 : 0, onTrack, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Only with Weight and Calories off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));
+    g_api->add_action(c, page, "Reset Conditioning", "Back to where the game's muscle level puts it.", onConditionReset, nullptr);
+    g_api->add_header(c, page, "Goal");
+    static const char* const kGoals[GOALS] = {"Off", "Reach a Stage", "Distance Today", "Sprint Today", "Conditioning"};
+    saved.push_back(g_api->add_list(c, page, "Goal", "One goal at a time; a notice when it is reached. Distance and sprint goals start again each day.", kGoals,
+                                    GOALS, g_goal, onGoal, nullptr));
+    static const char* names[kStages];
+    for (int i = 0; i < kStages; ++i) names[i] = kStageName[i];
+    saved.push_back(g_api->add_list(c, page, "Goal Stage", "For Reach a Stage.", names, kStages, g_goalStage, onGoalStage, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Goal Distance", "For Distance Today: on foot.", g_goalKm, 1, 42, 1, "%d km", onGoalKm, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Goal Sprint", "For Sprint Today.", g_goalSprint, 1, 30, 1, "%d min", onGoalSprint, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Goal Conditioning", "For Conditioning.", g_goalCond, 5, 100, 5, "%d", onGoalCond, nullptr));
+    g_api->add_info(c, page, "Progress", "How far the goal is.", txtGoal, nullptr);
+    const KeroMenu journal = g_api->menu_create(c, "Heavy Weight Journal");
+    g_api->add_link(c, page, "Journal", "One line per in-game day for this save slot: stage, distance, sprint, burn, conditioning (all of it: journal.csv).", journal);
+    static const char* const kDays[10] = {"Latest Day", "Earlier Day 1", "Earlier Day 2", "Earlier Day 3", "Earlier Day 4",
+                                          "Earlier Day 5", "Earlier Day 6", "Earlier Day 7", "Earlier Day 8", "Earlier Day 9"};
+    for (int i = 0; i < 10; ++i) g_api->add_info(c, journal, kDays[i], "A day of the journal, the latest first.", txtDay, reinterpret_cast<void*>(intptr_t(i)));
+    for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
+}
+void makeTools(void* c, KeroMenu tools) {
+    g_api->add_header(c, tools, "Mobility");
+    g_api->add_action(c, tools, "Mobility Scooter", "The game's mobility scooter, with you in it (another press: a new one in its place).", onScooter, nullptr);
+    g_api->add_action(c, tools, "Put Away Scooter", "Removes the scooter.", onScooterAway, nullptr);
+    g_api->add_header(c, tools, "Try It");
+    g_api->add_action(c, tools, "Lean on Wall", "Close the menu and stand still within a step or two of a flat wall. From Chubby 1. Tired, one press standing, the next on the ground.",
+                      [](void*) { fx::g_wallAsk = g_now; }, nullptr);
+    g_api->add_action(c, tools, "Big Meal", "Fills 60% of the stomach now (with Weight and Calories off: a food coma).", onBigMeal, nullptr);
+    g_api->add_action(c, tools, "Bigger Person Nearby (Test)", "The nearest adult on foot within 12 metres gets a bigger body, to see how people in the city take it. Press it again to undo. Nothing is kept.",
+                      [](void*) { g_npcAsk = true; }, nullptr);
+}
+
+}  // namespace life

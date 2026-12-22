@@ -1,0 +1,265 @@
+# Heavy Weight: every feature and idea so far (2026-12-21, up to 0.52.0)
+
+| Mark | Meaning |
+|---|---|
+| ✅ | Built, and you said it works, or the log shows it working |
+| 🔵 | Built, but nobody has confirmed how it looks in game |
+| 🟡 | Partly built, or built with something missing |
+| ⬜ | Not built yet |
+| ❌ | Dropped, or not possible right now |
+
+## 0.63.4 (installed 2026-12-21)
+- 🔵 Tools > Snapshot the Look: raw memory around every worn piece and skeleton part to look_NN.txt (read only), to find where the game keeps which skin a top leaves out. The Crop Top Hem workaround was built and dropped (user wants the game to draw the skin).
+
+## 0.63.3 (installed 2026-12-21)
+- Shower Body Piece: Lucia's own body pieces have no key in their records, so the key is built with the game's BuildItemKey (default pack), as Kerosene does for story characters; the record bytes go to the log.
+
+## 0.63.2 (installed 2026-12-21)
+- 🔵 Tools > Shower Body Piece: puts the one body piece that differs in the shower (category 0458B227: 9DF06B83 dressed, 7998A2D4 shower) on while dressed, by the game's own one-piece command; keys read from her records into bodypiece.ini. List What Is Drawn also logs the skin pieces' record bytes.
+- Found: the skin (bodyuppers 492EEE75, bodylowers 07D27AF3) is the same with every outfit and in the shower; Void Test changed nothing visually.
+
+## 0.63.1 (installed 2026-12-21)
+- 🔵 Tools > Void Test: holes in the skin at a top's edge. Leaves one group of the mod's changes out on the played body, nothing saved: garment sizes and skin pulled in, the swing, room/stretch/jacket edges, the mod's own shapes, everything past the game's Max, or the first four together.
+- 🔵 Tools > List What Is Drawn: writes every model on the body's skeleton and every MetaPed piece worn (with category names) to the log.
+- Found: the "basetops crew / sports / tights" pieces are clothes (Base Layer Tops), not cut versions of the body.
+
+## 0.63.0 (installed 2026-12-21)
+- 🔵 Tools > Preview Past Max (+50, +100, +150%): the played body at Max and past it, nothing saved; Past Max Now says how many sliders hit the 300% limit. Fat goes on along the body at Max and Where Weight Goes; shapes at half the rate; placement, muscle and the "smaller" half of each pair stay; face up to +30%, swing up to +25%.
+- 🔵 Fitness App Details (On the Screen): the Fitness app's body line gets weight, how full, conditioning, mood and today's calories under Body Fat (and Holding this size / the preview).
+- 🔵 Feet (Body Shapes > Legs): Feet Size, Length, Width, Height, Toes, Ankle, -50 to 100%. Plain scaling, the same at every stage from Chubby 1; taller feet are lifted so they stay on the ground. The log names the toe and ankle bones found.
+
+## 0.62.0 (installed 2026-12-21)
+- 🔵 Hold This Size (main page): the body stays at the size it is now, with any profile; meals still fill the stomach, every effect goes on, the game's nightly change is held.
+- 🔵 Workouts (Goals and Journal): 5 minutes of effort with no break over a minute: conditioning, mood, a sixth more burned over half an hour; hungry sooner for that half hour. Streaks of days; from 3, conditioning +15%.
+- 🔵 A fitter body uses more at rest (up to +10% at conditioning 100). Calories Today: in, used at rest and by effort, and what it does to the scale.
+- 🔵 Journal: weight, calories in and used, mood and workouts per day (journal.csv, old lines still read); a notice at midnight with the day in numbers.
+- 🔵 Mirror Check (Weight and Measurements): stage, weight and its change in a week, waist, hands where the mood puts them, and a line, pleased, unsure or doubtful. By itself at home once a game day (switch).
+- 📄 Studies: research/PHONE-HUB-STUDY.md, research/MORBIDLY-OBESE-STUDY.md.
+
+## 0.61.0 (installed 2026-12-21)
+- 🔵 Shops (Food page): Regulars (5, 10, 15% off), Appetite Tax, Dear Districts, Special of the Day, Healthy Costs More; each with its slider, 0 = off.
+- ❌ Opening Hours by a door lock of the mod's own: built, then taken out (not wanted). The game's own closing after a crime is still to be found.
+- 🔵 Falls with Gravity no longer acts while walking or running: a sprint's lean (40 degrees) pulled belly and breasts ahead and down, which felt heavy.
+- 🔵 Bounce (Body in Motion): how far belly, breasts and butt swing, 0 to 300%, 100 = as the stage has it.
+- 🔵 Perks (Food page, own section and switch): On the House, Big Eater, Comfort Food, Sugar Rush, Hearty Meal, Light Eater, Known Around Here, each with a good and a bad side and its state shown (how to get it, how long, why it went). Rules: research/city-and-food/SHOPS-AND-PERKS.md. Kept per character in perks.ini.
+
+## 0.60.0 (installed 2026-12-21)
+- 🔵 Food Prices (50 to 500%, 200 by default) for 464 food prices. Not known yet: whether shops show and charge it.
+- 🔵 Calories by Item: 425 foods and drinks, yours to change in foods.ini.
+- 🔵 Cravings by taste and time of day; the right food ends them, others only take the edge off.
+- 🔵 Menus sorted anew (MENUS.md); saved values move along.
+- 🔵 Weight and Measurements: chest (estimated), waist, belly, hips in cm, change in a week, the last days, Show Chart; one line a day in measures.csv.
+- 🔵 Falls with Gravity: belly and breasts go where down is when bent over, on the side, on the back or after a tumble, and rest on the ground.
+
+## 0.59.1 (installed 2026-12-21)
+- 🔵 Jacket Edges Follow Chest turned around (seen in game: the edges moved, but inwards), and it now goes from -200 to 200%; below 0 is the other way.
+
+## 0.59.0 (installed 2026-12-21)
+- 🔵 Jacket Edges Follow Chest (0 to 200%, starts at 100): a jacket is simulated cloth and hangs on the body's own bones, so nothing done to the clothes' bones ever reached the edges of its opening. The bones between the breasts now go out as far as the middle of the tops does. Only with another top below.
+- 🔵 Tools > Find the Jacket's Edges: moves five parts of the chest in turn, 3 seconds each, to see which one takes the edges along.
+
+## 0.58.0 (installed 2026-12-21)
+- 🔵 Clothes Move Together (0 to 100%, starts at 80) and Clothes Region Size (15 to 50 cm, starts at 30): where a slider moves one part of a jacket or top, the rest around it goes along, less and less, so no single panel stands off. 0: as before.
+- 🔵 Cloth Stretch (on/off), Cloth Stretch Between (0 to 150%, starts at 80) and Cloth Stretch Below (0 to 100%, starts at 50): a top spans from one breast to the other and hangs towards the belly instead of lying close in between. Not for bras and swimwear.
+
+## 0.57.0 (installed 2026-12-21)
+- 🔵 Jackets Hide What Is Under (Heavy Weight page, on): a jacket's hidden shell (GM_CULL bones) goes with the mod's shape, swing, breathing and Room in Clothes, as the jacket does. Against the shirt and skin coming through at the chest. Off: as before.
+
+## 0.56.0 (installed 2026-12-21)
+- 🔵 Breast Slider Strength (Heavy Weight page, 100 to 300%, starts at 200): the breast sliders do more, most of all at the early stages; Left and Right Roundness take away less of that side's Fat and Size; the largest sizes run out slowly instead of stopping at once. 100 is exactly the shape from before.
+
+## 0.55.1 (installed 2026-12-21)
+- 🔵 Hair hitching when the idle changes: the game's own fade (about 0.2 s) had the mod's lean in it already, so it counted twice and was gone in one frame at the end. It is taken out now. The log says "lean: N fades of the game's had it in them already".
+
+## 0.55.0 (installed 2026-12-21)
+- 🔵 Arms Against the Chest (new slider, on): upper arms, forearms and hands of both sides press breasts aside and a little flatter instead of going through them, standing or seated, also in our own gestures. Before, only the upper arm of the same side did, standing with the arms idle. The arms themselves are not moved.
+
+## 0.54.3 (installed 2026-12-21)
+- 🔵 City: nobody new gets a body while you are in a vehicle (your rule). Those already changed keep theirs; it goes on when you get out.
+- Running (open): the log's "run key:" line is now written for every press by itself, with what the game wanted at the press and at most after it, who saw the button, the interior, the last scene and whether they were getting into a vehicle. Changes nothing in how they move.
+
+## 0.54.2 (installed 2026-12-21)
+- 🔵 City, lighter: who is close is looked up a few people at a time instead of all at once four times a second (5 to 10 ms before); at most 20 people a second get their body, not a whole street at once; less work to start somebody's physics.
+- 🔵 Under 12 frames a second nobody new is changed and the people's physics rests, until it is back over 14 for two seconds. The log says "the people rest".
+
+## 0.54.1 (installed 2026-12-21)
+- 🔵 City page, Who: Everyone, Men Only or Women Only get a weight of their own; the others have their own body back. Body physics goes by weight alone, for everyone.
+- 🔵 Starting the physics on somebody took about 5 ms in one update (0.54.0, from the log): bone names are read at once and the work is spread over two updates. The same reading makes binding Lucia's body cheaper.
+
+## 0.54.0 (installed 2026-12-21; has all of 0.53.1 and 0.53.2)
+- 🔵 City page, People (0-100 %, off to begin with): that share of the adults around get a weight and a figure of their own, by five parts of the body, on top of the body the game gave them. Heaviest (10-100 % of the body at Max; 60). The same person stays the same while they exist; story characters always. 0 gives everybody their own body back, as does unloading.
+- 🔵 City page, Body Physics for People (on) and Physics Zone (5 m, 1-10): belly, chest, butt and thighs of heavier people that close swing, by how heavy they are; the 12 nearest at most, faded in and out. A fault there never touches Lucia's and Jason's.
+- 🔵 Every adult body type counts now (2,428 models): young adults, dancers, bodybuilders, larger models, story and mission people. The game's child and infant bodies never.
+
+## 0.53.2 (never installed, part of 0.54.0)
+- 🔵 Bigger Person Nearby: young adults are on the list too (1,026 models: 579 men, 447 women). The game's child and infant bodies are left out by body type; dancers, story and mission people as before.
+
+## 0.53.1 (never installed, part of 0.54.0)
+- 🔵 Bigger Person Nearby: 84 more ordinary adults on the list (974 now); it says when somebody closer was left alone, or when nobody near is on the list. Left out on purpose: the game's "young" models (in since 0.53.2), dancers, story and mission people. The log names the right version again.
+
+## 0.53.0 (installed 2026-12-21)
+- 🔵 Tired of Standing, now its own slider: starts after 45 seconds at Max to two and a half minutes at the first stages (one to four before) and is at its strongest after about another minute (three before). The lean from leg to leg is about 2.5 times as far, they sink forward 4 degrees, breathe harder, put hands to the back more often, sigh, the feet get sore, and a notice says a seat would help. Never in a fight; walking or sitting ends it.
+- 🔵 Sweat Buildup: how fast sweat comes. 100 as before, 10 about half a minute, 0 no new sweat.
+- ✅ (men; women not seen yet) Bigger Person Nearby (Test), in Tools: the nearest adult on foot within 12 m gets a bigger body; a second press undoes it. Only to find out whether it works.
+
+## 0.52.1 (installed 2026-12-21)
+- 🔵 At home seats make no sound either: no creak on sitting down or shifting, no peeling off a sticky seat, nobody laughs. Indoors with no home known: the same. The message of Try It at home is clear now.
+
+## 0.52.0 (installed 2026-12-21)
+- 🔵 Chest against counters, tables and walls (slider Chest on the Belly): seated or standing, the surface near the chest is looked for in five directions; each breast lies on it or stays back off it, a little flatter; up to 10 cm, and the torso keeps back up to 6 degrees for more. Seated, the belly is pressed by the same edge.
+- 🔵 Belly as a Shelf only leaning back (Shelf: Least Lean Back, 12 degrees); sitting up, the hand takes the thing away. Show Lean Angle puts the angle on screen; the log notes it for each seat.
+- 🔵 Furniture: only chairs, stools and benches break (160 models by name; list Seats That Break), never within 25 m of a home. Homes: learnt when they sleep indoors, or This Is Home. No home known: nothing breaks indoors. A seat fixed to the ground sinks down instead of being kicked away.
+- 🔵 Stomach stretches: stuffed is 20 over full; stuffed 3 times (Stretches After) and full is 10 more, up to +100 (Most Stretch). Counts again once below 70 % of full. Full Belly's most grows with it. Kept per save.
+- 🔵 Burps: one after eating to 85 % of full, with the mouth; again only after falling under 60 %. Switch Burps; Burp Now to try it.
+- 🔵 Still in Photo Mode: while the game's timer stands (photo mode, pause) the body's clock and all effects stand. If the photo mode leaves the timer going, this can't see it; the log says "still:" when it does.
+
+## 0.51.1 (installed 2026-12-21)
+- Hands on the lower back: placed as in 0.50.8 again. The place of 0.51.0 looked completely wrong in game.
+
+## 0.51.0 (installed 2026-12-21; has all of 0.50.9)
+- Belly Reaches Walls (Effects, Walls; on): walking slowly up to something, the body's radius is asked smaller (17 to 30 cm, by how far the belly reaches and Belly Against Things) with the game's own SET_PED_CAPSULE. It writes a wish beside the game's radius; 0 is no wish, so the vanilla size is never changed and comes back by itself (off, vehicles, cover, melee, scenes, unloading). The user saw the belly press against a wall. Log: "walls:".
+- Hands on the lower back: nearer the spine and lower, wrists 5 to 15 degrees instead of 30 to 55 (offline).
+- Torso jumps: mostly the doorway turn; now at most 75 degrees a second. The log's count also took turns of the animation for ours; corrected.
+- Doorways: hips turn too (up to about 37 degrees at 200 %), fully turned from 0.6 m before the frame to 0.6 m behind it.
+- Chest on the Belly: eases into its most (40 mm) instead of stopping dead at 35.
+- New: Landing Squash, Soft Upper Arms (sliders, 0: off), Double Chin Looking Down (switch, on; about 0.1 ms an update offline).
+
+## 0.50.9 (never installed by itself; part of 0.51.0)
+- Dancing and Shifting: shifting is read from where the hips are between the feet, so it shows with both feet planted: hips, back and buttocks go with it and the belly comes after. New: tired of standing. After one to four minutes on the spot (sooner when heavier) she goes from one leg to the other by herself, more over three minutes; sitting or leaning ends it, never in a fight. Log lines start with "shifting:".
+
+## 0.50.8 (installed 2026-12-21)
+- Momentum: the lean follows how far the weight is behind the legs. Offline, stopping from a run: at its most after 0.9 s (was 0.55), over 3 degrees for 1.5 s at 100 % (was 0.6) and 2.5 s at 300 % (was 1.4), half as much movement per frame. A hard stop from a run is caught with a second, smaller lurch of the torso and a jolt (the feet take no extra step). The slow start is at most 25 % (was 45 %).
+
+## 0.50.7 (installed 2026-12-21)
+- Doorways: only the sideways turn (and the soft body's shiver) is left. No creak, rumble, "tight squeeze" message, breath cost, popped button or slower walk in a door frame, from Doorways or from Narrow Gaps. Narrow gaps between walls and tight cars are unchanged.
+- Running in combat (open): the log now has a "run key:" line for each press of L3, with whether they ran, enemies, weapon, aiming, action mode and our own limit. Changes nothing in how they move.
+
+## 0.50.6 (installed 2026-12-21)
+- Crash fix: pressing Insert while a Belly Shelf item was out faulted in the clean-up (Kerosene's API is let go first), the rest of the clean-up was skipped and the game crashed about a minute later inside the unloaded plugin. The shelf no longer calls Kerosene then, and the effects' clean-up has its own guard. The crash is in the version being unloaded, so install this one with the game closed.
+- Fitness app names: where the game's text lookup was found is kept in state.ini (and filled in for 1.0.2.1) and checked byte for byte, so Insert no longer freezes the game for over 4 s searching for it.
+- Includes 0.50.5's Heavy Steps and cover fixes.
+
+## 0.50.5 (installed 2026-12-21, crashed on the way out of 0.50.4, reverted)
+- Heavy Steps: a knock only when a foot is really lifted and lands again while they are going somewhere (over 0.6 m/s), never in cover. Before, any time the feet changed places counted, so feet sliding on the spot (cover, turning, shifting weight) rippled the body.
+- Cover: the first seat check happens as soon as they crouch (before the crouch could count as sitting down and shake the body), and cover is held for a second, so rising to peek and ducking back stays cover.
+
+## 0.50.4
+- 🔵 Stage Names In Fitness App works under LarpCity: the emulator hooks the start of the game's text function, which the check no longer needs; searched again despite the old "missing" note
+
+## 0.50.3
+- 🔵 Hands traced over the skin: place and turn eased (90 ms, 35 ms for pats), measured from the body, so the skin reading no longer snaps them
+- 🔵 Cover, found by the mod itself (the game's cover checks never answer in this build): low on foot with no seat under them is a crouch, so no furniture creaks, sticky seat or shelf
+- 🔵 A hiccup moves the face: the head jerks up about 4 degrees and settles, the jaw drops about 6 degrees and shuts. Mood and People: Hiccup Now to try it
+
+## Fixes (0.50.2)
+- 🔵 Hiccups sampled: four of a woman's for Lucia, four of a man's for Jason (hiccup_mN.wav); button pops sampled (three snaps)
+- 🔵 Hands at the hips or back: the elbow well out to the side, at least as far out as back
+
+## Fixes (0.50.1)
+- 🔵 Cover is not a seat: crouched behind cover, Furniture Complains, Sticky Seats and the belly as a shelf stay off.
+- 🔵 A button pops or a seam rips once per outfit (remembered in mood.ini), until the outfit fits again after losing weight.
+- 🔵 A hand on the sore back or a stretch: the elbow stays out to the side, never folded in behind the back.
+
+## Mod Profile (0.50.0)
+- 🔵 Under Enabled: Full (everything), Visual Only (body follows the weight, Effects page off), Static Body (always the body at Max, Effects off, no fullness swell)
+
+## Movement and stamina
+- 🔵 Walking, running and getting into vehicles slower by stage
+- ✅ Jumps, climbs and ladders slower but never lost
+- 🔵 Own breath meter, breath bar, midday heat, heat strain, dizziness, aim sway
+- 🔵 Slower swimming, less breath underwater
+- 🔵 Damage resistance (replaced the health bonus, which the game kept resetting)
+- 🔵 Steady Footing, Heavy Hits, Second Wind, Body Check
+- 🔵 Bicycles, motorcycles and small cars slower under weight
+- ✅ Catch Breath idles you can walk out of; wall leaning and sitting, at random
+- ✅ Limp after hard landings; food coma
+- 🔵 Momentum, stairs and slopes, getting up with effort, hiccups, full belly weight
+- 🔵 Sore feet and back, chafing (slower to heal since 0.38.0)
+- 🔵 Stumbles (a missed step, never a fall)
+- 🔵 Conditioning, goals, journal, mobility scooter in Tools
+
+## Body and physics
+- ✅ Chest, belly and butt physics; thigh and arm jiggle
+- ✅ Belly breathing, waddle, heavy posture, impact ripple
+- 🔵 Chest breathing (last changed in 0.31.2)
+- ✅ Vehicle dip when getting in and out
+- ✅ Hair follows the body's lean
+- ✅ Weight in kilograms, calories, fullness; belly grows after meals
+- 🔵 Where Weight Goes, Gradual Change
+- 🔵 Soft Sitting: hips and thighs spread on a seat
+- ✅ Skin claps, one for each step (from your video)
+
+## Shapes and clothes
+- 🔵 Butt size sliders (upper, side, bottom, back), butt height sliders, hip round
+- 🔵 Breast size and roundness; left and right chest separately
+- 🔵 Room in Clothes, also for each garment
+- 🔵 Double in scenes copies her body; scene and wardrobe jolts reduced
+- 🟡 Tight clothes, popped buttons (no visible tear)
+- ❌ Tops riding up, waistband slipping (you dropped it)
+
+## Hands and gestures
+- ✅ Hands follow the belly, thighs, hips and butt by themselves
+- 🔵 Easier wrists, rubbing the side of the belly
+- 🔵 Pat, tug, stretch, hand on the sore back, arm carriage, gaze
+- 🔵 Hands press into the belly and drag the skin (made stronger in 0.47.0)
+
+## Collisions
+- 🔵 Belly on the lap, arms at the sides, chest on the belly, thighs together
+- ✅ Belly against walls: you saw it work in 0.51.0 (tables and counters not confirmed)
+- 🔵 Seats and walls behind, lying down, steering wheel, people, belly folds (the log shows them pressing)
+
+## Physics and world ideas (your last picks)
+- ❌ 1. Wind and speed tremble (not picked)
+- 🔵 2. Water: floating, drifting, bigger splash
+- 🔵 3. Laugh, cough and fright wobble (coughs seen in the log; no voice)
+- 🔵 4. Doorways: turning sideways (the log shows doorways being found)
+- 🟡 5. Furniture complains: a flimsy chair was recognised in the log, but sitting on it was lost again after a second or two (fixed in 0.49.3); a chair breaking by itself is unproven
+- 🔵 6. Pushing through crowds (one push in the log)
+- 🔵 7. Sticky seats
+- 🟡 8. Belly as a shelf: the log shows the item staying within 1 mm in 0.49.1; every belly size since 0.49.2; chairs failed until 0.49.3 (sitting was not recognised), not confirmed yet
+
+## The good side (first list)
+- 🔵 1. Body language · 🔵 2. After a meal · 🔵 3. Sitting down
+- 🟡 4. Confidence: posture and gaze, no face expressions
+- ❌ 5. Glow: no way found to change skin colour
+- ⬜ 6. Mirror and photo poses
+- 🔵 7. Favourite foods · 🔵 8. Strength of size · 🔵 9. Weight in every movement
+- 🟡 10. Comfort spots: the beach does nothing special yet
+- 🔵 11. Heat, stairs, tight seats · 🔵 12. Figure
+- 🟡 15. Clothes by size: they don't visibly change
+
+## The struggles (second list)
+- 🔵 B1. Jokes · 🔵 B2. Stares and snickers · 🔵 B3. Growling stomach · 🔵 B4. Overeating
+- 🟡 B5. Sweat, but no red face
+- 🔵 B6. Effort · 🔵 B7. Sore feet and back · 🔵 B8. Chafing
+- 🟡 B9. Low confidence: no face expressions
+- 🔵 B10. Comfort eating
+- 🟡 B11. Wardrobe accidents: no torn cloth
+- 🟡 B12. Stumbles: no falls
+- 🔵 B13. Tight squeezes
+- 🔵 B14. Things suffer: vehicles, seats, chairs that can break
+- 🔵 B15. Bad sleep · 🔵 B16. Crash diets · 🔵 B17. Health over time · 🔵 B18. Phone messages (as notices)
+- ⬜ B19. Friends and crew tease, worry or say the wrong thing
+- 🔵 B20. Ups and downs
+
+## Extras
+- ✅ Status icons
+- 🔵 Text over people's heads, favourite food found by itself, in-game Guide
+- 🔵 N1. Gradual Change · 🔵 N3. Outgrown clothes
+- 🔵 N2. Soft Shove: covered by Pushing Through Crowds
+- ⬜ N4. Stretch and Settle after a long sit
+- ❌ Downloaded hiccup and sigh voices (you had them removed)
+
+## Still open
+- ❌ Pausing the penalties during missions: cancelled for now, kept in the list (your decision, 2026-12-21)
+- ⬜ Friends and crew comments (B19) with Jason's teasing (W11): on hold (your decision, 2026-12-21)
+- 🟡 Picked 2026-12-21, in this order: food that matters, menu cleanup, measurements page (W1), belly and breasts falling with gravity, also in a ragdoll (G3)
+- ⬜ Mirror and photo poses (6), friends and crew (B19), Stretch and Settle (N4), the beach (10)
+- ⬜ Running in combat with L3: cause unknown, you are testing it
+
+## Suggested but not picked
+Admirers, Jason and Lucia's reactions, dates, a partner who remembers, more big people in the city, Jason's own journey, milestones, stairs costing breath, slower crouch-walking.
+
+## From the Weight Gaming forum (2026-12-19)
+- ⬜ 20 ideas (W1 to W20), none picked yet: see the end of IDEAS.md
+- ⬜ 6 looks and physics ideas (G1 to G6), none picked yet; more polygons not possible now: see IDEAS.md

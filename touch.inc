@@ -83,14 +83,6 @@ struct Surface {
         if (way < 0) for (int i = 0; i < 3; ++i) n[i] = -n[i];
         return true;
     }
-    // how far a point is off the skin (below 0: in it)
-    float off(const float* p) const {
-        float a, h, d, n[3];
-        where(p, &a, &h, &d);
-        const float gap = d - out(a, h);
-        if (!normal(a, h, 0.03f, n)) return gap;
-        return gap * std::max(0.35f, std::fabs(dot(f.right, n) * std::sin(a) + dot(f.ahead, n) * std::cos(a)));
-    }
 };
 // The fingers' way turned about the line out of the body.
 inline void swivel(Aim& m, float by) {

@@ -1207,7 +1207,7 @@ void takeSaveEvents() {
 // ============================================================================================
 constexpr uint32_t kPedPoolRva = 0x0ABB6918;
 bool g_scene = false, g_sceneBlack = false;  // the game plays a scene with the character (sceneTick); the screen is black
-double g_twinScanAt = 0, g_twinAt = -100;  // (At: when the last double came)
+double g_twinScanAt = 0;
 double g_dressedUntil = 0;  // clothes just changed: for a while a double (the wardrobe's, a shop's) is looked for more often
 double g_otherAt = 0;  // when the other character's body is next compared with its stage
 uint32_t charHashOf(int w) { return w == JASON ? kJasonHash : kLuciaHash; }
@@ -1358,7 +1358,7 @@ void scanTwins() {
         h.ped = obj;
         h.model = m;
         if (ours) h.own = g_main.own, h.written = g_main.written;
-        g_twins.push_back(h), g_twinAt = g_now;
+        g_twins.push_back(h);
         logf("twin of %s found: ped %llX (pool slot %d, by %s; its body %s, fat index %.3f, the played ped's %.3f)", whoName(g_pedWho),
              (unsigned long long)obj, i, byModel ? "model" : "body", ours ? "is ours already" : same ? "is the game's" : "differs",
              fatIndex(fatOnly(body)), fatIndex(fatOnly(g_main.own)));
@@ -1378,7 +1378,6 @@ void scanTwins() {
 // a = S+4 (the body-type id; S+0 is the character hash), fat level at a+stride. live: a script object field points at
 // it (the character object's field 72 holds the record object; script 000069 class 1149 methods 10/11 read/write S+4).
 struct FitHit { uintptr_t a; int stride; uint32_t who; bool live = false; };
-std::vector<FitHit> g_fit;
 // Pattern (the save's field order, 4-byte fields as the live meal log uses): [level, level, 0, progress (float),
 // 0, 0, 0, 0, a, b, c, meter, time]; or the same in 8-byte slots. FitHit.a points at the first level.
 uint32_t g_fitTimeLo = 1500000000u, g_fitTimeHi = 1700000000u;  // the record's time must fall here (set from the game clock)
@@ -2860,11 +2859,6 @@ int boneIndex(uintptr_t skel, const char* name) {
     }
     return ix;
 }
-int slotOf(const Skel& s, int bone) {
-    int16_t slot = -1;
-    if (bone < 0 || bone >= int(s.count) || !rd(s.buf + size_t(2 * s.n + 1) * 48 + size_t(bone) * 2, slot) || slot < 0 || slot >= s.n) return -1;
-    return slot;
-}
 
 // ---- sets: bound on the tick, read by the threads posing skeletons; three rotate, rebound at most every 100 ms ----
 void rotate(const float* q, const float* v, float* o) {  // v turned by the rotation q (x, y, z, w)
@@ -2895,7 +2889,8 @@ constexpr int kSkels = 8;  // the played ped, its twins and the other character
 struct Swing {
     float more[2] = {};  // how much further out each arm goes off a wide side (Press::elbow; for the copies of a frame, 0.47.0)
     uintptr_t skel = 0;
-    float way[shape::kNW] = {}; double wayAt = 0;  // the rounder hip: how far each bone goes
+    float way[shape::kNW] = {}, bway[shape::kBNW] = {}; double wayAt = 0;
+    float skinOut[kRings][kRingPoints] = {}; bool skinSeen = false;  // (0.71.9) how far the skin of the rings has come out, for Clothes Cover Belly  // the rounder hip: how far each bone goes
     int64_t last = 0;
     float dt = 0;
     bool on[2] = {};
@@ -2918,7 +2913,7 @@ struct Swing {
 #include "touch.inc"
 #include "press.inc"
 constexpr int kWobs = 192, kFingers = 15;  // a hand: thumb, index to little finger, three joints each
-struct Wob { int bone = -1, parent = -1; float share = 0, mix = 0; Keep t; float mid[3] = {}; int over = -1; arms::TouchNear skin; float press = 0; };  // (press: its share of what presses, a bone of the skin; mid: where its skin lies, as the bone sees it; over: the bone here it hangs on)
+struct Wob { int bone = -1, parent = -1; float share = 0, mix = 0; Keep t; float mid[3] = {}; int over = -1; arms::TouchNear skin; float press = 0; bool cloth = false; float lag = 1; };  // (cloth, lag: a garment's, and how much of its share it takes as the belly swings back in)  // (press: its share of what presses, a bone of the skin; mid: where its skin lies, as the bone sees it; over: the bone here it hangs on)
 struct Bob { int bone = -1, parent = -1, spring = 0; float share = 0; int also = -1; float alsoShare = 0; float air[3] = {}; float room = 0, less[3] = {1, 1, 1}; float seat = 0; Keep t, s; float mid[3] = {}; arms::TouchNear skin; };  // (seat: its share of the spread on a seat)  // (air: what a breath moves it by: ahead, up, to the left) a bone that takes a breast's or the butt's swing
 // Room between the butt and the clothes over it (0.33.8): metres, the menu's; each bone takes its Bob::room of it, and a part of how far the
 // butt swings now on top: the skin's own bone isn't the only one its points hang on, so cloth that goes just as far still gets poked through.
@@ -2935,14 +2930,16 @@ static_assert(sizeof(Swing::bx) / sizeof(Swing::bx[0]) == kSprings && sizeof(Swi
 // game has it at: not by where the clothes are now (0.34.5; with the hips 10 cm out, a dress stood off the body by as much again).
 struct Pull { int bone = -1; float by[3][3] = {}, raw[3][3] = {}, ball = 0, rest[3] = {}, out[3] = {}, in[3] = {}; };  // (raw: as by, of the whole size; ball: shape::ballOf; rest, out: its place at rest and the way ahead; in: the way back, as the clothes see it)  // the skin's bone, and the way (the parent's space) for each of its own axes at size 1
 constexpr int kPulls = 4;
-std::atomic<float> g_followChest{1.f}, g_followHips{1.f};  // the menu's: how much of it
-struct Shp { int bone = -1; float T[3] = {}, back[4] = {0, 0, 0, 1}, ds[3] = {}, q[4] = {0, 0, 0, 1}, rc[shape::kNW] = {}, x[3] = {}, y[3] = {};
+std::atomic<float> g_followChest{1.f}, g_followHips{1.f}, g_followSwing{1.f}, g_cover{1.f};
+std::atomic<float> g_covered{0.f}, g_coverSkin{0.f}, g_coverNow{0.f};  // (for the log: the furthest a garment was taken out over the belly)  // the menu's: how much of it
+struct Shp { int bone = -1; float T[3] = {}, back[4] = {0, 0, 0, 1}, ds[3] = {}, q[4] = {0, 0, 0, 1}, rc[shape::kNW] = {}, brc[shape::kBNW] = {}, x[3] = {}, y[3] = {};
     int np = 0; Pull pull[kPulls]; bool chest = false; float R[3] = {}; float ball = 0, in = 0, rest[3] = {};  // (R: Room in Clothes; ball: a breast's bone, in: how much it is drawn in)
     bool larger = false, turned = false, round = false, own = false;
+    int nf = 0; int8_t fr[4] = {}, fc[4] = {}; float fw[4] = {}, nOut[3] = {}, loc0[3] = {}, cov = 0;  // (0.71.9) a garment over the belly: the skin's points below it, its way out, its place at rest
     Keep t, s; float qb[4] = {}, ql[4] = {}; bool qseen = false; };
 constexpr int kShps = 320, kChain = 48;
 struct Rest { int bone = -1, up = -1, ring = -1; float l[12] = {}; };  // a bone the hip's skin hangs on, at rest: rotation, place, scale; up: its parent among them
-struct OwnShape { int nx = 0, nr = 0; Shp x[kShps]; Rest r[kChain]; float round = 0; const shape::Rounder* rounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
+struct OwnShape { int nx = 0, nr = 0; Shp x[kShps]; Rest r[kChain]; float round = 0, bround = 0; bool cover = false; const shape::Rounder* rounder = nullptr; const shape::BellyRounder* brounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
 struct Life;
 #include "span.inc"
 struct SkelSet : OwnShape { Span span; Join join; Front front; uint32_t rig = 0; Life* life = nullptr; float shoulder = 0, turn = 0, belly = 0, hz = 3, zeta = 0.3f; Swing* swing = nullptr; int anchor[2] = {-1, -1}, above[2] = {-1, -1}, nw = 0; Wob w[kWobs];
@@ -3084,11 +3081,11 @@ bool turnFrame(uintptr_t frame, uintptr_t map, int bone, int fore, float side, f
 }
 
 std::atomic<float> g_swung{0.f};  // the belly's furthest swing since the last log line (metres)
-std::atomic<int64_t> g_testClock{0};  // the offline test's time (microseconds); 0: the real clock
 // The body's clock stands still while the game's does (0.52.0): the photo mode, the pause menu, a frozen world. Everything here goes by it, and the same moment again
 // means "the same frame posed again": the pose stays as it is. g_stopAt: where it stopped (microseconds; 0: it goes), g_stopSum: how long it has stood altogether
 std::atomic<int64_t> g_stopAt{0}, g_stopSum{0}, g_beat{0};  // (beat: the last update, by the real clock)
 std::atomic<bool> g_photoStill{true};
+std::atomic<bool> g_poseQuiet{false};  // (0.71.0) a scene, the wardrobe, a salon: no motion and no simulation in the pose, the shape stays
 double realNow() {
     static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1.0 / double(q.QuadPart); }();
     LARGE_INTEGER q;
@@ -3103,7 +3100,6 @@ void clockGo(double real) {
     if (const int64_t at = g_stopAt.load()) g_stopSum.store(int64_t(real * 1e6) - at), g_stopAt.store(0);
 }
 double clockNow() {
-    if (const int64_t t = g_testClock.load(std::memory_order_relaxed)) return double(t) * 1e-6;
     if (const int64_t t = g_stopAt.load(std::memory_order_acquire)) return double(t) * 1e-6;
     const double real = realNow();
     // no update for a quarter of a second, but still posed: the game's scripts stand still
@@ -3450,7 +3446,7 @@ struct LeanShare {
 // much room is left between hand and belly (metres). g_gazeYaw, g_gazeDown: the head turned to the left and down (radians).
 std::atomic<int> g_gesture[2];
 std::atomic<int64_t> g_gestureAt{0};
-std::atomic<float> g_handRoom{0.f}, g_gazeYaw{0.f}, g_gazeDown{0.f}, g_gestureNow{0.f};
+std::atomic<float> g_gazeYaw{0.f}, g_gazeDown{0.f}, g_gestureNow{0.f};
 // A hiccup (0.50.3): when it comes (clockNow, microseconds). The head jerks up and settles; the jaw drops a little and closes.
 std::atomic<int64_t> g_hicAt{0};
 float hicHead(double now) {
@@ -3906,7 +3902,7 @@ template <class At> void hipAngles(const SkelSet& k, const float* obj, At slotNo
 constexpr float kBallBase = 0.35f, kBallTip = 0.8f;  // how much of what the game has them ahead is drawn in: the whole breast, its tip
 template <class F> bool shapeBones(SkelSet& k, uintptr_t buf, F slotNow) {
     Swing* w = k.swing;
-    if (w && k.round > 0 && k.rounder && k.rounder->ok && k.skin) {
+    if (w && ((k.round > 0 && k.rounder && k.rounder->ok) || (k.bround > 0 && k.brounder && k.brounder->ok) || (k.cover && k.nr)) && k.skin) {
         const double now = clockNow(), gone = now - w->wayAt;
         if (gone < 0 || gone > 0.06) {
             // where the game's shape has the skin of the left hip now, as if she stood at rest: the bones' own places and sizes, not their turns
@@ -3931,7 +3927,7 @@ template <class F> bool shapeBones(SkelSet& k, uintptr_t buf, F slotNow) {
                 for (float f : o[i]) ok = ok && std::isfinite(f);
                 if (r.ring >= 0) memcpy(by[r.ring], o[i], sizeof by[0]);
             }
-            float to[shape::kNW] = {};
+            float to[shape::kNW] = {}, bto[shape::kBNW] = {};
             if (ok) {
                 static const int kAbove[2] = {shape::ringBone("bm_l_spine0"), shape::ringBone("bm_l_spine1")};
                 for (int r = 0; r <= kRings; ++r)
@@ -3951,10 +3947,13 @@ template <class F> bool shapeBones(SkelSet& k, uintptr_t buf, F slotNow) {
                         shape::outward(q, n);
                         (r ? out[r - 1][c] : above[c]) = (p[0] - q.at[0] * 0.001f) * n[0] + (p[1] - q.at[1] * 0.001f) * n[1];
                     }
-                k.rounder->solve(out, above, to);
+                memcpy(w->skinOut, out, sizeof out), w->skinSeen = true;
+                if (k.round > 0 && k.rounder && k.rounder->ok) k.rounder->solve(out, above, to);
+                if (k.bround > 0 && k.brounder && k.brounder->ok) k.brounder->solve(out, above, bto);
                 // the helpers move a little with every step: the mean over a second is the shape
                 const float part = w->wayAt == 0 || gone > 1.0 || gone < 0 ? 1.f : 1.f - std::exp(-float(gone) / 1.0f);
                 for (int u = 0; u < shape::kNW; ++u) w->way[u] += (to[u] - w->way[u]) * part;
+                for (int u = 0; u < shape::kBNW; ++u) w->bway[u] += (bto[u] - w->bway[u]) * part;
                 w->wayAt = now;
                 if (k.played) {
                     float edge = 0;
@@ -3997,9 +3996,20 @@ template <class F> bool shapeBones(SkelSet& k, uintptr_t buf, F slotNow) {
             const float in = shape::ballIn(-((d[4] - e.rest[0]) * e.y[0] + (d[5] - e.rest[1]) * e.y[1] + (d[6] - e.rest[2]) * e.y[2]), e.ball, e.in);
             for (int a = 0; a < 3; ++a) v[a] += e.y[a] * in;
         }
-        if (e.round && w && k.round > 0) {
+        if (e.nf && w && w->skinSeen) {  // (0.71.9) Clothes Cover Belly: out as far as the skin below has come, and a little more
+            float skin = 0, now = 0;
+            for (int f = 0; f < e.nf; ++f) skin += e.fw[f] * w->skinOut[e.fr[f]][e.fc[f]];
+            for (int a = 0; a < 3; ++a) now += (d[4 + a] - e.loc0[a]) * e.nOut[a];
+            // (0.71.10) the slider: how far out they sit, against how far the skin has come out (100: as far, and 4 mm)
+            const float want = std::isfinite(skin + now) ? std::min(0.08f, std::max(0.f, std::max(0.f, skin) * g_cover.load(std::memory_order_relaxed) + 0.004f - now)) : 0.f;
+            e.cov += (want - e.cov) * 0.25f;
+            for (int a = 0; a < 3; ++a) v[a] += e.nOut[a] * e.cov;
+            if (k.played && e.cov > g_covered.load(std::memory_order_relaxed)) g_covered.store(e.cov, std::memory_order_relaxed), g_coverSkin.store(skin), g_coverNow.store(now);
+        }
+        if (e.round && w && (k.round > 0 || k.bround > 0)) {
             float go[2] = {};
             for (int u = 0; u < shape::kNW; ++u) go[shape::kWays[u].axis] += e.rc[u] * w->way[u] * k.round;
+            for (int u = 0; u < shape::kBNW; ++u) go[shape::kBWays[u].axis] += e.brc[u] * w->bway[u] * k.bround;
             for (int a = 0; a < 3; ++a) v[a] += e.x[a] * go[0] + e.y[a] * go[1];
         }
         const float far2 = (v[0] - d[4]) * (v[0] - d[4]) + (v[1] - d[5]) * (v[1] - d[5]) + (v[2] - d[6]) * (v[2] - d[6]);
@@ -4326,7 +4336,7 @@ template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uint
             if (const float* O = place(k.torso[0])) surfaceNow(k.touch, buf, n, slotNow, f, O + 4, skin);
         }
         const bool fitted = rests && skin.ok;
-        arms::Aim aim = arms::aimOf(arms::What(m.what), side, float(std::max(0.0, now - (m.what == arms::HOLD || m.what == arms::STRETCH || m.what == arms::REST || m.what == arms::UNDER ? m.began : m.from))), f, at[0], at[1], at[2], at[3], fitted ? 0.f : g_handRoom.load(std::memory_order_relaxed));
+        arms::Aim aim = arms::aimOf(arms::What(m.what), side, float(std::max(0.0, now - (m.what == arms::HOLD || m.what == arms::STRETCH || m.what == arms::REST || m.what == arms::UNDER ? m.began : m.from))), f, at[0], at[1], at[2], at[3], 0.f);
         if (m.what == arms::GRAB) {  // round the thing on the belly, and with it to the mouth (0.48.0)
             const float* N = place(k.head >= 0 ? k.head : k.torso[1]);
             if (!N) { leave(), m.w = 0; continue; }
@@ -4684,6 +4694,7 @@ void pose(uintptr_t skel) {
         joinSeen[i] = d != nullptr;
         if (d) memcpy(joinWas[i], d + 4, 12);
     }
+    const bool quiet = g_poseQuiet.load(std::memory_order_relaxed);  // (0.71.0) a scene, the wardrobe, a salon: none of our pose changes (the physics go on)
     Life* const L = k->life;
     if (L) {
         const int l = slotNow(k->feet[0]), r = slotNow(k->feet[1]);
@@ -4793,7 +4804,7 @@ void pose(uintptr_t skel) {
             // frame that still holds ours adds nothing. It goes into the frame too: clothes that are simulated (loose
             // sleeves) are worked out from copies of the frame, and stayed at the old width inside the arms.
             if (asked == 0) asked = jobFrame(skel, frame, map) ? 1 : -1;
-            if (k->turn > 0 || hips || (L && k->played && L->press.elbow[e.side > 0 ? 0 : 1] > 0)) {
+            if (!quiet && (k->turn > 0 || hips || (L && k->played && L->press.elbow[e.side > 0 ? 0 : 1] > 0))) {  // (0.71.0: the arms' angles, gameplay only)
                 const int fore = slotNow(e.fore);
                 if (fore >= 0) {
                     const float* f = reinterpret_cast<const float*>(buf + size_t(fore) * 48);
@@ -5192,6 +5203,12 @@ void pose(uintptr_t skel) {
         const float firm = k->played ? g_fullFirm.load(std::memory_order_relaxed) : 0.f;
         swingStep(w, to, has, bounced(k->belly) * (1.f - 0.2f * firm), k->hz * (1.f + 0.25f * firm), k->zeta * (1.f + 0.4f * firm), own, k->heavy);
         float gave[kWobs][3];
+        const float swingFollow = g_followSwing.load(std::memory_order_relaxed);
+        float ahead[3] = {-feel.up[1] * feel.up[0], 1.f - feel.up[1] * feel.up[1], -feel.up[1] * feel.up[2]};  // the belly's way out, as a breath's
+        {
+            const float l = std::sqrt(ahead[0] * ahead[0] + ahead[1] * ahead[1] + ahead[2] * ahead[2]);
+            for (float& q : ahead) q = l > 0.1f && std::isfinite(l) ? q * feel.side / l : 0.f;
+        }
         if (pelvisNow) memset(gave, 0, sizeof(float) * 3 * size_t(k->nw));
         for (int i = 0; i < k->nw; ++i) {
             Wob& b = k->w[i];
@@ -5199,7 +5216,12 @@ void pose(uintptr_t skel) {
             if (slot < 0 || up < 0) continue;
             const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + up) * 48);
             float o[3], in[3];
-            for (int a = 0; a < 3; ++a) o[a] = (w.off[0][a] * (1.f - b.mix) + w.off[1][a] * b.mix + airBelly[a]) * b.share;
+            const float share = b.share * (b.cloth ? swingFollow : 1.f);
+            for (int a = 0; a < 3; ++a) o[a] = (w.off[0][a] * (1.f - b.mix) + w.off[1][a] * b.mix + airBelly[a]) * share;
+            if (b.cloth && b.lag < 1.f) {  // (0.71.8) swinging back in: the clothes lag behind as before
+                const float in = o[0] * ahead[0] + o[1] * ahead[1] + o[2] * ahead[2];
+                if (in < 0) for (int a = 0; a < 3; ++a) o[a] -= (1.f - b.lag) * in * ahead[a];
+            }
             if (pelvisNow) {
                 if (b.press > 0) pressOf(P, reinterpret_cast<const float*>(buf + size_t(slot) * 48), b.mid, b.press, 1.f, gave[i]);
                 else pressUnder(b.skin, gave[i]);
@@ -5491,7 +5513,7 @@ void pose(uintptr_t skel) {
         wrote = frontPose(k->front, k->join, joinWas, joinSeen, objectOf, localOf, g_frontMuch.load(std::memory_order_relaxed), k->played ? g_frontTest.load(std::memory_order_relaxed) : -1, &most) || wrote;
         if (k->played && most > g_frontGo.load(std::memory_order_relaxed)) g_frontGo.store(most, std::memory_order_relaxed);
     }
-    if (L && k->played) {
+    if (!quiet && L && k->played) {  // (0.71.0) arms and legs: gameplay only
         float ride[3] = {airBelly[0], airBelly[1], airBelly[2]};  // (the hand goes with the belly)
         if (k->swing && k->belly > 0) for (int a = 0; a < 3; ++a) ride[a] += 0.5f * (k->swing->off[0][a] + k->swing->off[1][a]);
         if (!std::isfinite(ride[0] + ride[1] + ride[2])) ride[0] = ride[1] = ride[2] = 0;
@@ -5503,7 +5525,7 @@ void pose(uintptr_t skel) {
         }
         wrote = poseLegs(*k, *L, skel, buf, n, slotNow, feel.side, frame, map, asked) || wrote;
     }
-    if (L) {
+    if (!quiet && L) {  // (0.71.0: gameplay only)
         // the limp's lean, the waddle, the posture, and the back straightening a little with every breath in
         const float sideTo = g_leanSide.load(std::memory_order_relaxed) + L->alive.side * (k->played && k->hipUp >= 0 ? kBackShare : 1.f);
         const float aheadTo = g_leanFwd.load(std::memory_order_relaxed) + g_posture.load(std::memory_order_relaxed) -
@@ -5609,7 +5631,7 @@ void pose(uintptr_t skel) {
             g_chinDown.store(L->chinDown, std::memory_order_relaxed);
         }
     }
-    if (k->played) {  // a hiccup: the jaw drops a little and shuts again (0.50.3). About the body's left-right axis, in the skeleton's space
+    if (!quiet && k->played) {  // a hiccup: the jaw drops a little and shuts again (0.50.3). About the body's left-right axis, in the skeleton's space
         static struct { uintptr_t skel = 0; bool seen = false; float l[4] = {}, b[4] = {}; int told = 0; } J;
         if (J.skel != skel) J.seen = false, J.skel = skel;
         const int slot = k->jaw >= 0 ? slotNow(k->jaw) : -1, up = k->jawUp >= 0 ? slotNow(k->jawUp) : -1;
@@ -5633,7 +5655,7 @@ void pose(uintptr_t skel) {
             } else if (J.seen) memcpy(d, q, 16), J.seen = false, wrote = true;
         }
     }
-    if (k->played) {
+    if (!quiet && k->played) {
         float lag = g_easeLag.load(std::memory_order_relaxed);
         if (g_wayIn.load(std::memory_order_relaxed)) {
             Pop& j = g_pop;
@@ -5834,12 +5856,12 @@ void copyJob(uintptr_t job) {
     OwnLock lk;
     if (g_leanCopies.load(std::memory_order_relaxed))
         for (const Owner& o : g_own)
-            if (o.owner == owner && !o.shared) putLean(*reinterpret_cast<const uintptr_t*>(job + 0x30), to, *reinterpret_cast<const uint32_t*>(job + 0x50), o);
+            if (o.owner == owner && !o.shared && !g_poseQuiet.load(std::memory_order_relaxed)) putLean(*reinterpret_cast<const uintptr_t*>(job + 0x30), to, *reinterpret_cast<const uint32_t*>(job + 0x50), o);
     for (const Owner& o : g_own) {
         if (o.owner != owner || o.shared) continue;
         const uint32_t lim = *reinterpret_cast<const uint32_t*>(job + 0x50);
         const bool did = putArms(to, lim, o);
-        if (g_leanCopies.load(std::memory_order_relaxed)) putWorn(*reinterpret_cast<const uintptr_t*>(job + 0x30), to, lim, o);
+        if (g_leanCopies.load(std::memory_order_relaxed) && !g_poseQuiet.load(std::memory_order_relaxed)) putWorn(*reinterpret_cast<const uintptr_t*>(job + 0x30), to, lim, o);
         if (did) {
             g_copies.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -6133,6 +6155,34 @@ std::vector<WornItem> wornBy(uintptr_t ped) {
         if (!rd(meta + 0x168 + i / 3 * 8, block) || !rd(block + i % 3 * 0x28, def) || !rd(def + 0x50, w)) break;
         out.push_back(w);
     }
+    return out;
+}
+// (0.71.11) A ped's top-speed limit, read only. Its motion component (ECS type 0x2C, by the same tables as wornBy) holds the
+// max move blend ratio at +0x14E0 and, at +0x14E8, the mark SET_PED_MAX_MOVE_BLEND_RATIO sets (game+4BE0BD0). Each frame
+// the game puts the limit back to 3.0 unless that mark is on (game+4FD5CD0, called from game+4FD5C60); only
+// PED::_0x213B0A1D34B279B2 takes the mark off (game+4BC7EE0 -> 4BEE6F0). The game's own short limits (1.25 from one of
+// its movement helpers, vtable game+62F94E0) write the value alone and count on that reset to undo them.
+bool topSpeedOf(const Ped& p, float& limit, bool& held) {
+    if (!gameOk() || !p.valid()) return false;
+    const uintptr_t ped = guardedResolve(p.a, p.b);
+    uint32_t ecs = 0, stride = 0;
+    uintptr_t table = 0, pool = 0, arr = 0, size = 0;
+    uint16_t ix = 0xFFFF;
+    uint8_t mark = 0;
+    if (!ped || !rd(ped + kEcsOff, ecs) || (ecs & 0x3E0000) != 0x60000 || !rd(g_base + 0x0ABBEECC, stride) || !rd(g_base + 0x0ABBEED8, table) ||
+        !rd(g_base + 0x0ABBEEE8, pool) || !rd(table + 2 * uint64_t((ecs & 0x1FFFF) * stride + 0x2C), ix) || ix == 0xFFFF || !rd(pool + 0x2C0, arr) ||
+        !rd(pool + 0x2C8, size) || !arr || !rd(arr + ix * size + 0x14E0, limit) || !rd(arr + ix * size + 0x14E8, mark))
+        return false;
+    held = mark != 0;
+    return true;
+}
+// As the log shows it: "3.00 (not held)", "1.25 (HELD)", "none" (the game's FLT_MAX before anything set it), "?".
+const char* topSpeedText(const Ped& p, char* out, size_t n) {
+    float lim = 0;
+    bool held = false;
+    if (!topSpeedOf(p, lim, held)) snprintf(out, n, "?");
+    else if (lim > 1e30f) snprintf(out, n, "none (%s)", held ? "HELD" : "not held");
+    else snprintf(out, n, "%.2f (%s)", lim, held ? "HELD" : "not held");
     return out;
 }
 #include "catnames.inc"
@@ -6441,17 +6491,23 @@ Swing g_swings[kSkels];  // kept by skeleton while bound; only the tick gives th
 struct WobBone { const char* name; float share, mix; };
 const WobBone kWobSkin[] = {{"BM_Stomach", 0.9f, 0.2f}, {"BM_Stomach_low", 1.f, 1.f}, {"BM_StomachUpper", 0.4f, 0.f}, {"BM_pelvisFront", 0.35f, 1.f},
                             {"BM_L_Spine1", 0.3f, 0.2f}, {"BM_R_Spine1", 0.3f, 0.2f}, {"BM_L_Spine0", 0.4f, 0.7f}, {"BM_R_Spine0", 0.4f, 0.7f}};
-bool wobShare(const char* s, float& share, float& mix) {  // a garment's bone, GM_<layer>_C_<where>_<side>
+bool wobShare(const char* s, float& share, float& mix, float& lag) {  // a garment's bone, GM_<layer>_C_<where>_<side>
     if (!garmentName(s)) return false;
     const char* p = strstr(s, "_C_");
     const char* side = p ? strrchr(p + 3, '_') : nullptr;
     if (!side) return false;
     p += 3;
-    static const struct { const char* where; float front, beside, flank, mix; } k[] = {
-        {"Spine3", 0.35f, 0.3f, 0.f, 0.f}, {"Spine1", 0.9f, 0.7f, 0.15f, 0.2f}, {"Spine0", 1.f, 0.8f, 0.25f, 0.7f}, {"Pelvis", 0.7f, 0.5f, 0.1f, 1.f}, {"Thigh01", 0.25f, 0.f, 0.f, 1.f}};
+    static const struct { const char* where; float front, beside, flank, mix, was[3]; } k[] = {
+        // (0.71.7) from the waist down as far as the skin below: a high waistband lies over the belly's lowest part, which swings most (the skin
+        // there takes all of it; the waistband took 0.7 in front and 0.5 beside, and the belly came through it at a 10 cm swing)
+        // (0.71.8) but only as it swings out, into them; swinging back in they take what they did before (was), so it shows against them again
+        {"Spine3", 0.35f, 0.3f, 0.f, 0.f, {0.35f, 0.3f, 0.f}}, {"Spine1", 0.9f, 0.7f, 0.15f, 0.2f, {0.9f, 0.7f, 0.15f}}, {"Spine0", 1.05f, 1.f, 0.4f, 0.7f, {1.f, 0.8f, 0.25f}},
+        {"Pelvis", 1.05f, 0.95f, 0.3f, 1.f, {0.7f, 0.5f, 0.1f}}, {"Thigh01", 0.45f, 0.15f, 0.f, 1.f, {0.25f, 0.f, 0.f}}};
     for (auto& b : k)
         if (size_t(side - p) == strlen(b.where) && !_strnicmp(p, b.where, strlen(b.where))) {
-            share = !_stricmp(side, "_CF") ? b.front : !_stricmp(side, "_LF") || !_stricmp(side, "_RF") ? b.beside : !_stricmp(side, "_L") || !_stricmp(side, "_R") ? b.flank : 0.f;
+            const int at = !_stricmp(side, "_CF") ? 0 : !_stricmp(side, "_LF") || !_stricmp(side, "_RF") ? 1 : !_stricmp(side, "_L") || !_stricmp(side, "_R") ? 2 : -1;
+            share = at == 0 ? b.front : at == 1 ? b.beside : at == 2 ? b.flank : 0.f;
+            lag = at >= 0 && share > 0 ? b.was[at] / share : 1.f;
             mix = b.mix;
             return share > 0;
         }
@@ -6565,11 +6621,14 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     static Known known[4];
     static int oldest = 0;
     for (const Known& c : known)
-        if (c.obj == s.obj && c.sig == s.sig && c.count == s.count && c.who == who && c.swing == (swing != nullptr) && c.shell == g_shell.load(std::memory_order_relaxed) && c.v == v && c.more == more && c.feet == feet) { static_cast<OwnShape&>(k) = c.is; return; }
+        if (c.obj == s.obj && c.sig == s.sig && c.count == s.count && c.who == who && c.swing == (swing != nullptr) && c.shell == g_shell.load(std::memory_order_relaxed) && c.v == v && c.more == more && c.feet == feet && c.is.cover == (g_cover.load(std::memory_order_relaxed) > 0)) { static_cast<OwnShape&>(k) = c.is; return; }
     const double from = clockNow();
-    k.nx = k.nr = 0, k.round = v[shape::H_ROUND], k.rounder = nullptr, k.skin = kRing[who];
+    k.nx = k.nr = 0, k.cover = g_cover.load(std::memory_order_relaxed) > 0, k.round = v[shape::H_ROUND], k.bround = v[shape::BL_ROUND], k.rounder = nullptr, k.brounder = nullptr, k.skin = kRing[who];
     static shape::Rounder rounders[2];
+    static shape::BellyRounder brounders[2];
     if (!rounders[who].ok) rounders[who].make(kRing[who]);
+    if (!brounders[who].ok) brounders[who].make(kRing[who]);
+    auto bwaysOf = [](const char* name, float* brc) { for (int u = 0; u < shape::kBNW; ++u) brc[u] = !strcmp(shape::kBWays[u].bone, name) ? 1.f : 0.f; };
     auto mirrored = [](const char* name) {
         std::string r = name;
         for (size_t i = 0; i + 2 < r.size(); ++i) if (r[i] == '_' && r[i + 2] == '_' && (r[i + 1] == 'l' || r[i + 1] == 'L')) { r[i + 1] = r[i + 1] == 'l' ? 'r' : 'R'; break; }
@@ -6582,7 +6641,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     };
     // a bone with a field of its own, or of the clothes; what it does is given in the space of the skeleton at rest
     struct Part { int bone; shape::Field f; float side, w, at[3], size, ball = 0; };  // of what moves the skin below: the bone, what it does, which side (a left one's field), how much; where the skin lies at rest; how much larger the clothes get
-    auto add = [&](int bone, const shape::Field& f, float side, const std::vector<Part>* parts, const float* rc) {
+    auto add = [&](int bone, const shape::Field& f, float side, const std::vector<Part>* parts, const float* rc, const float* brc = nullptr) {
         const int up = parentOf(s, bone);
         float p[7], o[7];
         if (bone < 0 || up < 0 || k.nx >= kShps || !restOf(s, up, p) || !restOf(s, bone, o)) return;
@@ -6595,6 +6654,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
         const float X[3] = {side == 0 ? 0.f : side, 0, 0}, Y[3] = {0, 1, 0};
         rotate(back, X, e.x), rotate(back, Y, e.y);
         if (rc) memcpy(e.rc, rc, sizeof e.rc), e.round = true;
+        if (brc) memcpy(e.brc, brc, sizeof e.brc), e.round = true;
         float S[3] = {f.S[0], f.S[1], f.S[2]}, tilt = f.tilt;
         if (parts)
             for (const Part& q : *parts) {
@@ -6648,14 +6708,24 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     for (int b = 0; b < kRingBones; ++b) ringMid[b] = strstr(kRingBone[b], "_l_") == nullptr, ringAt[b][0] = boneIndex(s.obj, kRingBone[b]), ringAt[b][1] = ringMid[b] ? ringAt[b][0] : boneIndex(s.obj, mirrored(kRingBone[b]).c_str());
     for (const char* name : kHip) {
         const bool middle = strstr(name, "_l_") == nullptr;
-        float rc[shape::kNW] = {};
+        float rc[shape::kNW] = {}, brc[shape::kBNW];
         for (int u = 0; u < shape::kNW; ++u) rc[u] = !strcmp(shape::kWays[u].bone, name) ? 1.f : 0.f;
+        bwaysOf(name, brc);
         const shape::Field f = shape::butt(name, v);
-        add(boneIndex(s.obj, name), f, middle ? 0.f : 1.f, nullptr, rc);
-        if (!middle) add(boneIndex(s.obj, mirrored(name).c_str()), f, -1.f, nullptr, rc);
+        add(boneIndex(s.obj, name), f, middle ? 0.f : 1.f, nullptr, rc, brc);
+        if (!middle) add(boneIndex(s.obj, mirrored(name).c_str()), f, -1.f, nullptr, rc, brc);
+    }
+    // (0.71.6) the skin of the lower belly: Belly Under, and its part in Belly Under Round
+    for (const char* name : {"bm_stomach_low", "bm_stomach_l_low", "bm_stomach", "bm_pelvisfront"}) {
+        const bool middle = strstr(name, "_l_") == nullptr;
+        float brc[shape::kBNW];
+        bwaysOf(name, brc);
+        const shape::Field f = shape::belly(name, v);
+        add(boneIndex(s.obj, name), f, middle ? 0.f : 1.f, nullptr, nullptr, brc);
+        if (!middle) add(boneIndex(s.obj, mirrored(name).c_str()), f, -1.f, nullptr, nullptr, brc);
     }
     // the bones the hip's skin hangs on, each after its parents, for the rounding
-    if (k.round > 0 && swing) {
+    if ((k.round > 0 || k.bround > 0 || k.cover) && swing) {
         bool ok = true;
         auto chain = [&](auto& self, int bone, int ring, int deep) -> int {
             for (int i = 0; i < k.nr; ++i) if (k.r[i].bone == bone) { if (ring >= 0) k.r[i].ring = ring; return i; }
@@ -6692,7 +6762,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                         const float d[3] = {0.001f * q.at[0] - o[4], 0.001f * q.at[1] - o[5], 0.001f * q.at[2] - o[6]}, back[4] = {-o[0], -o[1], -o[2], o[3]};
                         rotate(back, d, k.skinAt[r][c][b]);
                     }
-            k.rounder = &rounders[who];
+            k.rounder = &rounders[who], k.brounder = &brounders[who];
         } else { static bool said = false; if (!said) said = true, logf("hip round: %s's skeleton has not all the bones for it", whoName(who)); }
     }
     // the breasts
@@ -6743,17 +6813,49 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                 if (!shape::around(k.skin, o + 4, weight)) continue;
                 const float side = std::fabs(o[4]) < 0.03f ? 0.f : o[4] > 0 ? 1.f : -1.f;
                 std::vector<Part> parts;
-                float rc[shape::kNW] = {};
+                float rc[shape::kNW] = {}, brc[shape::kBNW] = {};
                 for (int b = 0; b < kRingBones; ++b) {
                     if (weight[b] <= 0) continue;
-                    const shape::Field g = shape::butt(kRingBone[b], v);
+                    const shape::Field g = shape::ring(kRingBone[b], v);
                     for (int h = 0; h < 2; ++h) {  // (the middle of the back: half of either side)
                         const float w = side == 0 ? 0.5f : (h == 0) == (side > 0) ? 1.f : 0.f;
                         if (w > 0) parts.push_back({ringAt[b][h], g, ringMid[b] ? 0.f : h ? -1.f : 1.f, weight[b] * w, {side == 0 ? 0.f : o[4], o[5], o[6]}, kClothSize[0]});
                     }
                     for (int u = 0; u < shape::kNW; ++u) if (!strcmp(shape::kWays[u].bone, kRingBone[b])) rc[u] += weight[b];
+                    for (int u = 0; u < shape::kBNW; ++u) if (!strcmp(shape::kBWays[u].bone, kRingBone[b])) brc[u] += weight[b];
                 }
-                add(bone, shape::Field{}, side, &parts, rc), ++hips;
+                add(bone, shape::Field{}, side, &parts, rc, brc), ++hips;
+                // (0.71.9) over the front of the belly and below it: the points of the skin there, for Clothes Cover Belly
+                if (k.cover && k.nx && k.x[k.nx - 1].bone == bone && o[5] < -0.04f && o[6] > -0.17f && o[6] < 0.06f && std::fabs(o[4]) < 0.17f) {
+                    Shp& e = k.x[k.nx - 1];
+                    struct Near { float w; int r, c; } best[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+                    for (int r = 0; r < 4; ++r)
+                        for (int c = 0; c < 3; ++c) {
+                            const RingPoint& q = k.skin[r][c];
+                            const float dx = std::fabs(o[4]) - q.at[0] * 0.001f, dy = o[5] - q.at[1] * 0.001f, dz = o[6] - q.at[2] * 0.001f, l2 = dx * dx + dy * dy + dz * dz;
+                            const float wt = std::exp(-l2 / (0.035f * 0.035f));
+                            int at = 0;
+                            for (int i = 1; i < 4; ++i) if (best[i].w < best[at].w) at = i;
+                            if (wt > best[at].w) best[at] = {wt, r, c};
+                        }
+                    float all = 0, nn[2] = {};
+                    for (const Near& b : best) all += b.w;
+                    float l[12], p[7];
+                    if (all > 0.05f && recOf(bone, l) && restOf(s, parentOf(s, bone), p)) {
+                        for (const Near& b : best) {
+                            if (b.w <= 0) continue;
+                            float m[2];
+                            shape::outward(k.skin[b.r][b.c], m);
+                            e.fr[e.nf] = int8_t(b.r), e.fc[e.nf] = int8_t(b.c), e.fw[e.nf] = b.w / all, ++e.nf;
+                            nn[0] += m[0] * b.w / all, nn[1] += m[1] * b.w / all;
+                        }
+                        const float back[4] = {-p[0], -p[1], -p[2], p[3]}, way[3] = {side > 0 ? nn[0] : side < 0 ? -nn[0] : 0.f, nn[1], 0.f};
+                        rotate(back, way, e.nOut);
+                        const float nl = std::sqrt(e.nOut[0] * e.nOut[0] + e.nOut[1] * e.nOut[1] + e.nOut[2] * e.nOut[2]);
+                        if (nl > 0.1f) { for (float& q : e.nOut) q /= nl; memcpy(e.loc0, l + 4, 12); }
+                        else e.nf = 0;
+                    }
+                }
             } else if (has[0] && has[1] && (in("gm_bra_") || in("spine3_") || in("spine4_") || in("spine5_") || in("armpit"))) {
                 if (!restOf(s, bone, o) || o[5] > 0.02f) continue;  // (not the back)
                 const bool middle = std::fabs(o[4]) < 0.02f;
@@ -6879,7 +6981,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     }
     int body = 0;  // (the clothes' bones may be there before the body's)
     for (int i = 0; i < k.nx; ++i) body += k.x[i].own;
-    if (body < 10 || (k.round > 0 && swing && !k.rounder)) {  // the skeleton is still being put together (the game dresses her): look again soon
+    if (body < 10 || ((k.round > 0 || k.bround > 0) && swing && !k.rounder)) {  // the skeleton is still being put together (the game dresses her): look again soon
         g_halfBuilt = true;
         return;
     }
@@ -7004,10 +7106,10 @@ void addBelly(const Skel& s, SkelSet& k, const BellyMove& m, Swing* swing) {
     }
     eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) {
         char text[32];
-        float share = 0, mix = 0;
+        float share = 0, mix = 0, lag = 1;
         if (!boneName(list, text, sizeof text) || !garmentName(text)) return;
         for (uint32_t j = 0; j < n && first + j < s.count; ++j)
-            if (boneName(list + size_t(j) * 0x50, text, sizeof text) && wobShare(text, share, mix)) add(int(first + j), share, mix);
+            if (boneName(list + size_t(j) * 0x50, text, sizeof text) && wobShare(text, share, mix, lag)) { const int had = k.nw; add(int(first + j), share, mix); if (k.nw > had) k.w[had].cloth = true, k.w[had].lag = lag; }
     });
 }
 
@@ -7413,18 +7515,15 @@ struct Bound {
     uint64_t sig;
     int who, stage;
     bool operator==(const Bound& o) const { return who == o.who && stage == o.stage && ped == o.ped && skel == o.skel && count == o.count && sig == o.sig; }
-    bool operator!=(const Bound& o) const { return !(*this == o); }
 };
 std::vector<Bound> g_bound;
 double g_retired[3] = {-1, -1, -1};  // when each set stopped being the one in use
 double g_checkAt = 0, g_bindAt = -1, g_refreshAt = 0, g_sayAt = -1, g_settleUntil = 0;
-int g_ents = -1;
 bool g_saidFault = false;
 
 void unbind() {
     if (Set* was = g_live.exchange(nullptr)) g_retired[was - g_sets] = g_now;
     g_bound.clear();
-    g_ents = -1;
     g_want[0] = -1, g_want[1] = g_want[2] = 0;
     g_said[0].clear(), g_said[1].clear();
     g_dressed = {};
@@ -7483,20 +7582,39 @@ void tick(std::vector<Want> peds) {
     if (dressed) g_twinScanAt = std::min(g_twinScanAt, g_now);
     if (g_now >= g_checkAt || again || dressed || fresh) {  // a skeleton changes with a load, a model change, other clothes
         g_checkAt = g_now + 0.25;
+        // (0.71.4) how long each step of binding takes, for the log when it's slow (it was 13 ms every 45 s)
+        enum { kOpen, kWorn, kGarm, kLife, kBelly, kShape, kSpan, kBobs, kKeep, kSteps };
+        static const char* const kStep[kSteps] = {"skeletons", "what they wear", "garments and skin", "body movement", "belly", "shape", "span and front", "bobs", "carried over"};
+        double took[kSteps] = {};
+        double mark = realNow();
+        const double began = mark;
+        auto lap = [&](int i) { const double n = realNow(); took[i] += n - mark; mark = n; };
         std::vector<Bound> now;
         for (const Want& p : peds) {
             Skel s;
             if (now.size() < size_t(kSkels) && openSkel(p.ped, s)) now.push_back({p.ped, s.obj, s.n, s.count, s.sig, p.who, p.stage});
         }
+        lap(kOpen);
         if (now != g_bound) again = true;
         static int muscle[2] = {-1, -1};  // (the arms' gap goes by it)
         for (int w = 0; w < 2; ++w) if (muscle[w] != g_st[w].muscle) muscle[w] = g_st[w].muscle, again = true;
+        const bool changed = again;
         // Bound again anyway now and then: every 3 s for a while after a change (clothes come in late, and what they are is
         // known later still), then every 15 s (0.30.8; every 3 s before).
         if (again) g_settleUntil = g_now + 12.0;
         if (g_now >= g_refreshAt) again = true;
         if (again) g_refreshAt = g_now + (g_now < g_settleUntil ? 3.0 : 45.0);
         if (!again) return;
+        // (0.71.4) Only the 45 s look again, nothing changed and what each wears the same as when bound: nothing to read again.
+        static uint64_t wornSig = 0;
+        static int skipped = 0, bindN = 0;
+        uint64_t sig = 1469598103934665603ull;
+        for (const Bound& b : now) {
+            sig = (sig ^ b.ped) * 1099511628211ull;
+            for (const WornItem& w : wornBy(b.ped)) sig = (sig ^ (uint64_t(w.item) << 32 | w.cat)) * 1099511628211ull;
+        }
+        lap(kWorn);
+        if (!changed && !dressed && !fresh && !g_halfBuilt && g_now >= g_settleUntil && sig == wornSig) { ++skipped; return; }
         if (g_now - g_retired[g_next] < 0.1) return;  // a set a pose thread may still read is never the one refilled
         // what she wears is known a little later than its bones; and a skeleton read too early is read again
         if (dressed || fresh) g_refreshAt = g_now + 0.3;
@@ -7540,29 +7658,36 @@ void tick(std::vector<Want> peds) {
                     e.arm = true, e.bone = bone, e.side = b[5] == 'l' ? 1.f : -1.f, e.fore = boneIndex(s.obj, b[5] == 'l' ? "skel_l_forearm" : "skel_r_forearm");
                     memcpy(e.t0, r + 4, 12);
                 }
+            lap(kOpen);
             Dressed& d = dress[pk.who];
             d = dressedAs(s, wornBy(pk.ped));
             stages[pk.who] = pk.stage;
             if (pk.who == played) g_dressed = d;  // the Clothes page
             if (d.love > 0) g_love[pk.ped] = d.love;
             if (pk.who == played && g_listAsk.exchange(false)) listDrawn(s, pk.ped);
+            lap(kWorn);
             addGarments(s, d, k), addSkin(s, d, k);
             if (k.shoulder != 0) addShoulders(s, k);
+            lap(kGarm);
             // The played body alone, not a double of it (0.34.3): the lean, the steps, the breath and the body's movement are kept once. With the
             // wardrobe's or a scene's double posed in turn with her, one body's feet were taken for the other's and the torso shook.
             k.played = pk.who == played && pk.ped == g_main.ped;
             k.life = pk.who == played ? lifeOf(s.obj, pk.ped, skels) : nullptr;
+            lap(kLife);
             addBelly(s, k, stageBelly(pk.who, pk.stage), swingOf(s.obj, skels, before));
-            const bool me = pk.who == played;
+            lap(kBelly);
             addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing,
                      pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{});
+            lap(kShape);
             addSpan(s, k, pk.who == LUCIA && pk.stage > kVanillaMax && g_body[pk.who].s.ok ? partFor(pk.who, pk.stage) : 0.f);
             addFront(s, k, wornBy(pk.ped));
             bool loose = false;
             for (int l : {int(TOP), int(BOTTOM)})
                 for (const char* p : {"dress", "shirtdress", "skirt", "towel"}) loose = loose || starts(kindOf(d.owner[l]), p);
             k.whom = pk.who == JASON ? 0 : 1;
+            lap(kSpan);
             addBobs(s, k, stagePhys(pk.who, pk.stage, &ShapeFile::chest), stagePhys(pk.who, pk.stage, &ShapeFile::butt), stageLimbs(pk.who, pk.stage), swingOf(s.obj, skels), loose, partOf(pk.stage));
+            lap(kBobs);
             if (live)  // what the pose threads saw so far stays (a bone that isn't set again holds our last value)
                 for (int i = 0; i < live->ns; ++i) {
                     const SkelSet& o = live->s[i];
@@ -7595,8 +7720,23 @@ void tick(std::vector<Want> peds) {
                             if (o.b[f].bone == k.b[j].bone && o.b[f].bone < same) { k.b[j].t = o.b[f].t; break; }
                 }
             ents += k.n;
+            lap(kKeep);
         }
         g_live.store(S, std::memory_order_release);
+        wornSig = sig, ++bindN;
+        if (const double all = (realNow() - began) * 1000.0; all > 4.0) {
+            static int told = 0;
+            if (told < 60) {
+                ++told;
+                char line[512];
+                int at = snprintf(line, sizeof line, "bones: bound in %.1f ms (%s; %d skeleton%s, %d bones; bound %d times, %d looks again skipped):", all,
+                                  changed ? "a change" : dressed || fresh ? "clothes" : g_now < g_settleUntil ? "settling after a change" : "the 45 s look again",
+                                  S->ns, S->ns == 1 ? "" : "s", ents, bindN, skipped);
+                for (int i = 0; i < kSteps; ++i)
+                    if (took[i] * 1000.0 >= 0.2 && at > 0 && at < int(sizeof line)) at += snprintf(line + at, sizeof line - at, " %s %.1f,", kStep[i], took[i] * 1000.0);
+                logf("%s", line);
+            }
+        }
         if (live) g_retired[live - g_sets] = g_now;
         if (g_halfBuilt && g_now < g_dressedUntil) g_refreshAt = std::min(g_refreshAt, g_now + 0.1);
         static int dressLogs = 0;
@@ -7630,7 +7770,6 @@ void tick(std::vector<Want> peds) {
             forgetOwners(keep, nk);
         }
         g_bound = now;
-        g_ents = ents;
     }
     if (g_sayAt > 0 && g_now >= g_sayAt) {
         g_sayAt = -1;
@@ -7892,17 +8031,24 @@ void sceneTick(const Ped& me, bool there) {
     static int logs = 0, why = 0;
     static bool animBad = false;
     int now = 0;
-    g_sceneBlack = CAM::IS_SCREEN_FADED_OUT() != FALSE;
-    if (g_sceneBlack || CAM::IS_SCREEN_FADING_OUT()) now |= 1;
-    if (STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) now |= 2;
+    // (0.71.4) The game says nothing when a scene starts, so it is looked for; outside one, only the camera every frame (it tells the cut
+    // nearly always), the fade, the switch and the animated scene four times a second (they last much longer). In one: all, every frame.
+    static double fullAt = 0;
+    const bool full = g_scene || g_now >= fullAt;
+    if (full) fullAt = g_now + 0.25;
+    if (full) {
+        g_sceneBlack = CAM::IS_SCREEN_FADED_OUT() != FALSE;
+        if (g_sceneBlack || CAM::IS_SCREEN_FADING_OUT()) now |= 1;
+        if (STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) now |= 2;
+    }
     if (there) {
         if (!CAM::IS_GAMEPLAY_CAM_RENDERING() && !CAM::IS_CINEMATIC_CAM_RENDERING()) now |= 4;
-        if (!animBad && fx::sceneMayBe() && ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE(me, 0, Entity{})) now |= 8;
+        if (full && !animBad && fx::sceneMayBe() && ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE(me, 0, Entity{})) now |= 8;
         // the last one isn't documented: if it says so while the player walks about freely, it means something else
         if (now == 8 && fx::moveInput() && ENTITY::GET_ENTITY_SPEED(me) > 0.8f) {
             if (walked < 0) walked = g_now;
             else if (g_now - walked > 2.0) animBad = true, now = 0, logf("scene: the game's answer for animated scenes is no use: left out");
-        } else if (now != 8) walked = -1;
+        } else if (full && now != 8) walked = -1;  // (between the full looks the animated scene isn't asked)
     }
     if (now) {
         seen = g_now, why |= now;
@@ -7991,6 +8137,8 @@ void motionTick(const Ped& me, bool there, float dt) {
     }
     static double hipAt = 0;
     static int hipLogs = 0;
+    { static double coverAt = 0; static int coverLogs = 0;
+      if (g_now >= coverAt && coverLogs < 20 && g_covered.load() > 0.001f) coverAt = g_now + 20.0, ++coverLogs, logf("cover belly: a garment taken out over the belly by up to %.1f mm (the skin below it %.1f mm out, the garment itself %.1f mm)", g_covered.exchange(0.f) * 1000.f, g_coverSkin.load() * 1000.f, g_coverNow.load() * 1000.f); }
     if (g_now >= hipAt && hipLogs < 20 && g_hipIn.load() != 0) hipAt = g_now + 20.0, ++hipLogs, logf("hip round: the side of the hip is %.1f cm out, its bone taken %.1f cm", g_hipOut.load() * 100, g_hipIn.exchange(0.f) * 100);
     static double buttAt = 0;
     static int buttLogs = 0;
@@ -8168,12 +8316,28 @@ void tickBody(void*, double dt) {
         }
     } parts;
     sceneTick(me, who >= 0 && ped);
+    // (0.71.0) Quiet: a scene (a cutscene, a fade, a switch, the game's own camera as in the wardrobe or a salon) or a double of the
+    // character (the wardrobe's preview). Our pose changes rest: the arms' angles, arms and legs, the lean, waddle and posture, the hiccup
+    // and the easing, and none of them goes into the copies the hair is worked from: the doubles never had them, which made the hair and
+    // the animation hitch. The physics, the shape and everything else go on. It starts and ends at the camera's cut.
+    {
+        const bool q = g_enabled && (g_scene || !g_twins.empty());
+        static bool was = false;
+        static int told = 0;
+        if (q != was) {
+            cfit::g_poseQuiet.store(q);
+            if (told++ < 80) logf("quiet: %s (%s)", q ? "a scene or the wardrobe: our pose changes rest, the physics go on" : "gameplay again: our pose changes back",
+                                  g_scene ? "scene" : !g_twins.empty() ? "a double of the character" : "none");
+            was = q;
+        }
+    }
     for (int w = 0; w < 2; ++w)
         if (g_stageDue[w] && (!g_scene || g_sceneBlack)) g_stageDue[w] = false, life::toStage(w);
     editTick(who >= 0 && ped ? who : -1);
-    if (!stands) cfit::motionTick(me, who >= 0 && ped, float(dt)), fx::tick(me, who >= 0 && ped ? who : -1, dt);  // (0.52.0: in the photo mode nothing goes on)
+    if (!stands && g_enabled) cfit::motionTick(me, who >= 0 && ped, float(dt));  // (0.71.4: Enabled off: nothing of ours)
+    if (!stands) fx::tick(me, who >= 0 && ped ? who : -1, dt);  // (with Enabled off it lets go of everything; only the read-only probes look on)  // (0.52.0: in the photo mode nothing goes on)  // (0.52.0: in the photo mode nothing goes on)
     parts.mark(0);
-    if (who >= 0 && ped) fx::shop::tick(me, who, g_loadedSlot, life::g_day, std::max(0, std::min(23, int(CLOCK::GET_CLOCK_HOURS()))), g_enabled && g_profile == 0 && gameOk() && !stands, g_scene);
+    if (who >= 0 && ped && g_enabled) fx::shop::tick(me, who, g_loadedSlot, life::g_day, std::max(0, std::min(23, int(CLOCK::GET_CLOCK_HOURS()))), g_enabled && g_profile == 0 && gameOk() && !stands, g_scene);
     if (who >= 0 && ped && g_enabled && g_profile == 0 && gameOk() && !stands) {  // (0.61.0) perks, once a second
         static double next = 0;
         if (g_now >= next) {
@@ -8191,7 +8355,8 @@ void tickBody(void*, double dt) {
         }
     }
     fx::food::priceTick(g_now, g_enabled && g_profile == 0 && gameOk());
-    if (!stands) life::tick(who >= 0 && ped ? who : -1), life::chartTick();
+    if (!g_enabled) life::pause();  // (0.71.4) weight, hunger, the game's balance, notices: all rest
+    else if (!stands) life::tick(who >= 0 && ped ? who : -1), life::chartTick();
     parts.mark(1);
     if (who < 0 || !ped) {
         cfit::tick({});
@@ -8314,7 +8479,6 @@ void tickBody(void*, double dt) {
 //  Menu
 // ============================================================================================
 int menuWho() { return g_pedWho >= 0 ? g_pedWho : LUCIA; }
-KeroItem g_previewItem = 0;
 
 void txtWho(void*, char* o, uint32_t n) { snprintf(o, n, "%s", g_pedWho < 0 ? "not Jason or Lucia" : whoName(g_pedWho)); }
 void txtOther(void*, char* o, uint32_t n) {
@@ -8721,6 +8885,8 @@ void makeParts(int who) {
     ours(2, shape::B_UPH, "Butt Upper Height", "The upper half reaches higher. Below 0: lower.");
     ours(2, shape::B_LOWH, "Butt Bottom Height", "The lower half hangs lower. Below 0: higher.");
     ours(2, shape::H_ROUND, "Hip Round", "Large hips get an edge at the side: this spreads it over the waist and the thigh until it is a curve. 0: as it is.");
+    ours(1, shape::BL_UNDER, "Belly Under", "The lower belly fuller and hanging lower, its underside further ahead, more with every stage. Clothes go along. Below 0: less. 0: as it is.");
+    ours(1, shape::BL_ROUND, "Belly Under Round", "Smooths the edge along the bottom of the belly and its lower sides, over the groin and the top of the thighs, until it is a curve. 0: as it is.");
     if (who == LUCIA)
         for (int i = 0; i < 2; ++i) {
             const int o = i ? shape::R_FAT - shape::L_FAT : 0;
@@ -8819,7 +8985,7 @@ void onReload(void*) {
     cfit::g_fits.clear();
     cfit::loadFits(), cfit::loadRooms(), g_roomShown = "?";
     cfit::g_fitsDirty = false, ++cfit::g_version;
-    fx::loadCfg(), fx::food::loadOwn(), fx::perk::load();
+    fx::loadCfg(), fx::food::loadOwn(), fx::food::loadPts(), fx::perk::load();
     notifyf("Living Large: settings files reloaded");
 }
 void onEffectsOff(void*, const KeroEventV1*) {
@@ -8945,7 +9111,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.70.0");
+    snprintf(out->version, sizeof out->version, "0.71.12");
     return KEROSENE_OK;
 }
 
@@ -8964,7 +9130,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     cfit::loadRooms();
     fx::loadCfg();
     life::loadLife();
-    fx::loadMood(), fx::food::loadOwn(), fx::shop::loadVisits(), fx::perk::load();
+    fx::loadMood(), fx::food::loadOwn(), fx::food::loadPts(), fx::shop::loadVisits(), fx::perk::load();
 
     g_api = api = menu::begin(api);  // (rows are noted, and put on their pages at the end)
     const KeroMenu page = api->menu_create(c, "Living Large");
@@ -9017,12 +9183,19 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                         [](void*, int32_t on) { cfit::g_shell = on != 0, cfit::g_refreshAt = 0, cfit::g_checkAt = 0; }, nullptr);
     const KeroItem fh = api->add_float(c, page, "Clothes Follow Hips", "The same for the hips and the butt.", 100.f, 0.f, 200.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_followHips.store(std::isfinite(v) ? std::max(0.f, std::min(200.f, v)) * 0.01f : 1.f); }, nullptr);
+    const KeroItem cb = api->add_float(c, page, "Clothes Cover Belly", "Clothes below and over the front of the belly (trousers' waist, a top's hem) are kept outside its skin "
+                                       "at every stage: how far out they sit there, against how far the skin has come out. 100: as far, and a little more. Raise it when the belly still comes "
+                                       "through, lower it when they stand off. 0: off.", 100.f, 0.f, 300.f, 10.f, "%.0f%%",
+                                       [](void*, float v) { cfit::g_cover.store(std::isfinite(v) ? std::max(0.f, std::min(300.f, v)) * 0.01f : 1.f), cfit::g_refreshAt = 0, cfit::g_checkAt = 0; }, nullptr);
+    const KeroItem fw = api->add_float(c, page, "Clothes Follow Belly Swing", "How far the clothes over the belly go with its swing, as the skin below them goes. Raise it when the belly comes "
+                                       "through a waistband or a hem as she walks or runs; lower it when they stand off. 0: they don't swing.", 100.f, 0.f, 150.f, 5.f, "%.0f%%",
+                                       [](void*, float v) { cfit::g_followSwing.store(std::isfinite(v) ? std::max(0.f, std::min(150.f, v)) * 0.01f : 1.f); }, nullptr);
     const KeroItem rb = api->add_float(c, page, "Clothes Room Behind", "Centimetres of room between the butt and the clothes over it, at Max; half at the first stages. All of it for dresses and skirts, "
                                        "less for tops and trousers. More if skin comes through, less if clothes stand off. Needs Body Physics.", 1.f, 0.f, 5.f, 0.1f, "%.1f cm",
                                        [](void*, float v) { cfit::g_behind.store(std::isfinite(v) ? std::max(0.f, std::min(5.f, v)) * 0.01f : 0.01f); }, nullptr);
     const KeroItem hp = api->add_toggle(c, page, "Arms Avoid Hips", "Each arm is pushed softly off its own hip, butt and thigh when they come too close. How close they may come: "
                                         "Body Shapes. Needs Clothes Fit on.", 1, onHips, nullptr);
-    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, rb, hp}) api->item_set_saved(c, i, 1);
+    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, cb, fw, rb, hp}) api->item_set_saved(c, i, 1);
     fx::makePage(c, page);
     life::makeScale(c, page);
     life::makePage(c, page);
@@ -9080,7 +9253,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_toggle(c, tools, "Preview", "Show the stage below instead of the real one (nothing is saved).", 0, onPreview, nullptr);
     static const char* names[kStages];
     for (int i = 0; i < kStages; ++i) names[i] = kStageName[i];
-    g_previewItem = api->add_list(c, tools, "Preview Stage", "The stage shown while Preview is on.", names, kStages, 0, onPreviewStage, nullptr);
+    api->add_list(c, tools, "Preview Stage", "The stage shown while Preview is on.", names, kStages, 0, onPreviewStage, nullptr);
     static const char* const kPast[] = {"Off", "+50%", "+100%", "+150%"};
     api->add_list(c, tools, "Preview Past Max", "A test for Morbidly Obese: the body at Max and this much past it, nothing saved. Fat keeps growing the way the body at Max "
                   "and Where Weight Goes send it; shapes grow at half the rate; where things sit and muscle stay; the face grows up to 30%, the swing 25%. Off: back.",
@@ -9097,7 +9270,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.70.0 started (data: %s)", dir);
+    logf("Living Large 0.71.12 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

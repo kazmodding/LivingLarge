@@ -23,10 +23,75 @@ float kcal(const FoodRow& r) {
     const auto it = g_own.find(r.key);
     return it != g_own.end() ? float(it->second) : std::round(float(r.kcal) * kTableBy);
 }
+// (0.71.1) The same food again: the game keeps it in the hands from one to the next, so the item alone can't tell them apart. How many
+// of it the inventory holds can: one fewer is another one taken. g_next: a new one is on its way, its first bite counts in full.
+int g_have = -1;            // how many of g_item the inventory holds; -1: not known
+bool g_next = false;
+// (0.71.3) By the bites: the game's points one of an item brings, learned (food-points.ini). When the points since it was counted reach
+// that, the next bite is another one. Both hands: one item fewer held is another one started too. g_hands: how many are held now.
+std::map<uint32_t, float> g_pts = {{0x4406FED0u, 5.0f}, {0x63D38F18u, 20.0f}};  // (apple, candy bar: from the logs of 2026-12-22)
+int g_hands = 0, g_handsMost = 0;
+void savePts() {
+    std::ofstream f(g_dir + "food-points.ini");
+    f << "; Living Large: the game's hunger points one of each food or drink brings, learned while eating (item id = points)\n";
+    for (const auto& [id, p] : g_pts) { char b[48]; snprintf(b, sizeof b, "%08X=%.2f\n", id, p); f << b; }
+}
+void loadPts() {
+    for (const auto& [k, v] : readIni(g_dir + "food-points.ini")) {
+        const uint32_t id = uint32_t(strtoul(k.c_str(), nullptr, 16));
+        const float p = float(atof(v.c_str()));
+        if (id && p > 0.05f && p < 400.f) g_pts[id] = p;
+    }
+}
+void learnPts(uint32_t id, float p, const char* how) {  // one whole item's points; the least seen (two together would be more)
+    if (!id || !(p > 0.05f) || p > 400.f) return;
+    const auto it = g_pts.find(id);
+    if (it != g_pts.end() && it->second <= p + 0.05f) return;
+    g_pts[id] = p;
+    logf("food: %08X brings %.2f of the game's points, one of it (%s)", id, p, how);
+    savePts();
+}
+int haveOf(uint32_t id) {
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    if (!me.valid()) return -1;
+    const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(me);
+    if (inv == 0 || inv == -1) return -1;  // (ids below 0 are real ones: Kerosene's carry.cpp)
+    const int n = INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, Hash(id), FALSE);
+    return n >= 0 && n < 100000 ? n : -1;
+}
 void inHand(uint32_t id, double now) {  // called about twice a second while something is in their hands
     if (!id) return;
-    if (id != g_item || now - g_itemAt > 1.4) ++g_itemRun;
-    g_item = id, g_itemAt = now;
+    const bool fresh = id != g_item || now - g_itemAt > 1.4;
+    if (fresh) ++g_itemRun, g_next = false;
+    const int have = haveOf(id);
+    {  // (0.71.3) both hands
+        const Ped p = PLAYER::PLAYER_PED_ID();
+        const uint32_t other = p.valid() ? uint32_t(TASK::GET_ITEM_INTERACTION_ITEM_ID(p, FALSE)) : 0;
+        const int hands = 1 + (other != 0 && other != id ? 1 : 0) + (other == id ? 1 : 0);
+        static uint32_t saidOther = 1;
+        static int toldH = 0;
+        if (fresh) g_handsMost = 0;
+        if (other != saidOther || hands != g_hands) {
+            if (toldH < 80) ++toldH, logf("food: in the hands %08X, the other call %08X: %d held%s", id, other, hands, !fresh && hands < g_hands ? ": one done, the next one is another" : "");
+            saidOther = other;
+        }
+        if (!fresh && hands < g_hands) g_next = true;
+        g_hands = hands, g_handsMost = std::max(g_handsMost, hands);
+    }
+    // the thing in the hand itself, a new one for each taken out: what tells when the inventory can't (it may be changed for a bitten one)
+    static Entity prop;
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    const Entity held = me.valid() ? Entity(TASK::_GET_ITEM_INTERACTION_ENTITY_FROM_PED(me, Hash(id))) : Entity{};
+    const bool fewer = !fresh && have >= 0 && g_have >= 0 && have < g_have;
+    const bool other = !fresh && held.valid() && prop.valid() && held != prop;
+    static int told = 0;
+    if (have != g_have || fresh || (held.valid() && held != prop)) {
+        if (told < 80) ++told, logf("food: %08X in the hands (thing %llX:%llX), %d in the inventory%s%s", id, (unsigned long long)held.a, (unsigned long long)held.b, have,
+                                    fewer ? ": another one taken" : "", other ? ": another thing in the hand" : "");
+    }
+    if (fewer) g_next = true;  // (0.71.3: the thing in the hand stayed the same from one to the other: only logged)
+    if (held.valid()) prop = held;
+    g_have = have, g_item = id, g_itemAt = now;
 }
 const char* tasteName(int t) {
     switch (t) {

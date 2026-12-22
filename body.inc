@@ -3,7 +3,7 @@
 // ---- gestures and gaze ------------------------------------------------------------------------------------------------------------
 namespace arms = cfit::arms;
 int g_armCarry = 100;      // percent: how a walking arm is carried
-int g_gest = 100, g_gaze = 100, g_handGap = 0;  // percent, percent, millimetres
+int g_gest = 100, g_gaze = 100;  // percent, percent
 double g_pickNow = -1;        // a gesture asked for by the menu
 int g_pickWhat = 0;
 struct Hands { int what = 0, side = 0, under = 0; double from = 0, until = -1, next = -1, still = -1, sit = -1; int knocks = 0; float ahead = 0, tilt = 0, yaw = 0, down = 0; } g_hands;
@@ -65,7 +65,6 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
         if (what > 0 && what < 8 && said[what] < 6 && std::abs(cfit::g_fitHow[0].load() - was[what]) > 4)
             ++said[what], was[what] = cfit::g_fitHow[0].load(), logf("hands: laid on the body (%d): it stands %d mm out there, %d mm past the old place; palm lifted %d mm, %d deg further round, wrist bent %d deg, fingers bent %d deg", what, was[what], cfit::g_fitHow[1].load(), cfit::g_fitHow[2].load(), cfit::g_fitHow[3].load(), cfit::g_fitHow[4].load(), cfit::g_fitHow[5].load());
     }
-    cfit::g_handRoom.store(float(g_handGap) * 0.001f, std::memory_order_relaxed);
     {   // walking (0.38.0): a hand on the sore back; up the stairs, hands on the thighs. No phone, weapon or thing in the hand
         static bool free = false;
         static double look = 0, since = 0;
@@ -550,7 +549,6 @@ void onFoodName(void*, const char* text) {
     g_foods[g_lastItem].name = t, saveMood();
     notifyf("Living Large: that is called %s now", t.c_str());
 }
-KeroMenu g_moodPage = 0;
 void txtSeat(void*, char* o, uint32_t n) {
     if (g_run.seated != 1 || !g_cabin.model) return (void)snprintf(o, n, "not in one");
     const auto& r = g_rides[moodWho(g_run.who)];
@@ -571,7 +569,6 @@ void makeMood(void* c, KeroMenu main) {
                     "Low or tired: slower (most in the morning after a bad night), short of breath, more cravings and stumbles, jokes sting more.", txtMoodFx, nullptr);
     g_api->add_info(c, page, "Last Night", "How well they slept: the hours (7 to 10 is best), snoring (the heavier, the likelier), a heavy meal or hunger at bedtime, "
                     "the mood and strain then, sore feet, their own bed or not. It wears off over the day.", txtNight, nullptr);
-    g_moodPage = page;
     g_api->add_header(c, page, "Food");
     g_api->add_info(c, page, "Favourite Food", "Found by itself when they have had the same thing three times, or chosen with the button below. It lifts the mood, most of all during a craving.", txtFav, nullptr);
     g_api->add_info(c, page, "Craving", "Now and then they want something: the favourite, or something sweet, salty, fried, fresh and so on, by the time of day. Eating it lifts the mood, more the longer they waited; other food only takes the edge off. Holding out costs a little.", txtCrave, nullptr);
@@ -705,9 +702,8 @@ void makeMood(void* c, KeroMenu main) {
 }
 
 // ---- the status icons' page
-KeroMenu g_statusPage = 0;
 void makeStatus(void* c, KeroMenu main) {
-    const KeroMenu page = g_statusPage = g_api->menu_create(c, "Living Large Status Icons");
+    const KeroMenu page = g_api->menu_create(c, "Living Large Status Icons");
     g_api->add_link(c, main, "Status Icons", "Small pictures on the screen for weight, food, mood, sore feet, chafing, tight clothes and the rest: what shows, where, how large.", page);
     static const char* const kShow[] = {"Off", "When They Matter", "Main Ones Always", "All Always"};
     static const char* const kNames[] = {"Never", "On a Change", "Always"};

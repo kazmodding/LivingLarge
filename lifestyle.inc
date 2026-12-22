@@ -326,6 +326,11 @@ void tick(int who) {
     gradualTick();
     if (g_lifeDirty && g_now >= g_saveAt) saveLife(), g_saveAt = g_now + 30.0;
 }
+// (0.71.4) Enabled off: nothing of the lifestyle goes on, and the clocks start again from now when it's back (no time made up at once).
+void pause() {
+    g_balance = NAN, g_lastMinute = -1, g_lastHour = -1, g_useSeconds = 0;
+    if (g_lifeDirty) saveLife(), g_saveAt = g_now + 30.0;
+}
 
 // ---- the mobility scooter (Tools) -------------------------------------------------------------------------------------
 uint64_t g_scooter[2] = {};
@@ -426,9 +431,8 @@ void onConditionReset(void*) {
     notifyf("Living Large: %s's conditioning back to %.0f (from the game's muscle level)", whoName(w), cond(w));
 }
 
-KeroMenu g_lifePage = 0;
 void makePage(void* c, KeroMenu main) {
-    const KeroMenu page = g_lifePage = g_api->menu_create(c, "Living Large Lifestyle");
+    const KeroMenu page = g_api->menu_create(c, "Living Large Lifestyle");
     g_api->add_link(c, main, "Lifestyle", "Conditioning, the day's activity burn, goals and the journal.", page);
     g_api->add_info(c, page, "Conditioning", "Fitness 0-100: sprinting, running, swimming, climbing and cycling build it (up to 6 points a day, a little slower the "
                     "fitter you are); a day with almost no effort takes 3 off. It eases the debuffs and adds to the buffs. Kept per save slot.", txtCond, nullptr);

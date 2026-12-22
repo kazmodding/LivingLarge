@@ -8,6 +8,59 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
+## 0.71.12 (built 2026-12-22, not installed yet)
+- Dead code out, nothing changes in the game (about 70 lines): six functions nothing called, the value Hand Distance still sent (always 0 since its row went in 0.67.0), bodycheck.force (read from effects.ini, unused since 0.67.0; the line in effects.ini is now skipped), a test clock nothing set, and values that were written but never read.
+
+## 0.71.11 (installed 2026-12-22)
+- 🔵 Running is no longer lost for good. In GTA VI the game's top-speed limit call (SET_PED_MAX_MOVE_BLEND_RATIO) holds the limit and marks it held until a separate clear call (PED::_0x213B0A1D34B279B2) lets go; while it is marked, the game stops putting the limit back to full speed each frame. The mod "let go" by setting 3.0, which kept the mark, so a short 1.25 limit from one of the game's own features stayed on Lucia (a brisk walk, no run) with the mod off too, until the game closed. Now the mod sets its limit once as a slowdown starts (winded, getting breath back, food coma, limping) or changes, and lets go with the clear call as it ends, at a scene, when switched off, and for the run key's "still walking" fix.
+- 🔵 A mark left by an older version is taken off once when the mod starts, so this works without closing the game.
+- The log: "top speed:" lines when ours is held and let go, and the game's limit and mark in each run probe and run-key press.
+
+## 0.71.10 (installed 2026-12-22)
+- 🔵 Crouching is left alone. The run key's helpers stood her up out of a crouch: the combat stance (put on for a run press with a gun out; she stood 0.2-0.6 s after it) and the walk-only gait flag (held 20 s after a press; the crouches it was on for ended after about 1.1 s). Now neither is set while crouched (ours is cleared), nor for a press while standing still; nor the pace lift; and no gestures start while crouched. Each time she stands up, the log says which of these was on.
+- 🔵 Clothes Cover Belly does something now (0 to 300 %). In 0.71.9 it only made up what the garment fell short of the skin, which the log measured as 1.5-3 mm, so the slider changed little. Now it says how far out they sit against how far the skin has come out there: 150 % is half as far again. The log gives both.
+
+## 0.71.9 (installed 2026-12-22)
+- 🟢 Clothes Cover Belly (Clothes Fit, 0 to 200 %, 100 by default): the clothes below and over the front of the belly (a trouser waist, the pockets either side of the fly, a top's hem) are kept outside its skin at every stage. The mod measures how far the skin has come out there (as for Hip Round) and takes each of those garment bones out by however much it falls short, plus 4 mm. With high-waisted cargo trousers the belly came through either side of the fly while standing; Room in Clothes at 200 hid it, but moved the whole front out and down. 0: off.
+
+## 0.71.8 (installed 2026-12-22)
+- 🔵 The belly's swing shows against the clothes again. Since 0.71.7 they went with it all the way, which looked like less swing (the swing itself was unchanged). Now they go all the way only as it swings out, into them, where it came through; as it swings back in they lag behind as before 0.71.7.
+
+## 0.71.7 (installed 2026-12-22)
+- 🔵 Clothes follow the belly's swing as far as the skin below them does. A high waistband lies over the lowest part of the belly, which swings most: the skin there took all of the swing, the waistband 70 % in front and 50 % beside, so with the belly swinging up to 10-14 cm at a run it came through. Now about 100 % from the waist down, a little more in front.
+- 🟢 Clothes Follow Belly Swing (Clothes Fit, 0 to 150 %, 100 by default): raise it if the belly still comes through as she walks or runs, lower it if the clothes stand off.
+
+## 0.71.6 (installed 2026-12-22)
+- 🟢 Belly Under (Body Shapes > Belly and Waist, -50 to 200 %): the lower belly fuller and hanging lower, its underside further ahead, more with every stage. Clothes over it go along, and Room in Clothes has it too.
+- 🟢 Belly Under Round (0 to 200 %): as Hip Round does for the hips, smooths the edge along the bottom of the belly and its lower sides, over the groin and the top of the thighs. Room in Clothes has it too.
+- 🔵 Breath and the game's stamina are one meter again (undoes the 0.69.3 change): breath pushes the game's stamina down with it. Switching the mod off still fills the game's stamina.
+
+## 0.71.5 (installed 2026-12-22)
+- 🔵 Running with the controller (the mod's own cause). With the mod on, pressing L3 outside mostly kept walking; with Enabled off they ran freely, and the keyboard's run worked. The game decides at the press whether a run starts, and the likeliest cause is the mod's slower pace (the game's move rate at 0.42-0.56 from about stage 9; it got slower as the weight went up, which fits "it worked a couple of days ago"): heavy gait and stamina were ruled out by the log (gait 0 %, the game's stamina full). Not proven yet. Now a press of the run key lifts the pace to the game's own over 0.2 s; once they run, or 1.5 s on, it goes back over 0.6 s, so running stays heavy. The log says "run key: the pace lifted for the start".
+- 🟢 No gestures with a weapon in the hands, aimed or not: no belly pat, back or hip rub, tug or stretch; one under way ends.
+- 🔵 Running in the game's walk-only places. The run probe in a gunfight: the stick read fully pushed (1.00) and the mod allowed sprinting, but the game itself asked only for a walk; inside a building 19 of 21 presses walked. The game has walk-only places (inside buildings, shops, apartments, restricted zones such as a hotel's pool deck, some of them outdoors), where it takes a walking gait unless ped config flag 535 is set; Kerosene 0.14's Sprint Indoors sets it. Now the run key sets it too, until 20 s after the last press (Effects > Run in Walk-Only Places, on; a flag the game or another mod set is left alone). Without Kerosene's indoor speed tables, so running indoors is at the game's own pace there.
+
+## 0.71.4 (installed 2026-12-22)
+- 🔵 Bones: the body is bound to the skeleton again every 45 s just in case, and that took 12-14 ms in one frame (a stutter). Now that look is skipped when the same skeletons wear the same clothes; changes (clothes, stage, a new character, the settling after one) are bound as before. A slower binding (over 4 ms) is logged with its steps ("bones: bound in"), to find what is slow.
+- 🔵 Scenes are looked for with less: outside one only the camera every frame (it tells the cut), the fade, the switch and the animated scene four times a second; in one, all every frame as before.
+- 🔵 "In a scenario" is asked once a frame instead of up to nine times.
+- 🟢 Enabled off is everything off: besides the body, the effects, the people and the prices, now also the lifestyle (weight, hunger, digestion, calories, the game's calorie balance, notices) and the shops rest; its clocks start again from the moment it is back on, so no time is made up at once. Only the read-only run and melee probes go on looking, to compare on and off.
+- 🟢 Catching breath: pushing the stick gets up with the game's quick way out (it was the normal one, about 2 s); held by it, cut after 1 s as with a fight.
+- 🟢 The game's own weight off (Weight and Calories > Game's Own Weight Off, on): the game's calorie balance is kept between 60 and 90, so the game's fitness notices (going to gain, going to lose, gained, lost) don't come and the game doesn't change the body at night; only the mod's weight counts. Every meal is still read.
+
+## 0.71.3 (installed 2026-12-22)
+- 🟢 The same food again, by the bites: with one in each hand the game shows one item and nothing changes between them (not the item, not the thing in the hand), so 0.71.2 still counted one. Now each food's share of the game's hunger points is known (learned while eating, kept in food-points.ini; apple 5 and candy bar 20 from the logs): once the points since one was counted reach that, the next bite is another one, counted in full. Drinks too: their sips are points as well. A hand going empty while the other still holds one marks another one as well, if the game tells.
+
+## 0.71.2 (installed 2026-12-22)
+- 🟢 The same food again, without waiting: 0.71.1 couldn't read the inventory (it took the game's inventory numbers below 0 for none; Kerosene's carry code shows they are real), so only a pause between bites told the items apart. Now the inventory count is read as it should be, and the thing in the hand (a new one for each taken out) tells where the count can't; that works for drinks and items without bites too. The pause is only used when neither can be read.
+
+## 0.71.1 (installed 2026-12-22)
+- 🟢 Eating the same food twice in a row counts both, calories and hunger: the game keeps the item in the hands between them, so only the first was counted (two apples or two candy bars made one). The mod now reads how many of the item the inventory holds; one fewer means another one is taken, and its first bite counts in full. Where the count can't be read, a pause of over 3.5 s between bites does. The log says "food: … in the inventory".
+
+## 0.71.0 (installed 2026-12-22)
+- 🔵 Quiet in scenes, the wardrobe and salons: while the game plays a scene (a cutscene, a fade, a character switch, its own camera as in the wardrobe or a salon) or shows a double of the character (the wardrobe's preview), the mod's pose changes rest: the arms' angles and turn-out, arm and leg poses, the lean, waddle and posture, the hiccup and the pose easing, and none of them goes into the copies the hair and loose cloth are worked from. The doubles never had them, which made the hair and the animation hitch. The physics (flesh springs, breathing, touch), the shape and everything else go on. It switches at the camera's cut; the log says "quiet:".
+- 🔵 The moodles, the status bar and the Mirror Check box aren't drawn from the moment the pause button goes down (Options, Start or Esc), so the pause menu comes up without them.
+
 ## 0.70.0 (installed 2026-12-22)
 - 🔵 A performance report in the log: every 10 s for the first 5 minutes, then every minute. The tick's time and its calls into the game per frame (average and most), split by part; calls made outside the tick; the two hooks in the game's animation workers (how often, how long); and the natives called most. Every call is counted where it enters ViceHook; nothing about the calls changes.
 

@@ -66,7 +66,7 @@ void txtWork(void*, char* o, uint32_t n) {
     int len = snprintf(b, sizeof b, "today %d", k.todayDay == g_day ? k.today : 0);
     if (k.streak >= 2 && k.lastDay >= g_day - 1) len += snprintf(b + len, sizeof b - len, ", %d days in a row%s", k.streak, k.streak >= 3 ? " (conditioning +15%)" : "");
     if (k.secs > 0 && g_now - k.lastMove <= kBreak) len += snprintf(b + len, sizeof b - len, ", now %d:%02d of 5:00", int(k.secs) / 60, int(k.secs) % 60);
-    if (g_now < k.afterUntil) len += snprintf(b + len, sizeof b - len, ", afterburn and hunger %d min", int((k.afterUntil - g_now) / 60.0) + 1);
+    if (g_now < k.afterUntil) snprintf(b + len, sizeof b - len, ", afterburn and hunger %d min", int((k.afterUntil - g_now) / 60.0) + 1);
     snprintf(o, n, "%s; resting burn +%.0f%% from conditioning", b, (restBy(w) - 1.f) * 100.f);
 }
 

@@ -38,7 +38,7 @@ const Spot kSpots[] = {
     {MOTION, "#Hands and Gaze"}, {MOTION, "F/Gestures"}, {MOTION, "F/Arm Carriage"}, {MOTION, "F/Gaze"}, {MOTION, "F/Hands Follow the Body"},
     {MOTION, "F/Belly as a Shelf"}, {MOTION, "F/On the Belly"}, {MOTION, "F/Shelf: Least Lean Back"}, {MOTION, "F/Show Lean Angle"},
 
-    {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"},
+    {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"}, {CLOTHES, "M/Clothes Cover Belly"}, {CLOTHES, "M/Clothes Follow Belly Swing"},
     {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
     {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
 

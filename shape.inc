@@ -2,19 +2,16 @@
 // made larger. Only arithmetic here, so that it can be tried outside the game; binding and posing are in living_large.cpp. Needs hip_rings.inc.
 // Space: the skeleton at rest, metres: x to the left, y back, z up, the pelvis at 0. All for the left side; the right is the mirror image.
 namespace shape {
-enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, C_SIZE, C_ROUND, L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, EXS };
+enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, BL_UNDER, BL_ROUND, C_SIZE, C_ROUND, L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, EXS };
 struct Row { const char* key; float lo, hi; };
 const Row kRows[EXS] = {{"shape.butt_up", -50, 200}, {"shape.butt_side", -50, 200}, {"shape.butt_low", -50, 200}, {"shape.butt_back", -50, 200}, {"shape.butt_up_height", -100, 200}, {"shape.butt_low_height", -100, 200}, {"shape.hip_round", 0, 150},
+                        {"shape.belly_under", -50, 200}, {"shape.belly_under_round", 0, 200},
                         {"shape.breast_size", -100, 200}, {"shape.breast_round", -100, 200},  // (not rows of a file: from body.breast_size, body.breast_round)
                         {"shape.left_fat", -100, 100}, {"shape.left_size", -100, 100}, {"shape.left_round", -100, 100}, {"shape.left_height", -100, 100}, {"shape.left_spacing", -100, 100},
                         {"shape.right_fat", -100, 100}, {"shape.right_size", -100, 100}, {"shape.right_round", -100, 100}, {"shape.right_height", -100, 100}, {"shape.right_spacing", -100, 100}};
 using Vals = std::array<float, EXS>;  // 1: 100 %
 // What a bone does to the skin it carries: larger by S (0: as it is), turned by tilt about x, moved by T, all about its own place.
 struct Field { float S[3] = {}, tilt = 0, T[3] = {}; };
-void at(const Field& f, const float* d, float* o) {
-    for (int a = 0; a < 3; ++a) o[a] = f.S[a] * d[a] + f.T[a];
-    o[1] -= f.tilt * d[2], o[2] += f.tilt * d[1];
-}
 int ringBone(const char* name) { for (int i = 0; i < kRingBones; ++i) if (!strcmp(kRingBone[i], name)) return i; return -1; }
 
 // The butt, by the names of hip_rings.inc. Up and Bottom bring that half of the cheek out: it is tilted about the hip joint, and what the tilt
@@ -35,6 +32,21 @@ Field butt(const char* bone, const Vals& v) {
     for (float& s : f.S) s = std::min(1.f, std::max(-0.4f, s));
     return f;
 }
+// (0.71.6) Belly Under: the lower belly fuller and hanging lower, its underside further ahead; the bones of the lower belly by the names of
+// hip_rings.inc. Its skin is made larger about each bone, so what lies below the bone goes down further than what lies above it.
+Field belly(const char* bone, const Vals& v) {
+    Field f;
+    const float U = v[BL_UNDER];
+    auto is = [&](const char* n) { return !strcmp(bone, n); };
+    if (is("bm_stomach_low")) f.S[0] = 0.10f * U, f.S[1] = 0.22f * U, f.S[2] = 0.18f * U, f.T[1] = -0.008f * U, f.T[2] = -0.012f * U;
+    else if (is("bm_stomach_l_low")) f.S[0] = 0.12f * U, f.S[1] = 0.18f * U, f.S[2] = 0.15f * U, f.T[0] = 0.004f * U, f.T[1] = -0.006f * U, f.T[2] = -0.010f * U;
+    else if (is("bm_stomach")) f.S[1] = 0.05f * U, f.T[1] = -0.002f * U, f.T[2] = -0.004f * U;
+    else if (is("bm_pelvisfront")) f.T[1] = -0.003f * U, f.T[2] = -0.004f * U;
+    for (float& s : f.S) s = std::min(1.f, std::max(-0.4f, s));
+    return f;
+}
+// What a bone of the rings does: the butt's or the belly's.
+Field ring(const char* bone, const Vals& v) { return !strncmp(bone, "bm_stomach", 10) || !strcmp(bone, "bm_pelvisfront") ? belly(bone, v) : butt(bone, v); }
 // A breast, side 0 left, 1 right (as a left one). Fat: larger all round, heavier below. Size: fuller, more above. Round (0.36.0): pressed into a
 // ball. Nothing of it goes ahead: what Fat and Size bring out to a point is drawn in, and goes up, down and to the sides; the upper and lower
 // parts filled, the tip broad and blunt. The rest of it is done on the game's own shape as it is at the time (ballOf, ballSize, ballIn).
@@ -83,35 +95,43 @@ float ballIn(float ahead, float ball, float part) { return std::isfinite(ahead) 
 struct Way { const char* bone; int axis; };
 const Way kWays[] = {{"mh_l_hipside", 0}, {"mh_l_hipside", 1}, {"bm_l_thigh", 0}, {"bm_l_thigh", 1}, {"mh_l_butt", 0}, {"mh_l_butt", 1},
                      {"bm_l_spine0", 0}, {"bm_l_spine0", 1}, {"bm_l_rearspine0", 0}, {"bm_l_rearspine0", 1}, {"mh_l_hipfront", 0}};
-constexpr int kNW = int(sizeof kWays / sizeof kWays[0]), kCols = kRingPoints - 1, kRowsN = kRings * kCols;  // (the front column is the belly's)
+constexpr int kNW = int(sizeof kWays / sizeof kWays[0]);
+// (0.71.6) Belly Under Round: the same for the underside of the belly, on the two front columns of the rings (the front, and the front of
+// the side), from the belly down over the groin and the top of the thigh: ahead and back, and to the side where the bone is a side's.
+const Way kBWays[] = {{"bm_stomach_l_low", 0}, {"bm_stomach_l_low", 1}, {"bm_stomach_low", 1}, {"bm_pelvisfront", 1}, {"mh_l_hipfront", 0}, {"mh_l_hipfront", 1}, {"bm_l_thigh", 1}};
+constexpr int kBNW = int(sizeof kBWays / sizeof kBWays[0]);
 void outward(const RingPoint& p, float* n) {
     const float x = p.at[0] - 60.f, y = p.at[1] * 1.f, l = std::sqrt(x * x + y * y);
     n[0] = l > 1 ? x / l : 1.f, n[1] = l > 1 ? y / l : 0.f;
 }
-struct Rounder {
+// NW ways (Ws), on the columns C0 to C0 + kCols - 1 of the rings. top: the first ring's points are held where they are (the belly's) instead
+// of being drawn towards how far she comes out 5 cm above it (the hip's).
+template <int NW, const Way* Ws, int C0, int kCols, bool top> struct RounderOf {
+    static constexpr int kRowsN = kRings * kCols;
     bool ok = false;
-    float g[kNW][kRowsN] = {};
+    float g[NW][kRowsN] = {};
     void make(const RingPoint (*ring)[kRingPoints]) {
-        double a[kRowsN][kNW] = {}, m[kNW][kNW + kRowsN] = {};
+        static double a[kRowsN][NW], m[NW][NW + kRowsN];
+        memset(a, 0, sizeof a), memset(m, 0, sizeof m);
         for (int r = 0; r < kRings; ++r)
             for (int c = 0; c < kCols; ++c) {
                 float n[2];
-                outward(ring[r][c + 1], n);
-                for (int u = 0; u < kNW; ++u)
-                    for (const auto& b : ring[r][c + 1].by) if (b.share && b.bone == ringBone(kWays[u].bone)) a[r * kCols + c][u] += b.share * 0.01 * n[kWays[u].axis];
+                outward(ring[r][c + C0], n);
+                for (int u = 0; u < NW; ++u)
+                    for (const auto& b : ring[r][c + C0].by) if (b.share && b.bone == ringBone(Ws[u].bone)) a[r * kCols + c][u] += b.share * 0.01 * n[Ws[u].axis];
             }
-        for (int i = 0; i < kNW; ++i) {
-            for (int j = 0; j < kNW; ++j) for (int p = 0; p < kRowsN; ++p) m[i][j] += a[p][i] * a[p][j];
+        for (int i = 0; i < NW; ++i) {
+            for (int j = 0; j < NW; ++j) for (int p = 0; p < kRowsN; ++p) m[i][j] += a[p][i] * a[p][j];
             m[i][i] += 0.06;  // none of them far for little
-            for (int p = 0; p < kRowsN; ++p) m[i][kNW + p] = a[p][i];
+            for (int p = 0; p < kRowsN; ++p) m[i][NW + p] = a[p][i];
         }
-        for (int i = 0; i < kNW; ++i) {  // (symmetric and positive: no pivoting)
+        for (int i = 0; i < NW; ++i) {  // (symmetric and positive: no pivoting)
             const double d = m[i][i];
-            for (int j = 0; j < kNW + kRowsN; ++j) m[i][j] /= d;
-            for (int k = 0; k < kNW; ++k)
-                if (k != i && m[k][i] != 0) { const double q = m[k][i]; for (int j = 0; j < kNW + kRowsN; ++j) m[k][j] -= q * m[i][j]; }
+            for (int j = 0; j < NW + kRowsN; ++j) m[i][j] /= d;
+            for (int k = 0; k < NW; ++k)
+                if (k != i && m[k][i] != 0) { const double q = m[k][i]; for (int j = 0; j < NW + kRowsN; ++j) m[k][j] -= q * m[i][j]; }
         }
-        for (int i = 0; i < kNW; ++i) for (int p = 0; p < kRowsN; ++p) g[i][p] = float(m[i][kNW + p]);
+        for (int i = 0; i < NW; ++i) for (int p = 0; p < kRowsN; ++p) g[i][p] = float(m[i][NW + p]);
         ok = true;
     }
     // out: how far each point of the rings has come out (metres); above: the same 5 cm above the first ring. way: how far each of kWays goes.
@@ -119,8 +139,8 @@ struct Rounder {
         float want[kRowsN];
         for (int c = 0; c < kCols; ++c) {
             float h[kRings + 2], t[kRings + 2];
-            h[0] = above[c + 1], h[kRings + 1] = out[kRings - 1][c + 1];
-            for (int r = 0; r < kRings; ++r) h[r + 1] = out[r][c + 1];
+            h[0] = top ? out[0][c + C0] : above[c + C0], h[kRings + 1] = out[kRings - 1][c + C0];
+            for (int r = 0; r < kRings; ++r) h[r + 1] = out[r][c + C0];
             memcpy(t, h, sizeof t);
             for (int i = 0; i < 14; ++i) {
                 float q[kRings + 2];
@@ -129,13 +149,15 @@ struct Rounder {
             }
             for (int r = 0; r < kRings; ++r) want[r * kCols + c] = t[r + 1] - h[r + 1];
         }
-        for (int u = 0; u < kNW; ++u) {
+        for (int u = 0; u < NW; ++u) {
             float s = 0;
             for (int p = 0; p < kRowsN; ++p) s += g[u][p] * want[p];
             way[u] = std::isfinite(s) ? std::min(0.06f, std::max(-0.06f, s)) : 0.f;
         }
     }
 };
+using Rounder = RounderOf<kNW, kWays, 1, kRingPoints - 1, false>;  // (the front column is the belly's)
+using BellyRounder = RounderOf<kBNW, kBWays, 0, 2, true>;
 // What the skin around a place (either side) hangs on: the share of each ring bone, over the nearest points of the rings. False: too far off.
 bool around(const RingPoint (*ring)[kRingPoints], const float* p, float* weight) {
     float w[kRings][kRingPoints], least = 1e9f, all = 0;

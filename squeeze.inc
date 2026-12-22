@@ -39,13 +39,12 @@ struct Squeeze {
     const char* say = nullptr;
     // kept
     int left = 0, turn = 1;
-    double nextPush = -1, shiftAt = -1, satAt = -1, leavesAt = -1, pushEnd = -1, scrapeAt = -100, gapSaid = -1e9, saidAt = -1e9;
+    double nextPush = -1, shiftAt = -1, satAt = -1, leavesAt = -1, scrapeAt = -100, gapSaid = -1e9, saidAt = -1e9;
     float was = 0;
     bool wasIn = false;
-    bool stuck(double t) const { return t < pushEnd; }
 
     void push(double t, float q, float hard) {
-        turn = -turn, knock = std::max(knock, 0.9f * hard * q), rock = 0.55f * float(turn) * hard * q, cost += 3.f * q * hard, creak = true, grunt = grunt || q > 0.35f, pushEnd = t + 0.45;
+        turn = -turn, knock = std::max(knock, 0.9f * hard * q), rock = 0.55f * float(turn) * hard * q, cost += 3.f * q * hard, creak = true, grunt = grunt || q > 0.35f;
     }
     void step(const Tight& n, const float* r) {  // r: two dice, 0-1
         knock = rock = cost = 0, creak = grunt = scrape = seam = freed = false, say = nullptr;

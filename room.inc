@@ -46,6 +46,9 @@ const Row kRows[] = {
     {"shape.butt_low_height", DOWN, 0.03f, CHEEK_LOW, 0, nullptr},
     {"shape.hip_round", AWAY, 0.03f, {0.14f, 0.f, 0.03f}, {0.06f, 0.10f, 0.06f}, 0, nullptr},   // above the hip's edge ..
     {"shape.hip_round", AWAY, 0.03f, {0.17f, 0.f, -0.22f}, {0.06f, 0.10f, 0.07f}, 0, nullptr},  // .. and below it
+    {"shape.belly_under", AHEAD, 0.03f, {0.f, -0.12f, -0.05f}, {0.11f, 0.07f, 0.07f}, 0, nullptr},  // (0.71.6) the underside: ahead ..
+    {"shape.belly_under", DOWN, 0.03f, {0.f, -0.12f, -0.05f}, {0.11f, 0.07f, 0.07f}, 0, nullptr},   // .. and down
+    {"shape.belly_under_round", AHEAD, 0.03f, {0.07f, -0.10f, -0.10f}, {0.09f, 0.06f, 0.05f}, 0, nullptr},  // below the belly's edge
     {"body.thigh_fat", AWAY, 0.03f, NOWHERE, 0, "_thigh0 knee:3 thighbutt:5"},
     {"body.thigh_muscle", AWAY, 0.03f, NOWHERE, 0, "_thigh01_cf _thigh02_cf _thigh01_o:5 _thigh02_o:5"},
     {"body.calf_fat", AWAY, 0.03f, NOWHERE, 0, "calf knee:5"},

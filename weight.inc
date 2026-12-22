@@ -69,6 +69,10 @@ float g_effortKcal[2] = {};             // not taken off yet
 bool g_room = true, g_roomOk = true;    // the game's balance stops at 125: kept below that, so that it goes on telling what is eaten
 float g_roomFrom = NAN;                 // what it was before it was last lowered
 constexpr float kBalanceMost = 125.f, kRoomAt = 112.f, kRoomTo = 104.f;  // (104: the phone still says excess)
+// (0.71.4) The game's own weight off: its balance kept in the middle, never an excess (100 and up) nor a shortfall, so the game neither
+// warns of a gain or a loss nor steps the body at night. Each meal's rise is read first. Only with the scale on, and with Enabled.
+bool g_noGame = true;
+constexpr float kKeepLow = 60.f, kKeepHigh = 90.f, kKeepTo = 75.f;
 int g_useSeconds = 0;                   // how long something has been eaten, drunk or used, at the limit
 float g_balance = NAN;                  // the game's, as last read
 uintptr_t g_balanceRec = 0;
@@ -143,9 +147,27 @@ bool g_plain = false;                   // nothing in it (water)
 void bite(int w, float pts) {
     const fx::FoodRow* r = fx::food::g_byItem && g_now - fx::food::g_itemAt < 10.0 ? fx::food::row(fx::food::g_item) : nullptr;
     if (!r) return ate(w, pts * kcal::kPoint * fx::food::kTableBy * g_mealPct / 100.f, pts, pts * kcal::kPoint * g_mealPct / 100.f);
-    const bool same = g_biteRun == fx::food::g_itemRun && g_now - g_biteAt < 25.0;
-    g_biteRun = fx::food::g_itemRun, g_biteAt = g_now;
-    if (same) return;
+    // (0.71.1) the same item eaten again: the game never empties the hands in between, so it is the same run. The inventory tells
+    // (one fewer: another one, food.inc); where it can't be read, a pause of over 3.5 s between bites does (one item's: 1-2.4 s apart).
+    // (0.71.3) And by the bites: the game's points since this one was counted reach one whole item's (learned): the next is another.
+    namespace fd = fx::food;
+    static float since = 0;  // the game's points since the item was counted
+    static int counted = 0;  // items counted in this run
+    static uint32_t runItem = 0;
+    const bool run = g_biteRun == fd::g_itemRun && g_now - g_biteAt < 25.0;
+    if (!run && counted == 1 && fd::g_handsMost <= 1 && since > 0) fd::learnPts(runItem, since, "eaten alone");  // the run before: one item, whole
+    const auto known = fd::g_pts.find(fd::g_item);
+    const bool full = run && pts > 0 && known != fd::g_pts.end() && since >= known->second - 0.1f;
+    const bool hand = run && fd::g_next;
+    if (hand && since > 0) fd::learnPts(fd::g_item, since, "one hand done");
+    const bool same = run && !hand && !full;
+    if (run && !same) {
+        static int told = 0;
+        if (told++ < 60) logf("food: another %08X: %s (%.2f points since the last one counted)", fd::g_item, hand ? "one hand done" : "a whole one's points eaten", since);
+    }
+    g_biteRun = fd::g_itemRun, g_biteAt = g_now, fd::g_next = false;
+    if (same) { since += pts; return; }
+    since = pts, counted = run ? counted + 1 : 1, runItem = fd::g_item;
     const float kc = fx::food::kcal(*r) * g_mealPct / 100.f, fill = fillOf(float(r->kcal), r->taste) * g_mealPct / 100.f;  // (fill: from the table's own number)
     if (g_oweWho != w) g_owe = 0, g_oweFill = 0;
     g_owe += kc, g_oweFill += fill, g_owePart = std::max(20.f, g_owe / 5.f), g_oweWho = w, g_plain = kc < 1.f;
@@ -183,13 +205,14 @@ void readBalance(int w) {
             logf("weight: the game put its balance back to %.1f: left alone from now on, meals past its limit go by time", b);
         } else if (b > g_balance && b - g_balance < 400.f) bite(w, b - g_balance);
     }
-    if (g_room && g_roomOk && b > kRoomAt && b <= kBalanceMost + 0.5f && g_now >= g_quietUntil) {
+    const bool keep = g_noGame && g_roomOk && (b > kKeepHigh || b < kKeepLow) && b <= kBalanceMost + 0.5f && g_now >= g_quietUntil;
+    if (keep || (g_room && g_roomOk && b > kRoomAt && b <= kBalanceMost + 0.5f && g_now >= g_quietUntil)) {
         uint32_t put = 0;
-        const float to = kRoomTo;
+        const float to = keep ? kKeepTo : kRoomTo;
         memcpy(&put, &to, 4);
         if (recPut(g_rec[w].S + 16, put)) {
             static int told = 0;
-            if (told < 20) ++told, logf("weight: the game's balance %.1f -> %.0f, below its limit of %.0f", b, to, kBalanceMost);
+            if (told < 20) ++told, logf(keep ? "weight: the game's balance %.1f -> %.0f, kept in the middle (its own weight off; limit %.0f)" : "weight: the game's balance %.1f -> %.0f, below its limit of %.0f", b, to, kBalanceMost);
             g_roomFrom = b, b = to;
         } else g_roomOk = false;
     }
@@ -197,6 +220,7 @@ void readBalance(int w) {
     // at the limit and not to be lowered: what is in their hands counts by time (it may be no food)
     const bool uses = g_room && b >= kBalanceMost - 0.5f && inHand;
     g_useSeconds = uses ? g_useSeconds + 1 : 0;
+    if (uses && fx::food::g_next && g_useSeconds > 5) g_useSeconds = 1;  // (0.71.1) another one of the same: counted again
     if (uses && fx::food::g_byItem && fx::food::row(fx::food::g_item)) { if (g_useSeconds == 5) bite(w, 0.f); }
     else if (uses && g_useSeconds > 4 && g_useSeconds <= 24) ate(w, 30.f * g_mealPct / 100.f, 1.2f);
 }
@@ -299,9 +323,8 @@ void moreKg(float kg) {
     toStage(w);
 }
 int pct300(int32_t v) { return std::max(0, std::min(300, v)); }
-KeroMenu g_scalePage = 0;
 void makeScale(void* c, KeroMenu main) {
-    const KeroMenu page = g_scalePage = g_api->menu_create(c, "Living Large Scale");
+    const KeroMenu page = g_api->menu_create(c, "Living Large Scale");
     g_api->add_link(c, main, "Weight and Calories", "The scale in kilograms, calories, and how full they are.", page);
     g_api->add_info(c, page, "Weight", "The scale. The size follows it.", txtKg, nullptr);
     measureRows(c, page);
@@ -321,6 +344,8 @@ void makeScale(void* c, KeroMenu main) {
     saved.push_back(g_api->add_int(c, page, "Most Stretch", "How far over 100 it may go. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.", g_stretchMost, 0, 100, 10, "+%d", [](void*, int32_t v) { g_stretchMost = std::max(0, std::min(100, v)); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Count Every Meal", "The game's calorie balance stops at 125 and shows no more meals then. On: it is kept a little lower (104, still an excess for the game), so every meal counts. Off: the balance is left alone.",
                                       g_room ? 1 : 0, [](void*, int32_t v) { g_room = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Game's Own Weight Off", "On: only the mod's weight counts. The game's calorie balance is kept in the middle (60 to 90 of its 100), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).",
+                                      g_noGame ? 1 : 0, [](void*, int32_t v) { g_noGame = v != 0; }, nullptr));
     g_api->add_header(c, page, "Try It");
     g_api->add_action(c, page, "Gain 1 kg", "Now.", [](void*) { moreKg(1.f); }, nullptr);
     g_api->add_action(c, page, "Lose 1 kg", "Now.", [](void*) { moreKg(-1.f); }, nullptr);

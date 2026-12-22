@@ -208,17 +208,6 @@ struct Press {
         else if (calm) usual[i] += (deep - usual[i]) * (1.f - std::exp(-dt / 1.5f));
         return 0.040f * std::tanh((std::min(0.006f, 0.12f * usual[i]) + 0.60f * std::max(0.f, deep - usual[i])) / 0.040f);  // (0.51.0: it eases into its most; until then it stopped dead at 35 mm)
     }
-    // How near a ball comes to the upper arm: how deep in, and which way off it
-    static float offArm(const float S[3], const float E[3], const float* c, float r, float* way) {
-        float u[3], l = 0, t = 0, d = 0;
-        for (int a = 0; a < 3; ++a) u[a] = E[a] - S[a], l += u[a] * u[a], t += (c[a] - S[a]) * u[a];
-        t = std::min(1.f, std::max(0.f, t / std::max(1e-4f, l)));
-        for (int a = 0; a < 3; ++a) way[a] = c[a] - S[a] - u[a] * t, d += way[a] * way[a];
-        d = std::sqrt(d);
-        if (!(d > 0.01f)) return 0;
-        for (int a = 0; a < 3; ++a) way[a] /= d;
-        return std::min(0.05f, std::max(0.f, r - d));
-    }
     // A breast as a ball (c, r) off a whole arm (0.55.0): upper arm, forearm and hand one after the other, each from where the last has left it. own: the arm of its own side, whose
     // upper part always lies near. push: added to; returns how deep it was in all. An arm right through the middle says nothing about the way out: there it fades
     static float offLimb(const float J[3][3], const float* c, float r, float fat, bool own, float* push) {

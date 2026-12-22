@@ -64,6 +64,94 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 
 Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what it changed: [docs/CHANGES.md](docs/CHANGES.md).
 
+## What players ask for
+
+<!-- STATUS START: made by docs/status.py -->
+The mod covers **35 of the 56** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
+
+<p align="center"><img src="docs/status.svg" alt="Status of what players ask for" width="100%"></p>
+
+<details open>
+<summary><b>🟩 Finished: 35</b></summary>
+
+- Fullness meter with temporary belly growth
+- Belly and body grow with fat level
+- Jiggle
+- Where weight goes first
+- Clothes fit for each garment
+- Heavier walk and posture
+- Idles and gestures
+- Breathing that matches the state
+- Sweat
+- Food coma
+- Visible fullness
+- Car suspension sags with weight
+- Small vehicles struggling
+- Mobility scooter at top sizes
+- Squeezing through doorways
+- Seating that fits the size
+- Ties into the game's own stats
+- Size as a play style
+- Vice City heat
+- People react
+- Pushing through crowds
+- Jason support
+- Works under larp
+- Physics and collision
+- Cosmetic-only switch
+- Body lock
+- Food that matters
+- Weight journal, scale and mirror
+- Face changes by stage
+- Landing bounce
+- Soft upper arms
+- Stomach that stretches over time
+- City people with their own weights
+- More big people in the city
+- Burps
+
+</details>
+
+<details>
+<summary><b>🟨 In construction: 9</b></summary>
+
+- Higher max than the top stage
+- Clothes tightness you can see
+- Clothes reacting in real time
+- No clipping
+- Furniture reacting
+- Muscle and exercise
+- Phone hub
+- Tiring from standing
+- Restaurant food and a regulars' perk
+
+</details>
+
+<details>
+<summary><b>⬜ Pending: 5</b></summary>
+
+- Actions in the game's own prompts
+- Photo mode poses
+- Shaping the body's own mesh
+- Eating contests and food gigs
+- Jason and Lucia reacting to each other
+
+</details>
+
+<details>
+<summary><b>🔲 Not in the mod: 7</b></summary>
+
+- Penalties paused during missions
+- Food stops, trucks and map blips
+- Shops closing after a crime nearby
+- Owning a food business
+- Stretch marks and cellulite
+- Fullness and weight for other mods to read
+- More polygons for the body
+
+</details>
+<!-- STATUS END -->
+
 ## Requirements
 
 - GTA VI, Xbox Series build **1.0.2.1**, story mode

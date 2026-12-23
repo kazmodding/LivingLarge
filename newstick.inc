@@ -2,6 +2,7 @@
 // when play is calm. Limits: at most 2 toasts up, 3 s between any two sends, the same text again within 60 s dropped, a toast
 // waiting over 30 s dropped (milestones wait), one kind-4 notice up at a time, and a tip only with no toast up and 3 s after one.
 namespace news {
+constexpr bool kAllAsTips = true;  // (0.73.17) every line from play in the tip box (kind 4), one at a time, not as side toasts (kind 11)
 using Notice = int (*)(int, const char*, float);
 Notice g_fn = nullptr;
 bool g_tried = false, g_refusedSaid = false;
@@ -115,7 +116,7 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
     int expired = 0, repeats = 0;
     for (int i = 0; i < g_n;) {
         const Line& l = g_q[i];
-        const bool old = !(l.style & MILESTONE) && g_now - l.at > 30.0, gone = !(l.style & MILESTONE) && clean;
+        const bool old = !(l.style & MILESTONE) && g_now - l.at > (kAllAsTips ? 15.0 : 30.0),  /* (0.73.17: one box at a time: lines go sooner, or tips never come) */ gone = !(l.style & MILESTONE) && clean;
         const bool again = seenLately(l.text);
         if (old || gone || again) {
             if (old || gone) ++expired;
@@ -123,7 +124,7 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
             memmove(&g_q[i], &g_q[i + 1], sizeof(Line) * size_t(g_n - i - 1)), --g_n;
             continue;
         }
-        if (!have && (!g_fn || (inPlay && g_now - g_lastSend >= 3.0 && ((l.style & MILESTONE) ? g_now >= g_kind4Until : toastsUp() < 2)))) {
+        if (!have && (!g_fn || (inPlay && g_now - g_lastSend >= 3.0 && ((kAllAsTips || (l.style & MILESTONE)) ? g_now >= g_kind4Until : toastsUp() < 2)))) {
             pick = l, have = true;
             memmove(&g_q[i], &g_q[i + 1], sizeof(Line) * size_t(g_n - i - 1)), --g_n;
             continue;
@@ -139,13 +140,13 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
     if (have) {
         Recent& r = g_recent[g_recentAt++ % 8];
         snprintf(r.text, sizeof r.text, "%s", pick.text), r.at = g_now;
-        const bool ms = (pick.style & MILESTONE) != 0;
+        const bool ms = (pick.style & MILESTONE) != 0, box = ms || kAllAsTips;
         const float secs = ms ? 8.f : float(g_secs + ((pick.style & LONG) ? 2 : 0));
         char text[256];
         compose(text, sizeof text, pick.text, pick.style, g_colour, "Living Large");
-        const int id = send(ms ? 4 : 11, text, secs);
+        const int id = send(box ? 4 : 11, text, secs);
         if (id) {
-            if (ms) g_kind4Until = g_now + secs;
+            if (box) g_kind4Until = g_now + secs;
             else (g_toastEnd[0] <= g_toastEnd[1] ? g_toastEnd[0] : g_toastEnd[1]) = g_now + secs;
             g_lastSend = g_now;
         } else {
@@ -154,7 +155,7 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
             notifyf("%s", text);
         }
         static int told = 0;
-        if (told++ < 60) logf("notices: %s \"%.60s\" %s", ms ? "milestone" : "toast", pick.text, id ? "at the side" : "in Kerosene's box");
+        if (told++ < 60) logf("notices: %s \"%.60s\" %s", ms ? "milestone" : "line", pick.text, id ? (box ? "in the tip box" : "at the side") : "in Kerosene's box");
     }
 
     // the tips, once a second

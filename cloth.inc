@@ -11,6 +11,7 @@ std::atomic<bool> g_fault{false};     // a read of ours went wrong in a worker: 
 // (0.73.13) Cloth Follows Body
 std::atomic<float> g_folPct{0.f};     // the menu's (1: 100 %; 0: off); its saved value comes through the row's callback
 std::atomic<float> g_folK{0.f};       // how much of it now, eased by the script thread (never a jump)
+std::atomic<float> g_bellyPct{0.f}, g_bellyK{0.f};  // (0.73.18) Cloth Follows Belly's slider and how much of it now (eased the same way)
 std::atomic<bool> g_follow{false};    // its bones are listed and the pose says what it changed (the script thread's)
 std::atomic<bool> g_folLive{false};   // and the copies may be written now
 std::atomic<bool> g_draining{false};  // off, but what it wrote may still be in the game's buffers: copies of those get the game's values back
@@ -83,12 +84,12 @@ void poseOutGuarded(const ClothBones& c, uintptr_t skel, uintptr_t buf, int n, c
 // ---- (0.73.13) Cloth Follows Body: what the pose changed ----
 // A slot of the skeleton: rotation 0-3, place 4-6, size 8-10. Per bone of the list: the game's own slot (kept the same way as Keep1,
 // one channel at a time) and ours after everything.
-struct FKeep { int bone = -1; bool seen = false; float b[12] = {}, l[12] = {}; };
+struct FKeep { int bone = -1; bool seen = false; float b[12] = {}, l[12] = {}, push = 0; };  // (push, 0.73.14: a Butt Follow bone's push straight back in the copies, eased)
 FKeep g_fkeep[kFollow];
 uintptr_t g_fkeepSkel = 0;
 // One bone the mod changed: the game's own values (the copies hold those where nobody wrote yet) and the change, already times
 // the slider: added to the place and the size, the turn after the game's (local). ch: 1 place, 2 turn, 4 size.
-struct Fol { int16_t bone = -1, idx = -1; uint8_t ch = 0; float gt[3] = {}, gq[4] = {}, gs[3] = {}, dt[3] = {}, dq[4] = {}, ds[3] = {}; };
+struct Fol { int16_t bone = -1, idx = -1; uint8_t ch = 0; int8_t sz = 0; float skin = 0; float gt[3] = {}, gq[4] = {}, gs[3] = {}, dt[3] = {}, dq[4] = {}, ds[3] = {}; };
 struct FolNow { uintptr_t skel = 0; double at = 0; float k = 0; int n = 0, listed = 0; Fol f[kFollow]; };
 // Four buffers: a reader uses the newest in place; the pose writes the next one, so a reader is only ever overtaken if the pose
 // runs three more times while one copy is made (it runs once a frame).
@@ -130,32 +131,71 @@ void quatPow(const float* q, float k, float* o) {
     const float half = std::atan2(s, w) * k, sn = std::sin(half) / s;
     o[0] = x * sn, o[1] = y * sn, o[2] = z * sn, o[3] = std::cos(half);
 }
-void followOut(const FollowBones& c, uintptr_t skel, uintptr_t buf, int n, const int16_t* at, uint32_t count) {
+void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int nbf, const Swing* sw, uintptr_t skel, uintptr_t buf, int n, const int16_t* at, uint32_t count) {
     const uint32_t s = g_folSeq.load(std::memory_order_relaxed);
     FolNow& p = g_fol[(s + 1) & 3];
-    const float k = std::max(0.f, std::min(2.f, g_folK.load(std::memory_order_relaxed)));
-    p.skel = skel, p.at = realNow(), p.k = k, p.n = 0, p.listed = c.n;
+    const float kButt = std::max(0.f, std::min(2.f, g_folK.load(std::memory_order_relaxed))), kBelly = std::max(0.f, std::min(2.f, g_bellyK.load(std::memory_order_relaxed)));
+    const bool seen = sw && sw->skinSeen;
+    p.skel = skel, p.at = realNow(), p.k = std::max(kButt, kBelly), p.n = 0, p.listed = c.n;
+    static double lastAt = -1;  // (0.73.15) the push changes slowly: a low-pass of 0.3 s, by the time since the last pose
+    const double since = lastAt < 0 ? 0.0 : std::min(0.1, std::max(0.0, p.at - lastAt));
+    lastAt = p.at;
+    const float alpha = float(1.0 - std::exp(-since / 0.3));
     for (int i = 0; i < c.n && i < kFollow; ++i) {
         FKeep& q = g_fkeep[i];
         const int slot = q.bone == c.bone[i] && g_fkeepSkel == skel ? slotIn(at, n, count, c.bone[i]) : -1;
         if (slot < 0) { q.seen = false; continue; }
         const float* d = reinterpret_cast<const float*>(buf + size_t(slot) * 48);
         memcpy(q.l, d, 48), q.seen = true;
-        if (k <= 0) continue;
+        const bool belly = !kFollowWholeBody && c.shp[i] <= -2;  // (0.73.18) a garment's bone in front of the belly: Cloth Follows Belly's slider
+        const float k = belly ? kBelly : kButt;
+        if (k <= 0) { q.push = 0; continue; }
         Fol& f = p.f[p.n];
-        f.ch = 0;
+        f.ch = 0, f.sz = c.size[i], f.skin = 0;
+        if (belly) {  // (0.73.18) out along the skin's way out, as far as the belly's skin under it came out, times the slider (as the butt's)
+            const int j = -2 - c.shp[i];
+            if (j >= nbf || !seen) continue;
+            const BellyF& e = bf[j];
+            float skin = 0;
+            for (int g = 0; g < e.nf && g < 4; ++g) skin += e.fw[g] * sw->skinOut[e.fr[g]][e.fc[g]];
+            skin = std::isfinite(skin) ? std::max(0.f, skin) : 0.f;
+            const float want = std::min(0.15f, skin * k);
+            q.push += (want - q.push) * alpha;
+            if (!(q.push > 5e-4f)) continue;
+            for (int a = 0; a < 3; ++a) f.dt[a] = e.nOut[a] * q.push;
+            f.ch = 1, f.skin = skin;
+            f.bone = int16_t(c.bone[i]), f.idx = int16_t(i);
+            memcpy(f.gt, q.b + 4, 12), memcpy(f.gq, q.b, 16), memcpy(f.gs, q.b + 8, 12);
+            ++p.n;
+            continue;
+        }
+        if (!kFollowWholeBody && c.shp[i] >= 0) {  // (0.73.14) a garment's bone behind the butt: straight back, as far as the skin under it came out, times the slider
+            if (c.shp[i] >= nx) continue;
+            const Shp& e = x[c.shp[i]];
+            const float want = std::isfinite(e.skin) ? std::min(0.15f, std::max(0.f, e.skin * k)) : 0.f;
+            q.push += (want - q.push) * alpha;  // (0.73.15: low-pass 0.3 s; was 0.1 a frame, whatever the frame's length)
+            if (!(q.push > 5e-4f)) continue;
+            for (int a = 0; a < 3; ++a) f.dt[a] = e.nOut[a] * q.push;
+            f.ch = 1, f.skin = e.skin;
+            f.bone = int16_t(c.bone[i]), f.idx = int16_t(i);
+            memcpy(f.gt, q.b + 4, 12), memcpy(f.gq, q.b, 16), memcpy(f.gs, q.b + 8, 12);
+            ++p.n;
+            continue;
+        }
+        if (!kFollowWholeBody && !kFollowSkin) continue;  // (0.73.15: the butt's own skin bones are not written)
         float dt[3], ds[3];
         for (int a = 0; a < 3; ++a) dt[a] = d[4 + a] - q.b[4 + a], ds[a] = d[8 + a] - q.b[8 + a];
         const float lt = std::fabs(dt[0]) + std::fabs(dt[1]) + std::fabs(dt[2]), ls = std::fabs(ds[0]) + std::fabs(ds[1]) + std::fabs(ds[2]);
         if (std::isfinite(lt) && lt > 5e-5f && lt < 1.f) {  // (more than 0.05 mm, less than a metre)
             f.ch |= 1;
-            for (int a = 0; a < 3; ++a) f.dt[a] = dt[a] * k;
+            const float len = std::sqrt(dt[0] * dt[0] + dt[1] * dt[1] + dt[2] * dt[2]) * k, cap = len > 0.15f ? 0.15f / len : 1.f;  // (0.73.14: at most 15 cm)
+            for (int a = 0; a < 3; ++a) f.dt[a] = dt[a] * k * cap;
         }
-        if (std::isfinite(ls) && ls > 1e-4f && ls < 6.f) {
+        if (std::isfinite(ls) && ls > 1e-4f && ls < 6.f && (kFollowWholeBody || (kFollowSizes && c.size[i] > 0))) {  // (0.73.14: the butt's two skin bones alone; 0.73.15: not at all, kFollowSizes)
             f.ch |= 4;
-            for (int a = 0; a < 3; ++a) f.ds[a] = ds[a] * k;
+            for (int a = 0; a < 3; ++a) f.ds[a] = std::max(-1.f, std::min(1.f, ds[a] * k));  // (review: at most one size more or less)
         }
-        if (unit4(q.b) && unit4(d) && quatFar(q.b, d) > 1e-7f) {
+        if (kFollowWholeBody && unit4(q.b) && unit4(d) && quatFar(q.b, d) > 1e-7f) {  // (0.73.14: no turns unless the whole body)
             const float inv[4] = {-q.b[0], -q.b[1], -q.b[2], q.b[3]};
             float r[4];
             quatMul(inv, d, r);  // the game's, then this: ours (a turn in the bone's own frame)
@@ -175,26 +215,78 @@ void followInGuarded(const FollowBones& c, uintptr_t skel, uintptr_t buf, int n,
         g_fault.store(true), g_folLive.store(false);
     }
 }
-void followOutGuarded(const FollowBones& c, uintptr_t skel, uintptr_t buf, int n, const int16_t* at, uint32_t count) {
+void followOutGuarded(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int nbf, const Swing* sw, uintptr_t skel, uintptr_t buf, int n, const int16_t* at, uint32_t count) {
     __try {
-        followOut(c, skel, buf, n, at, count);
+        followOut(c, x, nx, bf, nbf, sw, skel, buf, n, at, count);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_fault.store(true), g_folLive.store(false);
     }
 }
 // The frames the played body was posed from, as its pose jobs say (the owners' lock held): only a copy of one of these is written
 // into; a copy into one of these (the game's stored state going back in as the next frame's start) gets the game's values back.
-uintptr_t g_frames[8] = {};
-int g_frameNext = 0;
+// (0.73.15) 32 of them, the oldest seen replaced (a frame seen again is new again: 0.73.13's 8, first in first out, missed some of the 11 the game
+// goes round), and the newest pose job's frame kept apart: a copy of it is a copy of a pose frame even before the ring has it.
+uintptr_t g_frames[32] = {};
+uint32_t g_frameSeen[32] = {}, g_frameTick = 0;
+std::atomic<uintptr_t> g_lastFrame{0};
 std::atomic<uintptr_t> g_folOwner{0};  // the played body's owner, to pass over everybody else's copies without the lock
+// (review) The buffers the follow wrote into lately (its owner's lock held): a copy of one of them gets the game's values back wherever
+// it carries exactly ours (the game's stored state going back in as the next frame's start, whatever its address). dirty: it may still
+// hold ours; clean once the game copied into it again and we wrote nothing there.
+struct Dst { uintptr_t a = 0; bool dirty = false; uint32_t tick = 0; };  // (tick, review: g_frameTick when we last wrote it)
+Dst g_dst[16];
+int g_dstNext = 0;
+std::atomic<int> g_dirtyN{0};
+int dstOf(uintptr_t a) {
+    for (int i = 0; i < 16; ++i) if (g_dst[i].a && g_dst[i].a == a) return i;
+    return -1;
+}
+void countDirty() {
+    int n = 0;
+    for (const Dst& d : g_dst) n += d.dirty;
+    g_dirtyN.store(n, std::memory_order_relaxed);
+}
+void noteDst(uintptr_t to, bool wrote, bool plain) {
+    int i = dstOf(to);
+    if (wrote) {
+        if (i < 0) {  // a clean one goes first; else the oldest
+            for (int q = 0; q < 16 && i < 0; ++q) if (!g_dst[(g_dstNext + q) % 16].dirty) i = (g_dstNext + q) % 16;
+            if (i < 0) i = g_dstNext;
+            g_dstNext = (i + 1) % 16;
+            g_dst[i].a = to;
+        }
+        g_dst[i].dirty = true, g_dst[i].tick = g_frameTick;
+    } else if (i >= 0 && plain) g_dst[i].dirty = false;  // (copied over whole by the game, nothing of ours added)
+    countDirty();
+}
+// (review) Ours lately: dirty, or written within the last 3 of her pose frames
+bool dstRecent(int i) { return i >= 0 && (g_dst[i].dirty || g_frameTick - g_dst[i].tick <= 3); }
 void noteFrame(uintptr_t frame, uintptr_t owner) {
-    g_folOwner.store(owner, std::memory_order_relaxed);
+    if (g_folOwner.exchange(owner, std::memory_order_relaxed) != owner)  // (review) somebody else now: the old addresses mean nothing
+        for (int i = 0; i < 32; ++i) g_frames[i] = 0, g_frameSeen[i] = 0;
     if (frame < 0x10000 || (frame & 3)) return;
-    for (uintptr_t f : g_frames) if (f == frame) return;
-    g_frames[g_frameNext] = frame, g_frameNext = (g_frameNext + 1) % 8;
+    g_lastFrame.store(frame, std::memory_order_relaxed);
+    for (Dst& d : g_dst) if (d.a == frame) d = Dst{};  // (review: a buffer of ours that is a pose frame now is no longer ours to write)
+    countDirty();
+    ++g_frameTick;
+    int old = 0;
+    for (int i = 0; i < 32; ++i) {
+        if (g_frames[i] == frame) { g_frameSeen[i] = g_frameTick; return; }
+        if (g_frameSeen[i] < g_frameSeen[old]) old = i;
+    }
+    g_frames[old] = frame, g_frameSeen[old] = g_frameTick;
+}
+// (review) Pose frames lie 0x4000 apart: an address on that grid within 64 of the newest is taken for one, known or not
+bool onFrameGrid(uintptr_t a) {
+    const uintptr_t l = g_lastFrame.load(std::memory_order_relaxed);
+    if (!l || !a) return false;
+    const int64_t d = int64_t(a) - int64_t(l);
+    return d % 0x4000 == 0 && d >= -64ll * 0x4000 && d <= 64ll * 0x4000;
 }
 bool isFrame(uintptr_t a) {
-    for (uintptr_t f : g_frames) if (f && f == a) return true;
+    if (a && a == g_lastFrame.load(std::memory_order_relaxed)) return true;
+    for (int i = 0; i < 32; ++i)  // (review) only frames seen in the last 60 pose jobs: memory the game has given to something else since isn't one
+        if (g_frames[i] && g_frames[i] == a && g_frameTick - g_frameSeen[i] < 60) return true;
     return false;
 }
 

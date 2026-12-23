@@ -13,7 +13,8 @@ FWrote g_fw[kFollow];
 // frame, before anything is written), and only once nearly all agree, some of them with a size other than 1, is a size written.
 struct ScaleVote { uintptr_t map = 0; int agree = 0, differ = 0, notOne = 0, none = 0; int8_t ok = 0; };  // ok: 1 yes, -1 no, 0 not known yet
 ScaleVote g_sv;
-std::atomic<int> g_scaleOk{0};  // for the script thread
+std::atomic<int> g_scaleOk{0};  // for the script thread (0.73.14: only said; sizes are now told bone by bone)
+std::atomic<uint64_t> g_sizeW[2], g_sizeNo[2], g_sizeOne[2];  // (0.73.14) the butt's two skin bones: sizes written; refused (not the game's size there); can't tell (the game's size is 1, as much else is)
 std::atomic<int> g_svAgree{0}, g_svDiffer{0}, g_svNotOne{0}, g_svNone{0};
 const uint16_t* mapOf(uintptr_t map, int bone) { return reinterpret_cast<const uint16_t*>(map + size_t(bone) * 12); }
 bool fits(uint16_t ix, uint32_t lim, uint32_t floats) { return !(ix & 0x8003) && size_t(ix) * 4 + floats * 4 <= lim; }
@@ -38,9 +39,34 @@ void vote(uintptr_t map, const FolNow& F, uintptr_t from, uint32_t lim) {
     g_svAgree.store(v.agree, std::memory_order_relaxed), g_svDiffer.store(v.differ, std::memory_order_relaxed), g_svNotOne.store(v.notOne, std::memory_order_relaxed), g_svNone.store(v.none, std::memory_order_relaxed);
 }
 // The follow into one copy of a pose frame (the owners' lock held). rec: the probe's record of this copy, or null.
+// (0.73.17) Places refused, by reason (cloth_follow.txt): 0 not as copied, 1 not a number, 2 a copy of ours already, 3 the copy's layout not confirmed
+// (the whole copy), 4 farther from the game's place than the push plus 3 cm; loose: written though more than 1 cm from the pose's game place (0.73.16 refused those).
+std::atomic<uint64_t> g_ref[5], g_loose{0};
 bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, uint32_t lim, JobRec* rec) {
-    const bool scale = g_sv.map == map && g_sv.ok == 1;
     uint32_t w[3] = {}, no[2] = {};
+    // (0.73.17) The wrong-slot protection is per copy now: the 1 cm check per bone refused a whole copy now and then while she moved (an older pose
+    // frame, or a pose a little old), and that unpushed frame was the snap. A bone is evidence of the layout only when its turn slot (m[1]) is copied
+    // as it was and holds a unit turn within about 5 degrees of the game's: that tells a real bone from padding, zeros or another bone's offset. The copy
+    // is laid out as expected when at least 5 bones are evidence and at least 3/4 of them have the place within 3 cm of the pose's (review).
+    int cand = 0, near3 = 0;
+    for (int i = 0; i < F.n; ++i) {
+        const Fol& e = F.f[i];
+        if (e.idx < 0 || e.idx >= kFollow || !(e.ch & 1)) continue;
+        const uint16_t ix = mapOf(map, e.bone)[0];
+        if (!fits(ix, lim, 3)) continue;
+        const float* t = reinterpret_cast<const float*>(to + size_t(ix) * 4);
+        const float* f = reinterpret_cast<const float*>(from + size_t(ix) * 4);
+        if (!same3(t, f) || !std::isfinite(f[0] + f[1] + f[2])) continue;
+        const uint16_t iq = mapOf(map, e.bone)[1];
+        if (!fits(iq, lim, 4)) continue;
+        const float* tq = reinterpret_cast<const float*>(to + size_t(iq) * 4);
+        const float* fq = reinterpret_cast<const float*>(from + size_t(iq) * 4);
+        if (!same4(tq, fq) || !unit4(fq) || std::fabs(fq[0] * e.gq[0] + fq[1] * e.gq[1] + fq[2] * e.gq[2] + fq[3] * e.gq[3]) < 0.999f) continue;
+        const float gx = f[0] - e.gt[0], gy = f[1] - e.gt[1], gz = f[2] - e.gt[2];
+        ++cand, near3 += gx * gx + gy * gy + gz * gz < 9e-4f;
+    }
+    const bool layout = cand >= 5 && near3 * 4 >= cand * 3;
+    uint32_t ref[5] = {}, loose = 0;
     for (int i = 0; i < F.n; ++i) {
         const Fol& e = F.f[i];
         if (e.idx < 0 || e.idx >= kFollow) continue;
@@ -52,11 +78,19 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
             float* t = reinterpret_cast<float*>(to + size_t(m[0]) * 4);
             const float* f = reinterpret_cast<const float*>(from + size_t(m[0]) * 4);
             const float gx = f[0] - e.gt[0], gy = f[1] - e.gt[1], gz = f[2] - e.gt[2];
-            if (!same3(t, f)) ++no[0];
-            else if (!(gx * gx + gy * gy + gz * gz < 1e-4f)) ++no[1];
+            const float wx = f[0] - r.t[0], wy = f[1] - r.t[1], wz = f[2] - r.t[2];
+            const bool carries = (r.ch & 1) && !same3(r.t, r.t0) && wx * wx + wy * wy + wz * wz < 1e-8f;  // (review: the source already holds our last value: a copy of ours)
+            const float g2 = gx * gx + gy * gy + gz * gz;
+            const float lim1 = std::sqrt(e.dt[0] * e.dt[0] + e.dt[1] * e.dt[1] + e.dt[2] * e.dt[2]) + 0.03f;  // (review: the push plus 3 cm, not 15 cm)
+            if (!same3(t, f)) ++no[0], ++ref[0];
+            else if (!std::isfinite(f[0] + f[1] + f[2])) ++no[1], ++ref[1];
+            else if (carries) ++no[1], ++ref[2];
+            else if (!layout) ++no[1], ++ref[3];
+            else if (!(g2 < lim1 * lim1)) ++no[1], ++ref[4];
             else {
                 const float v[3] = {f[0] + e.dt[0], f[1] + e.dt[1], f[2] + e.dt[2]};
                 memcpy(r.t0, f, 12), memcpy(t, v, 12), memcpy(r.t, v, 12), r.ix[0] = m[0], did |= 1, ++w[0];
+                loose += !(g2 < 1e-4f);
             }
         }
         if ((e.ch & 2) && fits(m[1], lim, 4)) {
@@ -74,20 +108,26 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
                 }
             }
         }
-        if ((e.ch & 4) && scale && fits(m[2], lim, 3)) {
+        if ((e.ch & 4) && fits(m[2], lim, 3)) {  // (0.73.14) bone by bone: only where that slot holds this bone's own size, one that isn't 1 (a 1 there could be anything's)
             float* t = reinterpret_cast<float*>(to + size_t(m[2]) * 4);
             const float* f = reinterpret_cast<const float*>(from + size_t(m[2]) * 4);
+            const int sz = e.sz >= 1 && e.sz <= 2 ? e.sz - 1 : -1;
+            const bool one = std::fabs(e.gs[0] - 1.f) < 0.01f && std::fabs(e.gs[1] - 1.f) < 0.01f && std::fabs(e.gs[2] - 1.f) < 0.01f;
             if (!same3(t, f)) ++no[0];
-            else if (!(std::fabs(f[0] - e.gs[0]) < 1e-3f && std::fabs(f[1] - e.gs[1]) < 1e-3f && std::fabs(f[2] - e.gs[2]) < 1e-3f)) ++no[1];
+            else if (!(std::fabs(f[0] - e.gs[0]) < 1e-3f && std::fabs(f[1] - e.gs[1]) < 1e-3f && std::fabs(f[2] - e.gs[2]) < 1e-3f)) { ++no[1]; if (sz >= 0) g_sizeNo[sz].fetch_add(1, std::memory_order_relaxed); }
+            else if (one) { if (sz >= 0) g_sizeOne[sz].fetch_add(1, std::memory_order_relaxed); }
             else {
                 const float v[3] = {std::max(0.05f, f[0] + e.ds[0]), std::max(0.05f, f[1] + e.ds[1]), std::max(0.05f, f[2] + e.ds[2])};
                 memcpy(r.s0, f, 12), memcpy(t, v, 12), memcpy(r.s, v, 12), r.ix[2] = m[2], did |= 4, ++w[2];
+                if (sz >= 0) g_sizeW[sz].fetch_add(1, std::memory_order_relaxed);
             }
         }
         r.ch |= did;
         if (rec) rec->fch[e.idx] |= did;
     }
     for (int c = 0; c < 3; ++c) if (w[c]) g_folW[c].fetch_add(w[c], std::memory_order_relaxed);
+    for (int c = 0; c < 5; ++c) if (ref[c]) g_ref[c].fetch_add(ref[c], std::memory_order_relaxed);
+    if (loose) g_loose.fetch_add(loose, std::memory_order_relaxed);
     if (no[0]) g_folNo[0].fetch_add(no[0], std::memory_order_relaxed);
     if (no[1]) g_folNo[1].fetch_add(no[1], std::memory_order_relaxed);
     if (w[0] || w[1] || w[2]) g_folCopies.fetch_add(1, std::memory_order_relaxed);
@@ -95,38 +135,12 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
     if (rec) rec->no[0] += no[0], rec->no[1] += no[1];
     return w[0] || w[1] || w[2];
 }
-// (review) The buffers the follow wrote into lately (its owner's lock held): a copy of one of them gets the game's values back wherever
-// it carries exactly ours (the game's stored state going back in as the next frame's start, whatever its address). dirty: it may still
-// hold ours; clean once the game copied into it again and we wrote nothing there.
-struct Dst { uintptr_t a = 0; bool dirty = false; };
-Dst g_dst[16];
-int g_dstNext = 0;
-std::atomic<int> g_dirtyN{0};
-int dstOf(uintptr_t a) {
-    for (int i = 0; i < 16; ++i) if (g_dst[i].a && g_dst[i].a == a) return i;
-    return -1;
-}
-void countDirty() {
-    int n = 0;
-    for (const Dst& d : g_dst) n += d.dirty;
-    g_dirtyN.store(n, std::memory_order_relaxed);
-}
-void noteDst(uintptr_t to, bool wrote, bool plain) {
-    int i = dstOf(to);
-    if (wrote) {
-        if (i < 0) {  // a clean one goes first; else the oldest
-            for (int q = 0; q < 16 && i < 0; ++q) if (!g_dst[(g_dstNext + q) % 16].dirty) i = (g_dstNext + q) % 16;
-            if (i < 0) i = g_dstNext;
-            g_dstNext = (i + 1) % 16;
-            g_dst[i].a = to;
-        }
-        g_dst[i].dirty = true;
-    } else if (i >= 0 && plain) g_dst[i].dirty = false;  // (copied over whole by the game, nothing of ours added)
-    countDirty();
-}
 // Wherever a copy carries exactly what we wrote, the game's value back. Needs only what was written (g_fw): any copy, any pose's age.
-void followBack(uintptr_t from, uintptr_t to, uint32_t lim, JobRec* rec) {
-    uint32_t back = 0;
+// (0.73.16) And where the place it carries is nearer ours than the game's (the buffer was worked on after we wrote it), our push taken out of it.
+// What the seeding copies found there, for cloth_follow.txt: exactly ours, ours worked on, not a number (the game keeps none there), the game's or other.
+std::atomic<uint64_t> g_seedExact{0}, g_seedNear{0}, g_seedNaN{0}, g_seedOther{0};
+void followBack(uintptr_t from, uintptr_t to, uint32_t lim, bool fromDirty, JobRec* rec) {
+    uint32_t back = 0, ex = 0, nr = 0, nn = 0, ot = 0;
     for (int i = 0; i < kFollow; ++i) {
         FWrote& r = g_fw[i];
         if (!r.ch || r.bone < 0) continue;
@@ -134,7 +148,18 @@ void followBack(uintptr_t from, uintptr_t to, uint32_t lim, JobRec* rec) {
         if ((r.ch & 1) && fits(r.ix[0], lim, 3)) {
             float* t = reinterpret_cast<float*>(to + size_t(r.ix[0]) * 4);
             const float* f = reinterpret_cast<const float*>(from + size_t(r.ix[0]) * 4);
-            if (same3(t, f) && same3(f, r.t)) memcpy(t, r.t0, 12), did |= 1;
+            if (!same3(t, f)) ++ot;
+            else if (same3(f, r.t)) memcpy(t, r.t0, 12), did |= 1, ++ex;
+            else if (!std::isfinite(f[0] + f[1] + f[2])) ++nn;
+            else {
+                const float o[3] = {f[0] - r.t[0], f[1] - r.t[1], f[2] - r.t[2]}, g[3] = {f[0] - r.t0[0], f[1] - r.t0[1], f[2] - r.t0[2]};
+                const float dOurs = o[0] * o[0] + o[1] * o[1] + o[2] * o[2], dGame = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+                const float p[3] = {r.t[0] - r.t0[0], r.t[1] - r.t0[1], r.t[2] - r.t0[2]}, push2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+                if (fromDirty && dOurs < dGame && dOurs < std::min(4e-4f, 0.0625f * push2)) {  // (review: within a quarter of the push, at most 2 cm, and only from a buffer that may still hold ours)
+                    const float v[3] = {f[0] - (r.t[0] - r.t0[0]), f[1] - (r.t[1] - r.t0[1]), f[2] - (r.t[2] - r.t0[2])};
+                    memcpy(t, v, 12), did |= 1, ++nr;
+                } else ++ot;
+            }
         }
         if ((r.ch & 2) && fits(r.ix[1], lim, 4)) {
             float* t = reinterpret_cast<float*>(to + size_t(r.ix[1]) * 4);
@@ -150,6 +175,10 @@ void followBack(uintptr_t from, uintptr_t to, uint32_t lim, JobRec* rec) {
         if (did && rec) rec->fch[i] |= 8;
     }
     if (back) g_folBack.fetch_add(back, std::memory_order_relaxed);
+    if (ex) g_seedExact.fetch_add(ex, std::memory_order_relaxed);
+    if (nr) g_seedNear.fetch_add(nr, std::memory_order_relaxed);
+    if (nn) g_seedNaN.fetch_add(nn, std::memory_order_relaxed);
+    if (ot) g_seedOther.fetch_add(ot, std::memory_order_relaxed);
     if (rec) rec->back += back;
 }
 // The follow off for good (Turn Everything Off, switching off): from the script thread, ours taken out of every buffer that may still
@@ -187,6 +216,32 @@ int scrub() {
     OwnLock lk;
     return scrubGuarded();
 }
+// (0.73.15) The stutter counter: for each buffer her plain copies go into, what it is and, frame after frame, whether it got the push.
+// kind: 1 a copy of a pose frame, 2 a copy of one of ours (the stored state going back in), 3 into a pose frame, 4 anything else.
+// why it didn't (of kind 1): 0 the follow not writing (off, easing to 0), 1 the pose too old or another skeleton, 2 a shared owner, 3 every bone refused.
+struct Role { uintptr_t a = 0, src = 0; uint32_t used = 0, n = 0, pushed = 0, not_[4] = {}, toggles = 0, seeds = 0, k[6] = {}; uint8_t kind = 0, last = 0; };  // (0.73.16: k: copies by kind; src: the last source of a kind-5 copy)
+Role g_roles[16];
+uint32_t g_roleTick = 0;
+Role* roleOf(uintptr_t a) {
+    ++g_roleTick;
+    int old = 0;
+    for (int i = 0; i < 16; ++i) {
+        if (g_roles[i].a == a) { g_roles[i].used = g_roleTick; return &g_roles[i]; }
+        if (g_roles[i].used < g_roles[old].used) old = i;
+    }
+    g_roles[old] = Role{}, g_roles[old].a = a, g_roles[old].used = g_roleTick;
+    return &g_roles[old];
+}
+void roleNote(uintptr_t to, uint8_t kind, int pushed, int why) {  // pushed: 1 yes, 0 no, -1 not a copy that is pushed
+    Role* r = roleOf(to);
+    r->kind = kind, ++r->n, ++r->k[kind < 6 ? kind : 0];
+    if (pushed < 0) return;
+    if (pushed) ++r->pushed;
+    else ++r->not_[why >= 0 && why < 4 ? why : 0];
+    const uint8_t now = pushed ? 1 : 2;
+    if (r->last && r->last != now) ++r->toggles;
+    r->last = now;
+}
 JobRec g_rec;  // the probe's record of the copy being looked at (the owners' lock held)
 void copy(uintptr_t job, uintptr_t owner, uintptr_t to) {
     const bool probing = g_probing.load(std::memory_order_relaxed) && g_cap.state.load(std::memory_order_acquire) == 1;
@@ -205,7 +260,10 @@ void copy(uintptr_t job, uintptr_t owner, uintptr_t to) {
     if (probing) rec = &g_rec, *rec = JobRec{};
     // a copy of a buffer we wrote into: ours comes out, whatever the copy (the game's stored state going back in as the next frame's start)
     const bool fromOurs = fromOk && dstOf(from) >= 0;
-    if (fromOurs) followBack(from, to, lim, rec);
+    if (fromOurs) {
+        followBack(from, to, lim, g_dst[dstOf(from)].dirty, rec);
+        ++roleOf(from)->seeds;
+    }
     Owner* o = nullptr;
     for (Owner& x : g_own)
         if (x.owner == owner && x.played) o = &x;
@@ -217,24 +275,39 @@ void copy(uintptr_t job, uintptr_t owner, uintptr_t to) {
     PoseNow p;
     const bool have = rec && readPose(p);
     const bool fromFrame = fromOk && isFrame(from), toFrame = isFrame(to);
+    // (0.73.16) a copy into a buffer we push (one the cloth reads), from somewhere that is neither a pose frame nor ours: in 0.73.15 it went
+    // without the push (the stutter's frames). Now it gets it too, under the same guards (where it holds the game's value for each bone).
+    const bool intoOurs = !fromFrame && dstRecent(dstOf(to));  // (review: only one of ours lately)
+    const bool onGrid = onFrameGrid(to);  // (review: never into what may be a pose frame not known yet)
     if (rec) {
         rec->to = to, rec->from = from, rec->owner = owner, rec->map = o->last, rec->at = now, rec->lim = lim, rec->plain = plain, rec->shared = o->shared;
         rec->fromFrame = fromFrame, rec->toFrame = toFrame;
     }
     // the follow: ours only into a plain copy of a pose frame (never into a pose frame, never into a copy of our own copy)
     bool wrote = false;
+    int why = 0;
     const FolNow* F = folNewest();
-    if (!fromOurs && !toFrame && F && F->skel == o->skel && o->last >= 0x10000 && plain && fromOk && now - F->at >= 0 && now - F->at < 0.1) {
+    // (0.73.15: a pose up to half a second old still counts, so a late pose doesn't leave one frame's copies without the push)
+    const bool posed = F && F->skel == o->skel && o->last >= 0x10000 && now - F->at >= -0.05 && now - F->at < 0.5;
+    if (!posed) why = 1;
+    if (!fromOurs && !toFrame && !onGrid && posed && plain && fromOk) {
         if (o->shared) {
+            why = 2;
             if (live && fromFrame) g_folNo[3].fetch_add(1, std::memory_order_relaxed);
             if (rec) ++rec->no[3];
-        } else if (fromFrame) {
-            vote(o->last, *F, from, lim);
-            if (live && F->k > 0) wrote = followCopy(*F, o->last, from, to, lim, rec);
+        } else if (fromFrame || intoOurs) {
+            if (fromFrame) vote(o->last, *F, from, lim);
+            if (live && F->k > 0) wrote = followCopy(*F, o->last, from, to, lim, rec), why = wrote ? 0 : 3;
+            else why = 0;
         } else if (live) {
             g_folNo[2].fetch_add(1, std::memory_order_relaxed);
             if (rec) ++rec->no[2];
         }
+    }
+    if (plain) {
+        const uint8_t kind = fromOurs ? 2 : toFrame ? 3 : fromFrame ? 1 : intoOurs ? 5 : 4;
+        roleNote(to, kind, (kind == 1 || kind == 5) ? (wrote ? 1 : 0) : -1, why);
+        if (kind == 5) roleOf(to)->src = from;
     }
     noteDst(to, wrote, plain);
     if (!rec) return;

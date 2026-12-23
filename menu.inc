@@ -39,7 +39,7 @@ const Spot kSpots[] = {
     {MOTION, "F/Belly as a Shelf"}, {MOTION, "F/On the Belly"}, {MOTION, "F/Shelf: Least Lean Back"}, {MOTION, "F/Show Lean Angle"},
 
     {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"}, {CLOTHES, "M/Clothes Cover Belly"}, {CLOTHES, "M/Clothes Follow Belly Swing"},
-    {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
+    {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Cloth Follows Body"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
     {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
 
     {SCALE, "W/Calories and Weight"}, {SCALE, "W/Weight"}, {SCALE, "W/Next Sizes"}, {SCALE, "W/Fullness"}, {SCALE, "W/Stretched"}, {SCALE, "W/Today"},
@@ -53,7 +53,7 @@ const Spot kSpots[] = {
     {FOOD, "#Perks"}, {FOOD, "F/Perks"}, {FOOD, "F/On the House"}, {FOOD, "F/Big Eater"}, {FOOD, "F/Comfort Food"}, {FOOD, "F/Sugar Rush"}, {FOOD, "F/Hearty Meal"}, {FOOD, "F/Light Eater"}, {FOOD, "F/Known Around Here"},
     {FOOD, "#What It Does"}, {FOOD, "F/Cravings"}, {FOOD, "F/Crash Diet"}, {FOOD, "E/Food Coma"}, {FOOD, "E/Food Coma Stagger"}, {FOOD, "E/Full Belly Weight"}, {FOOD, "E/Hiccups"}, {FOOD, "F/Burps"}, {FOOD, "F/Pleasantly Full"},
 
-    {FX, "E/Effects"}, {FX, "E/Strength"}, {FX, "E/Run in Walk-Only Places"}, {FX, "E/Now"}, {FX, "E/Breath"}, {FX, "E/Game Stamina"}, {FX, "E/At This Stage"},
+    {FX, "E/Effects"}, {FX, "E/Strength"}, {FX, "E/Now"}, {FX, "E/Breath"}, {FX, "E/Game Stamina"}, {FX, "E/At This Stage"},
     {FX, "#Each Character"}, {FX, "E/*: Difficulty"}, {FX, "E/*: Strength"}, {FX, "E/Conditioning Eases Debuffs"}, {FX, "E/Companion"},
     {FX, "#Slower on Foot"}, {FX, "E/Movement"}, {FX, "E/Momentum"}, {FX, "E/Stairs and Slopes"}, {FX, "E/Climbing and Falls"}, {FX, "E/Tall Walls Out of Reach"}, {FX, "E/Getting Up"}, {FX, "F/Stumbles"},
     {FX, "#Breath and Heat"}, {FX, "E/Stamina and Breath"}, {FX, "E/Midday Heat"}, {FX, "F/Shade Cools"}, {FX, "E/Heat Strain"}, {FX, "E/Sweat"}, {FX, "E/Sweat Buildup"}, {FX, "F/Soaked Through"}, {FX, "E/Camera Effects"},
@@ -75,7 +75,9 @@ const Spot kSpots[] = {
 
     {LIFE, "L/Conditioning"}, {LIFE, "L/Today"}, {LIFE, "L/Activity Burn"}, {LIFE, "L/Calories Today"}, {LIFE, "L/Workouts Today"}, {LIFE, "L/Workouts"}, {LIFE, "L/Build Conditioning"}, {LIFE, "L/Metabolism"}, {LIFE, "L/Reset Conditioning"}, {LIFE, "#Goal"}, {LIFE, "L/Goal*"}, {LIFE, "L/Progress"}, {LIFE, "#Journal"}, {LIFE, "J/*"},
 
-    {STATUS, "M/Stage Names In Fitness App"}, {STATUS, "M/Fitness App Details"}, {STATUS, "E/Tier Notices"}, {STATUS, "#Breath Bar"}, {STATUS, "E/Breath Bar*"}, {STATUS, "#Status Icons"},
+    {STATUS, "M/Stage Names In Fitness App"}, {STATUS, "M/Fitness App Details"}, {STATUS, "E/Tier Notices"},
+    {STATUS, "#Notices and Tips"}, {STATUS, "S/On-Screen Tips"}, {STATUS, "S/Minutes Between Tips"}, {STATUS, "S/Notices in the Game's Feed"}, {STATUS, "S/Notice Seconds"}, {STATUS, "S/Name in Colour"},
+    {STATUS, "#Breath Bar"}, {STATUS, "E/Breath Bar*"}, {STATUS, "#Status Icons"},
 
     {TOOLS, "#Stage"}, {TOOLS, "T/Gain One Stage"}, {TOOLS, "T/Lose One Stage"}, {TOOLS, "T/Back to the Game's Level"},
     {TOOLS, "#Look Only, Nothing Kept"}, {TOOLS, "T/Preview"}, {TOOLS, "T/Preview Stage"}, {TOOLS, "E/Test Stage"}, {TOOLS, "T/Preview Past Max"}, {TOOLS, "T/Past Max Now"},
@@ -85,7 +87,7 @@ const Spot kSpots[] = {
     {TOOLS, "#Mishaps and Tired Feet"}, {TOOLS, "F/Pop a Button"}, {TOOLS, "F/Stumble Now"}, {TOOLS, "F/The Chair Gives Way"}, {TOOLS, "T/Lean on Wall"}, {TOOLS, "T/Tire Feet and Thighs"}, {TOOLS, "T/Rest Feet and Thighs"},
     {TOOLS, "#Mood and People"}, {TOOLS, "F/Good News"}, {TOOLS, "F/Bad News"}, {TOOLS, "F/Crave Now"}, {TOOLS, "F/Somebody Speaks Now"},
     {TOOLS, "#Scooter"}, {TOOLS, "T/Mobility Scooter"}, {TOOLS, "T/Put Away Scooter"},
-    {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "T/Reload Settings Files"}, {TOOLS, "T/Test Game Subtitles"}, {TOOLS, "T/Test Game Notices"},
+    {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "T/Reload Settings Files"}, {TOOLS, "T/Test Game Subtitles"}, {TOOLS, "T/Test Game Notices"}, {TOOLS, "T/Reset Tips"}, {TOOLS, "T/Show a Tip Now"}, {TOOLS, "T/Test Butt Bones"}, {TOOLS, "T/Probe Cloth Copies"}, {TOOLS, "T/Cycle Through Tips"}, {TOOLS, "#Experimental"}, {TOOLS, "T/Free Look in Scenes"},
 };
 
 enum Kind { ACTION, TOGGLE, INT, FLOAT, LIST, LINK, INFO, HEADER, TEXT };

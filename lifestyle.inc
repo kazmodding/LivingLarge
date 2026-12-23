@@ -276,7 +276,7 @@ void endOfDay() {
                 fx::Mood::add(km, lift, fx::SRC_LOOKS);
                 logf("mood: %s on the scale, %+.1f kg: %+.1f (%s)", whoName(w), by, lift, att == fx::LOVES ? "loves it" : att == fx::SELF_CONSCIOUS ? "self-conscious" : "mixed");
             }
-            if (fx::on(fx::NOTICES) && w == pageWho()) notifyf("Fitness: %s ate %.0f kcal, used %.0f (%.0f by effort). Now %.1f kg%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was, way);
+            if (fx::on(fx::NOTICES) && w == pageWho()) newsf(news::MILESTONE | news::OWN, "Fitness: %s's day: %.0f kcal in, %.0f out (%.0f by effort). %.1f kg%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was, way);
         }
         tapeDay(w);
         fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
@@ -286,7 +286,7 @@ void endOfDay() {
             g_dirty = true;
             burnLeft = 0;
             logf("lifestyle: %s burned %.0f today: one added stage off (extra %d)", whoName(w), t.burn, g_st[w].extra), acted("Metabolism");
-            if (fx::on(fx::NOTICES)) notifyf("Living Large: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
+            if (fx::on(fx::NOTICES)) newsf(news::TOAST, "Living Large: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
         }
         const float y = burnLeft;
         t = Today{};
@@ -318,7 +318,7 @@ void tick(int who) {
             if (met && !g_goalMet) {
                 g_goalMet = true;
                 fx::Mood::add(fx::g_kept[fx::moodWho(who)], 8.f, fx::SRC_ACTIVE);  // (0.67.0) a goal reached feels good
-                notifyf("Living Large goal reached: %s", goalText(who, nullptr).c_str());
+                newsf(news::MILESTONE, "Goal reached: %s. Nicely done.", goalText(who, nullptr).c_str());
                 logf("lifestyle: goal reached: %s", goalText(who, nullptr).c_str());
             } else if (!met && g_goal == G_STAGE) g_goalMet = false;
         }

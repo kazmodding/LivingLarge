@@ -602,12 +602,34 @@ struct Move;
 void moveOver();  // (move.inc)
 void shelfOver();  // (shelf.inc)
 double g_stanceAt = -1;  // (0.69.1) when the run key last put the combat stance on; -1: we didn't
-// (0.71.5) The game's walk-only places (inside buildings, shops, apartments, restricted zones like a hotel's pool deck): there it takes a
-// walking gait unless ped config flag 535 (use default gait) is set, as Kerosene 0.14's Sprint Indoors found (indoor_sprint.inl). The run
-// key sets it, until 20 s after the last press; one the game or another mod set is never touched.
+// (0.71.5-0.73.4) Run in Walk-Only Places set ped config flag 535 (use default gait) on a run press. Removed in 0.73.5: the run fix made it
+// unneeded, and 535 also means no crouch. Kept here only to take off one an older copy left on.
 constexpr int kDefaultGait = 535;
-double g_gaitFlagAt = -1;  // when the run key last asked for it; -1: not ours
-bool g_runAnywhere = true;
+// (0.73.5) Insert frees the mod without a word, and natives can't be called then: a gait flag or combat stance of ours stayed on in the game,
+// and the next copy took it for the game's own. Flag 535 is "no crouch": the game kept standing them up out of a crouch. So what of ours is
+// on is written down (left_on.ini) as it goes on and off, and the next copy takes it off before anything else.
+void leftOn(bool gait, bool stance) {
+    const std::wstring p = wpath(g_dir + "left_on.ini");
+    if (!gait && !stance) { DeleteFileW(p.c_str()); return; }
+    std::ofstream f(p, std::ios::trunc);
+    if (f) f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\ngait=" << int(gait) << "\nstance=" << int(stance) << "\n";
+}
+void leftOnUndo(const Ped& me) {
+    static bool done = false;
+    if (done || !alive(me)) return;
+    done = true;
+    const auto kv = readIni(g_dir + "left_on.ini");
+    // (no file: a copy before 0.73.5. The game itself only ever clears 535 (it lifts walk-only), so one found on is taken off: at worst
+    // a walk-only place walks again until the run key)
+    const bool gait = (kv.count("gait") && kv.at("gait") == "1") || PED::GET_PED_CONFIG_FLAG(me, kDefaultGait) != FALSE,
+               stance = kv.count("stance") && kv.at("stance") == "1";
+    if (!gait && !stance) return;
+    if (gait) PED::SET_PED_CONFIG_FLAG(me, kDefaultGait, FALSE);
+    if (stance) PED::SET_PED_USING_ACTION_MODE(me, FALSE, -1);
+    leftOn(false, false);
+    logf("start: the last copy left on%s%s: taken off", gait ? " the walk-only gait flag" : "", stance ? " the combat stance" : "");
+}
+double g_gaitFlagAt = -1;  // (0.73.5: never set any more; kept for the cleanup and the cover log)
 // ---- the top-speed limit (0.71.11) ----------------------------------------------------------------------------------
 // In GTA VI SET_PED_MAX_MOVE_BLEND_RATIO doesn't last a frame: it holds the limit, and marks it held, until
 // PED::_0x213B0A1D34B279B2 (no name yet) lets go. While the mark is on, the game stops putting the limit back to 3.0 each
@@ -725,6 +747,7 @@ void release(Run& r) {
         if (r.catchState == 2) TASK::CLEAR_PED_TASKS(r.ped, FALSE, FALSE);
     }
     g_stanceAt = -1, g_gaitFlagAt = -1;
+    leftOn(false, false);  // (0.73.5) nothing of ours is on now
     if (r.regenSet) PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(PLAYER::GET_PLAYER_INDEX(), 1.0f);
     if (alive(r.bike)) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(r.bike, 0.f);
     const int tier = r.tier;
@@ -838,9 +861,12 @@ void tierNotice(int s) {
     const int t = tierOf(s);
     if (t == g_run.tier) return;
     const bool first = g_run.tier < 0;
+    const int was = g_run.tier;
     g_run.tier = t;
+    if (!first && t > was) tips::due(tips::TIER);  // (0.73.5)
     if (first || !on(NOTICES)) return;
-    notifyf("Living Large: %s. %s", t == 0 ? "back to normal movement" : kTier[t], t == 0 ? "" : summary(s).c_str());
+    if (t == 0) newsf(news::MILESTONE, "Back to the game's own movement.");
+    else newsf(news::MILESTONE, "Now moving at the %s tier. %s", kTier[t], summary(s).c_str());
     acted("Tier Notices");
 }
 
@@ -998,7 +1024,8 @@ void startComa(int s, const char* why) {
     const float secs = lerpf(g_cfg.comaChubby, g_cfg.comaMax, k) * perk::comaBy();  // (0.61.0: a big eater's is shorter)
     if (secs <= 0) return;
     r.comaUntil = g_now + secs, r.comaTotal = secs;
-    if (on(NOTICES)) notifyf("Living Large: food coma (%.0f s)", secs);
+    tips::due(tips::COMA);
+    if (on(NOTICES)) newsf(news::TOAST, "Living Large: food coma (%.0f s)", secs);
     logf("effects: food coma for %.0f s (%s)", secs, why);
 }
 
@@ -1021,7 +1048,7 @@ void drawBar() {
     drawRect(x - 0.002f, y - 0.003f, w + 0.004f, h + 0.006f, rgba(0x000000, 0.55f));
     drawRect(x, y, w * left, h, rgba(col, a));
     if (r.recovering && !winded()) drawRect(x + w * (1.f - g_cfg.recoverTo / 100.f), y - 0.002f, 0.0015f, h + 0.004f, rgba(0xFFFFFF, 0.8f));  // sprint again from here
-    const char* word = g_now < r.strainUntil ? "heat strain" : g_now < r.limpUntil ? "limping" : winded() ? "out of breath" : r.catchState == 2 ? "catching breath"
+    const char* word = g_now < r.strainUntil ? "too hot to hurry" : g_now < r.limpUntil ? "limping" : winded() ? "out of breath" : r.catchState == 2 ? "catching breath"
                      : r.sitting ? "resting" : g_now < r.comaUntil ? "food coma" : nullptr;
     if (word) drawText(word, x, y + h + 0.006f, 0.018f, rgba(0xFFFFFF, 0.85f), 0);
 }
@@ -1305,7 +1332,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (mv.pad > 8) PAD::SET_CONTROL_SHAKE(0, 70, mv.pad);
         if (mv.cost > 0 && on(STAMINA) && r.breath < 85.f) r.breath = std::min(85.f, r.breath + mv.cost);
         if (mv.sound && g_effortSound > 0) AUDIO::PLAY_PAIN(me, g_effortSound, 0.f, FALSE, FALSE);
-        if (mv.say && on(NOTICES)) notifyf("Living Large: %s", mv.say);
+        if (mv.say && on(NOTICES)) newsf(news::TOAST, "Living Large: %s", mv.say);
         if (mv.say) logf("effects: %s (feet and back %.0f%%, thighs %.0f%%)", mv.say, w.sore, w.chafe);
         if (!hic && g_now < mv.hicUntil) logf("effects: ate too much: hiccups for a while"), acted("Hiccups");
         static int told = 0;
@@ -1517,7 +1544,7 @@ void tick(const Ped& me, int who, double dtd) {
                     r.climbCutAt = g_now;
                     logf("effects: climb given up at %.1f m (limit %.1f m)", z - r.climbFromZ, limit), acted("Tall Walls Out of Reach");
                     static double toldAt = -100;
-                    if (on(NOTICES) && g_now - toldAt > 30) notifyf("Living Large: too heavy to pull up that high"), toldAt = g_now;
+                    if (on(NOTICES) && g_now - toldAt > 30) newsf(news::TOAST, "Living Large: too heavy to pull up that high"), toldAt = g_now;
                 } else if (g_now - r.climbCutAt > 0.4) {
                     TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, FALSE);  // still going: at once
                     r.climbCutAt = g_now - 1.0;
@@ -1535,7 +1562,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.windReady = r.windUntil + g_cfg.windCooldown;
             r.exert = 0;
             r.breath = std::min(r.breath, 40.f);
-            if (on(NOTICES)) notifyf("Living Large: second wind, %.0f s", g_cfg.windFor);
+            if (on(NOTICES)) newsf(news::TOAST, "Living Large: second wind, %.0f s", g_cfg.windFor);
             logf("effects: second wind"), acted("Second Wind");
         }
     }
@@ -1548,7 +1575,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.heatLoad = 0;
             r.strainUntil = g_now + g_cfg.strainSecs;
             r.breath = std::max(r.breath, 80.f);
-            if (on(NOTICES)) notifyf("Living Large: heat strain, slow down");
+            if (on(NOTICES)) newsf(news::TOAST, "Living Large: too hot to hurry: a short walk to cool off");
             logf("effects: heat strain: walk %.0f s", g_cfg.strainSecs), acted("Heat Strain");
         }
     } else r.heatLoad = std::max(0.f, r.heatLoad - dt / 3.f);
@@ -2131,6 +2158,7 @@ void tick(const Ped& me, int who, double dtd) {
         // (0.69.1) With a gun out and not in the combat stance, the game only walks (the log of 40 presses: armed, not aiming, action
         // mode off: none ran, mod on or off). The run key then puts the stance on, so they run; off again once the gun is away or 20 s
         // after the last press. Aiming is left alone: it walks on purpose.
+        const bool hadOn[2] = {false, g_stanceAt >= 0};  // (0.73.5: the walk-only gait is gone; only the stance)
         {
             const bool armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, aims = PLAYER::IS_PLAYER_FREE_AIMING(player) != FALSE;
             // (0.71.10) not while crouched, nor for a press standing still: the stance stood them up out of a crouch
@@ -2144,20 +2172,7 @@ void tick(const Ped& me, int who, double dtd) {
                 g_stanceAt = -1;
             }
         }
-        {  // (0.71.5) walk-only places: see g_gaitFlagAt
-            // (0.71.10) the default gait is no crouch: not while crouched (cleared if ours), and only for a press while moving
-            const bool may = g_runAnywhere && foot && !swim && !g_inCover && !inScenario(me) && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() && !CAM::IS_SCREEN_FADED_OUT();
-            if (down && !r.runWas && may && stickPushed() && g_gaitFlagAt < 0 && !PED::GET_PED_CONFIG_FLAG(me, kDefaultGait)) {
-                PED::SET_PED_CONFIG_FLAG(me, kDefaultGait, TRUE), g_gaitFlagAt = g_now;
-                static int told = 0;
-                acted("Run in Walk-Only Places");
-                if (told++ < 40) logf("run key: the game's walk-only gait lifted (flag %d; interior %d)", kDefaultGait, INTERIOR::GET_INTERIOR_FROM_ENTITY(me));
-            } else if (down && g_gaitFlagAt >= 0) g_gaitFlagAt = g_now;
-            if (g_gaitFlagAt >= 0 && (!may || g_now - g_gaitFlagAt > 20.0)) {
-                if (alive(me)) PED::SET_PED_CONFIG_FLAG(me, kDefaultGait, FALSE);
-                g_gaitFlagAt = -1;
-            }
-        }
+        if (hadOn[1] != (g_stanceAt >= 0)) leftOn(false, g_stanceAt >= 0);  // (0.73.5)
         r.runWas = down;
         if (r.askedRun >= 0 && (run || sprint || !can || cap < 3.f)) r.askedRun = -1;
         if (r.askedRun >= 0 && g_now - r.askedRun > 1.5) {
@@ -2273,8 +2288,8 @@ void tick(const Ped& me, int who, double dtd) {
             static double sighAt = 0, restSaid = -1e9;
             if (g_standBy > 0 && tired > 0.55f) {
                 if (said == 1) {
-                    said = 2, sighAt = g_now + 3.0;
-                    if (on(NOTICES)) notifyf("Living Large: %s has been standing for long: a seat or a wall to lean on would help", whoName(who));
+                    said = 2, sighAt = g_now + 3.0, tips::due(tips::STAND);
+                    if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s has been standing for long: a seat or a wall to lean on would help", whoName(who));
                 }
                 if (g_now >= sighAt) sighAt = g_now + 45.0 + 30.0 * rnd01(), g_mood.sigh = true;
                 if (g_soreBy > 0) { Tired& w = g_tired[moodWho(who)]; w.sore = std::min(100.f, w.sore + float(dt) * tired * by * 100.f / 1200.f), w.deep = std::max(w.deep, w.sore); }
@@ -2550,8 +2565,6 @@ void makePage(void* c, KeroMenu main) {
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_toggle(c, page, "Effects", "Off: none of this page, and none of the moving body the weight brings elsewhere either: belly and chest breathing, waddle and posture, gestures and gaze, skin sounds, catching breath, mood and strangers, furniture, crowds and vehicle dips, the belly as a shelf. The body's size and the clothes fit stay. Only with Mod Profile Full.", g_on ? 1 : 0, onOn, nullptr));
     saved.push_back(g_api->add_int(c, page, "Strength", "Percent, for both characters, of the slowdowns and buffs effects.ini gives. Each character's Difficulty and Strength below are multiplied with it. Not for Small Cars and Motorcycles Under Weight, which have their own.", g_strength, 0, 200, 10, "%d%%", onStrength, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Run in Walk-Only Places", "Some places only let them walk: inside buildings, shops, some closed-off areas. On: pressing run there lets them run, until 20 s after the last press. Off: the game decides. Kerosene's Sprint Indoors (0.14 and later) does much the same: one of the two is enough. Needs Effects on.",
-                                      g_runAnywhere ? 1 : 0, [](void*, int32_t v) { g_runAnywhere = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Tall Walls Out of Reach", "From High 1, climbs higher than 3 m (1.8 m at Max) are given up; fences and ledges still work. "
                                       "Needs Climbing and Falls. Off: every climb the game allows.", g_tallOut ? 1 : 0, [](void*, int32_t v) { g_tallOut = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Conditioning Eases Debuffs", "The fitter (Goals and Journal > Conditioning, 0-100), the smaller the debuffs and the larger "
@@ -2580,7 +2593,7 @@ void makePage(void* c, KeroMenu main) {
         {SWEAT, "Sweat", "Visible sweat after effort and in the midday heat."},
         {BIKES, "Bicycles", "Bicycles slower (which: bike.models in effects.ini)."},
         {HEAT, "Midday Heat", "Breath and stamina go faster in the middle of the day."},
-        {STRAIN, "Heat Strain", "From High 1, running long in the midday heat brings a short dizzy spell: a few seconds of walking only. Needs Midday Heat on."},
+        {STRAIN, "Heat Strain", "From High 1, running long in the midday heat makes them too hot to hurry: a few seconds of walking only, to cool off. Needs Midday Heat on."},
     };
     static const Row kBuffs[] = {
         {FOOTING, "Steady Footing", "Not knocked down by bumps (Chubby 1), objects (High 1) and punches (High 3)."},
@@ -2655,7 +2668,7 @@ void makePage(void* c, KeroMenu main) {
             {"Brushing Past People", "Percent. The belly and sides give way where somebody stands against them. 0: off.", &g_byPeople, 200},
             {"Belly Folds", "Percent. A crease over the belly, with a roll above and below it, when they sit or bend. 0: off.", &g_byFold, 300},
             {"Getting Up", "Percent. Getting up from a seat or the ground, and after a climb: a heave, a slow first step, a few heavy breaths. 0: off.", &g_effort, 200},
-            {"Sore Feet and Back", "Percent. Walking and standing make feet and back sore: a slow hobble, bent, a hand on the back. A seat eases it over some minutes, but only sleep takes all of it. More also builds it up faster. 0: off.", &g_soreBy, 200},
+            {"Sore Feet and Back", "Percent. Jogging, running and standing long make feet and back sore (walking doesn't): a slow hobble, bent, a hand on the back. A seat eases it over some minutes, but only sleep takes all of it. More also builds it up faster. 0: off.", &g_soreBy, 200},
             {"Chafing", "Percent. Walking rubs the thighs, about three times as fast when hot or sweaty: legs apart, a slow waddle. Rest eases it slowly, a swim quickly, sleep all of it. More also builds it up faster. 0: off.", &g_chafeBy, 200},
             {"Hiccups", "Percent. After eating until quite full: hiccups for a minute, and slower steps. Needs Calories and Weight. 0: off.", &g_hiccup, 200},
             {"Loud Sneaking", "Percent. Crouched and moving, heavy steps and breath give them away: louder skin claps, more panting when winded, and somebody standing near turns to look. More with every stage and the less breath is left. "

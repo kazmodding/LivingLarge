@@ -184,11 +184,11 @@ struct Mood {
         if (n.counts && n.full < 0.08f && n.foot && n.part > 0) {
             if (growlNext <= 0 || growlNext > n.t + 400.0) growlNext = n.t + 20.0 + 60.0 * r[1];
             if (n.t >= growlNext) growlNext = n.t + 70.0 + 160.0 * r[1], growl = true, knock = 0.25f * size;
-            if (n.full < 0.02f && n.t - saidHungry > 900.0) saidHungry = n.t, say = diet > 0.3f ? "a crash diet: weak and irritable. Eat something" : "an empty stomach";
+            if (n.full < 0.02f && n.t - saidHungry > 900.0) saidHungry = n.t, say = diet > 0.3f ? "running on empty: grumpy and slow. Time for a proper meal" : "an empty stomach";
         } else growlNext = 0;
         // the long run: the heart races after effort
         const float strain = to01((k.strain - 35.f) / 65.f) * by(g_health);
-        if (strain > 0.35f && n.breath > 80.f && n.t >= dizzyNext && chance(strain / 45.f, r[2])) dizzyNext = n.t + 300.0, dizzy = true, say = "a racing heart: slow down. More effort and lighter days would help";
+        if (strain > 0.35f && n.breath > 80.f && n.t >= dizzyNext && chance(strain / 45.f, r[2])) dizzyNext = n.t + 300.0, dizzy = true, say = "out of puff: a few slow steps first. Active days make this rarer";
         // a stumble: running on with hardly any breath left
         if (g_stumble > 0 && n.runs && n.foot && !n.special && n.deb > 0 && n.breath > 75.f && n.t - tripAt > 12.0 &&
             chance(by(g_stumble) * std::min(1.f, n.deb) * (1.f + n.sore / 100.f) * (1.f + bad + 0.5f * to01(-tone(k))) / 25.f, r[3]))

@@ -118,7 +118,8 @@ void toStage(int w) {  // the weight may have gone over to another size
     if (g_scene && !g_sceneBlack) { g_stageDue[w] = true; return; }  // not in view of a scene: the body and clothes are made anew
     g_st[w].extra = to - g_st[w].vanilla, g_dirty = true, g_kgStage[w] = to;
     logf("weight: %s at %.1f kg: %s -> %s", whoName(w), g_bodyOf[w].kg, kStageName[s], kStageName[to]);
-    if (fx::on(fx::NOTICES)) notifyf("Living Large: %s, %.1f kg: now %s", whoName(w), g_bodyOf[w].kg, kStageName[to]);
+    if (to > kVanillaMax) tips::due(tips::BELLY);  // (0.73.5)
+    if (fx::on(fx::NOTICES)) newsf(news::MILESTONE, "%s is %s now, at %.1f kg.", whoName(w), kStageName[to], g_bodyOf[w].kg);
 }
 // (0.69.0) How much room a food takes, from its calories as the game's table has them and its kind: meat, bread and fish fill most,
 // fruit and juice well, fried and salty about as much as their calories, sweets less; fizzy drinks and alcohol take less (the bubbles go)
@@ -145,9 +146,10 @@ void ate(int w, float kc, float pts, float fill = -1.f) {
     if (const int did = kcal::stretch(g_bodyOf[w], s, g_stretchAfter, g_stretchMost / 10)) {
         const kcal::Body& b = g_bodyOf[w];
         logf("weight: %s is stuffed (%d of %d)%s: full is %.0f, stuffed %.0f", whoName(w), did == 2 ? g_stretchAfter : b.times, g_stretchAfter, did == 2 ? ", the stomach has stretched" : "", kcal::limit(b) * 100.f, (kcal::limit(b) + kcal::kStuffed) * 100.f);
+        tips::due(tips::STUFFED);  // (0.73.5)
         if (fx::on(fx::NOTICES)) {
-            if (did == 2) notifyf("Living Large: %s's stomach has stretched: full is %.0f now", whoName(w), kcal::limit(b) * 100.f);
-            else notifyf("Living Large: %s is stuffed (%d of %d until the stomach stretches)", whoName(w), b.times, g_stretchAfter);
+            if (did == 2) newsf(news::TOAST, "Living Large: %s's stomach has stretched: full is %.0f now", whoName(w), kcal::limit(b) * 100.f);
+            else newsf(news::TOAST, "Living Large: %s is stuffed (%d of %d until the stomach stretches)", whoName(w), b.times, g_stretchAfter);
         }
     }
     g_lifeDirty = true;
@@ -270,8 +272,8 @@ void kcalTick(int who) {  // once a second
         logf("weight: %s ate %.0f kcal (%.1f of the game's balance%s): %.0f of %.0f full, %.1f kg", whoName(who), g_mealIn, g_mealPts,
              g_mealLost > 1 ? ", more than fits" : "", fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f, b.kg);
         if (fx::on(fx::NOTICES)) {
-            if (g_mealLost > 1) notifyf("Living Large: %s is too full: the rest doesn't count", whoName(who));
-            else notifyf("Living Large: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f);
+            if (g_mealLost > 1) newsf(news::TOAST, "Living Large: %s is too full: the rest doesn't count", whoName(who));
+            else newsf(news::TOAST, "Living Large: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f);
         }
         fx::fed(who, g_mealIn);
         g_mealIn = g_mealPts = g_mealLost = 0;

@@ -8,7 +8,59 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
-## 0.73.2 (built 2026-12-23, not installed yet)
+## 0.73.13 (installed 2026-12-23)
+- 🔵 Clothes > Cloth Follows Body (0 to 200 %, saved; it starts at 0, off, until it has been seen in the game: turn it up to try it): the game works its simulated cloth (a robe's or a dress's loose lower part, loose sleeves) out from its own copies of the animation, which never got the mod's shape. Now every change the mod makes to her body's shape bones (BM_ and MH_: butt, hips, thighs, belly, chest) and to the worn clothes' own bones (Butt Follow, Room in Clothes, Room Behind) goes into those copies too: the place, the turn, and the size once the game's copies are seen to hold sizes where the mod looks for them (the log says whether). 100 %: exactly the shape the skeleton has; more: further out, so the cloth clears the body. The slider eases in and out (100 % in half a second); off with the mod off and in scenes; Turn Everything Off stops it at once. Only her body (not other people, not hair, not the head); only copies of the frame she was posed from, and only where they hold the game's own value for that bone; any copy of a buffer it wrote into (the game's stored state going back in as the next frame's start) gets the game's values back, and when it is turned off what it wrote is taken out of the game's buffers at once and copies of them keep getting the game's values back until none can hold it, so walking, running and getting out of cars work from the game's own animation as before. 0.73.12's test showed the robe's lower back follow, very little: it wrote 16 bones' places alone.
+- 🔵 Tools > Cloth Copy Test is gone (Cloth Follows Body does it, for every bone). Tools > Probe Cloth Copies now also writes, after samples 1 and 6, every bone Cloth Follows Body wrote: what the mod changed (place, turn, size), the bone's numbers in the copies' map, and per copy the channels written or put back.
+
+## 0.73.12 (installed 2026-12-23)
+- 🔵 Tools > Probe Cloth Copies: changes nothing. For the bones around the hips and thighs (the butt's, the pelvis's, the thighs', and the worn garment's at the back of the hips and thighs) it writes to cloth_probe.txt where the skeleton has each one after the mod and where the game's copies of the animation have it (those copies are what its cloth and hair are worked out from). Ten samples a second apart, standing for five and walking for five, then a look at what holds those copies and for the cloth's points near them.
+- 🔵 Tools > Cloth Copy Test (experimental, never saved, off after every start): also writes the mod's change of the butt (Butt Follow's clothes bones and the butt's own skin bones) into those copies, as is done for the arms, to see whether the robe's simulated lower back then follows. Off: nothing is written, and the copies are the game's own again the next frame. Turn Everything Off and switching off turn it off too.
+
+## 0.73.11 (installed 2026-12-23)
+- 🔵 Tools > Test Butt Bones now pushes the clothes' other bones below the waist (the backs and sides of the thighs, the knees, the middle ones), 10 cm straight back, each alone for 3 seconds: Butt Follow's 14 robe bones (0.73.10) moved only the top of the butt.
+
+## 0.73.10 (installed 2026-12-23)
+- 🔵 Tools > Test Butt Bones: pushes the clothes' bones that follow the butt 10 cm out, all together and then each alone, named, to see which part of a garment each one moves. For the robe, whose lower butt doesn't move with any slider.
+
+## 0.73.9 (installed 2026-12-23)
+- 🔴 Butt Follow works from where the game puts the cloth, so the Room in Clothes rows that push the butt back add on top of it instead of being swallowed by it.
+- 🔴 Cloth pushed past 19 cm is held at 19 cm instead of snapping back to where the game has it.
+- 🔵 Butt Tip shows 100 % for a long top (which follows at 100 % unless given its own value), and stays right when the shape is reused.
+- 🔵 Room in Clothes > Set All to 0 says when Butt Tip still follows the skin.
+
+## 0.73.8 (built 2026-12-23, never loaded in the game)
+- 🔴 The robe at the butt, a different way: no fixed push reached, because she has grown much further back than any of them, and they moved the top of the butt more than its tip. Now the cloth follows the skin, the way Clothes Cover Belly does at the front: Butt Follow. Each garment bone behind the butt and the tops of the backs of the thighs (picked by where it rests, most at the butt's furthest point back and in an arc round it) is kept out as far as the skin under it has come out, along the skin's own way out (mostly back), and 4 mm more. Eased in over a few frames, never in one jump, and kept when the body is bound again. The skin is never moved in.
+- 🔵 Room in Clothes > Hips and Butt > Butt Tip is now Butt Follow's strength for the garment picked under For (0 to 200 %): 100 % as far out as the skin and 4 mm, 200 % another 3 cm, 0 off. Dresses, skirts, robes, towels and long tops (a top with bones down over the backs of the thighs) follow at 100 % until given a value (or at the general value, if All Other Clothes has one); trousers and short tops only with a value of their own, so tight clothes don't balloon. A Butt Tip of 0 is now kept in rooms.ini. The fixed 5 cm push Butt Tip gave in 0.73.7 is gone: on top of the follow it would only stand the cloth off. Clothes Room Behind stays as it was, for every garment.
+- 🔵 The log says once per outfit how many bones follow (top and bottoms, and their strength) and, 3 s later, how far out the skin under them is and how far the cloth was taken ("butt follow: ..."). Tools > List What Is Drawn writes each following bone's strength and the skin points it goes by into drawn.txt.
+- 🔵 Tools > Experimental > Free Look in Scenes (off): while the game plays a scene with the character, the look controls are let free every frame, to see whether the camera can be turned in the shower at home. No camera is made or changed. Each scene, the log says which camera shows and whether the look controls moved ("free look: ...").
+
+## 0.73.7 (installed 2026-12-23)
+- 🔴 The robe at the butt, again: Room Behind still moved mostly the top of the butt. Its centre goes down to the butt's furthest point back, fading in an arc round it, and the bones at the backs of the thighs take it too.
+- 🔵 Room in Clothes > Hips and Butt > Butt Tip: the same, for one garment (pick it under For): its cloth straight back at the butt's tip and in an arc round it, 100 % = 5 cm there. The per-garment rows on Clothes Now Worn (0.73.4) are gone.
+- 🔵 Tools > List What Is Drawn also writes every garment part's bones and where they rest to drawn.txt, to see which bones a garment has at the butt.
+
+## 0.73.6 (installed 2026-12-23)
+- 🔴 Gestures with something in the hand: a second long gun carried at the side, two bags of spoils and the phone don't count as armed for the game, and a gesture took the arm and put what it held through the body. Now an arm whose fingers the game closes round something (the knuckles bent past 40 degrees on average) is never taken, and one already taken lets go in 0.15 s.
+- 🔴 Gestures and the phone: no gesture starts while the phone, a weapon or a thing in the hand is out, and one going stops at once (looked at four times a second) and lets the arms go fast, so the phone comes up when asked.
+- 🔵 Tools > Cycle Through Tips: every tip in turn, one each 10 s, none marked as seen; press again to stop.
+
+## 0.73.5 (installed 2026-12-23)
+- 🔴 Crouch: they kept standing up out of a crouch. Run in Walk-Only Places set the game's ped flag 535 ("use the default gait", which also means no crouch) on a run press, and Insert unloads the mod without letting it take the flag off, so after a hot-swap it stayed on for good. Run in Walk-Only Places is removed (the run fix made it unneeded), and the first start takes off a flag 535 or a combat stance an earlier copy left on (left_on.ini), Effects on or off.
+- 🔵 The mod's lines from play (a seam rips, soaked through, a craving, a meal, a food coma and the rest) show in the game's own notices at the side, as toasts, instead of Kerosene's box. The rare ones worth reading (a new stage, a new tier, a goal reached, the day's summary) show as a tip box for 8 s. Never the big box at the bottom. At most two toasts up at once, 3 s apart, the same line not twice in a minute. Answers to menu presses and errors stay in Kerosene's box. If this ViceHook has no hudNotice, or the game refuses one, the line goes to Kerosene's box as before.
+- 🔵 On-screen tips: 15 short tips, each shown once ever, the first time something happens (the first ripped seam, soaked through, wedged into a car, a craving, a food coma...): what helps, and where its setting is. They wait for calm: not in a scene, the wardrobe, a fast car, a fight, with a wanted level, with Kerosene's menu open or its clean recording on, and at least 90 s into play. Remembered in tips.ini.
+- 🔵 New rows on On the Screen, under "Notices and Tips": On-Screen Tips (on), Minutes Between Tips (4), Notices in the Game's Feed (on), Notice Seconds (5), Name in Colour (on, "Living Large" in yellow). Tools: Reset Tips, Show a Tip Now.
+- 🔵 Softer words for four lines: "out of puff" (was a racing heart), "running on empty" (was a crash diet), "feels sluggish lately" (was the heavy days adding up), "too hot to hurry" (was heat strain), and the night's "sluggish and achy". The help and the status tiles of Health Over Time, Crash Diet and Heat Strain say it the same way. The rows keep their names, so their values stay.
+
+## 0.73.4 (installed 2026-12-23)
+- 🔵 Clothes Room Behind follows the butt's furthest point: it took only the garment bones named for the pelvis and the thigh-butt, and a robe or long top has only the pelvis ones, so only the top of the butt moved. Now every garment bone behind the body takes it by where it lies: most at the butt's furthest point back, fading in an arc around it (half for tops and trousers, as before). Those bones also swing with the butt.
+- 🔵 Room Behind for each garment: Clothes Now Worn has "Room Behind for Top" and "Room Behind for Bottoms" (0-15 cm). They show the general value until changed; Back to Defaults forgets them. Saved in garments.ini as behind.<garment>.
+- 🔵 Sore Feet and Back: walking no longer builds it up. Jogging and running do as before, and standing long still does through Tired of Standing.
+
+## 0.73.3 (installed 2026-12-23)
+- 🔵 The robe still clipped at the butt. 0.73.2 gave robes the dress default "hips 15 %", but that row makes the garment itself smaller at the hips, so it pulled the robe in. Robes now take 0 there.
+- 🔵 Clothes Room Behind (the room between the butt and a dress, skirt or robe over it) goes to 15 cm (was 5), for the biggest stages.
+
+## 0.73.2 (installed 2026-12-23)
 - 🔵 Robes and towels fit like dresses: the bathrobe (jacketrobe_fr1_001) was read as a jacket by its name, so the butt's skin never went in under it, and being made like a jacket it has no bones of its own at the butt for Room in Clothes to move. Now any garment with "robe" in its kind, and towels, takes the butt's skin in by 35 % and the hips by 15 % by default (dresses 10 % and 15 %), and swings as a loose garment. The Clothes page's Butt row for a garment now goes to 80 % (was 50, as the others), for the biggest stages.
 
 ## 0.73.1 (installed 2026-12-23)

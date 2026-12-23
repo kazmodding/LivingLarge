@@ -438,7 +438,7 @@ void meet(const Ped& me, int s, const Vector3& here, When when, bool newOutfit, 
     // (0.73.0) Getting Used to It: while a gain is new, it stings a self-conscious one a little more
     const float bigger = g_usedTo > 0 && k.usual >= 0 && k.att == SELF_CONSCIOUS ? Mood::to01((life::stageNow(g_run.who) - k.usual - 0.25f) / 0.75f) : 0.f;
     const float shrug = (1.f - 0.6f * Mood::to01((k.mood - 60.f) / 40.f)) * Mood::hurtBy(k, g_now) * (1.f + 0.4f * bigger);  // confident: it hardly matters (0.67.0: and how they feel about their size, and the night)
-    auto say = [&](const char* text, uint32_t colour) { sayOver(0, who, text, colour, 0.0, 4.0); };
+    auto say = [&](const char* text, uint32_t colour) { tips::due(tips::PEOPLE), sayOver(0, who, text, colour, 0.0, 4.0); };
     // (0.72.0) a tight or burst outfit, or soaked through, is what they talk about about half the time
     static int lastT[6] = {-1, -1, -1, -1, -1, -1};
     const bool tightNow = g_snug > 0 && g_tight > 0.4f, wetNow = g_soakBy > 0 && g_soakNow > 60.f;
@@ -517,7 +517,7 @@ void fed(int w, float kc) {  // a meal over
         // the same thing three times, and nothing chosen yet: they have found their favourite (0.38.0)
         if (!k.fav && d.times[moodWho(w)] >= 3) {
             k.fav = g_lastItem;
-            notifyf("Living Large: %s has had this three times now: the new favourite food (Food page)", whoName(w));
+            newsf(news::TOAST, "Living Large: %s has had this three times now: the new favourite food (Food page)", whoName(w));
             logf("mood: item %08X becomes %s's favourite", g_lastItem, whoName(w));
         }
     }
@@ -531,8 +531,8 @@ void fed(int w, float kc) {  // a meal over
     const float comfortBy = perk::comfort(i, fav, k.mood, k.fav, favHad != g_foods.end() ? favHad->second.times[i] : 0);
     float by = g_mood.fed(k, g_now, kc, fav, life::fullness(w), what ? what->taste : 0, again[i]);
     if (comfortBy != 1.f && by > 0) acted("Comfort Food"), Mood::add(k, by * (comfortBy - 1.f), SRC_FOOD), by *= comfortBy, logf("perks: comfort food, the lift times %.1f", comfortBy);
-    if (const char* p = perk::ate(i, what ? what->taste : 0, kc, life::fullness(w), winded(), g_now)) { logf("perks: %s", p), acted("Perks"); if (on(NOTICES)) notifyf("Living Large: %s", p); }
-    if (craved && g_mood.hit && on(NOTICES)) notifyf("Living Large: exactly what %s wanted", whoName(w));
+    if (const char* p = perk::ate(i, what ? what->taste : 0, kc, life::fullness(w), winded(), g_now)) { logf("perks: %s", p), acted("Perks"); if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", p); }
+    if (craved && g_mood.hit && on(NOTICES)) newsf(news::TOAST, "Living Large: exactly what %s wanted", whoName(w));
     static int told = 0;
     if (told++ < 60) logf("mood: ate %.0f kcal of %s%s%s: %+.0f, now %.0f", kc, seen ? foodName(g_lastItem).c_str() : "something", fav ? ", the favourite" : "", craved && g_mood.hit ? ", what they craved" : "", by, k.mood);
 }
@@ -541,7 +541,7 @@ void dayOver(int w, float eaten, float used, float effort, int stage) {
     const float was = k.strain;
     Mood::dayOver(k, eaten, used, effort / 60.f, partOf(stage), rnd01(), rnd01());
     if (g_health > 0 && on(NOTICES) && ((was < 40.f && k.strain >= 40.f) || (was < 70.f && k.strain >= 70.f)))
-        notifyf("Living Large: %s: the heavy days add up (strain %.0f of 100). Effort brings it down", whoName(w), k.strain);
+        newsf(news::TOAST, "Living Large: %s feels sluggish lately (%.0f of 100). Some activity perks them up", whoName(w), k.strain);
     logf("mood: %s's day over: strain %.0f -> %.0f, the next day %+.0f", whoName(w), was, k.strain, k.day);
 }
 double g_sleptAt = -1e9;
@@ -558,7 +558,7 @@ void slept(int w, int hours) {  // the clock went on by some hours at once
         {-(rnd01() < 0.25f + 0.65f * part ? 12.f + 18.f * part : 0.f) * by, "snoring, awake every hour"},
         {full > 0.85f ? -14.f * by : full > 0.7f ? -7.f * by : full < 0.05f && life::weighs() ? -6.f * by : 0.f, full > 0.7f ? "a heavy meal before bed" : "went to bed hungry"},
         {k.mood < 40.f ? -(40.f - k.mood) * 0.45f * by : k.mood > 65.f ? 5.f : 0.f, k.mood < 40.f ? "a low mood kept them up" : "went to bed content"},
-        {-0.15f * k.strain * by, "strain: the heart and the back"},
+        {-0.15f * k.strain * by, "sluggish and achy"},
         {g_tired[moodWho(w)].sore > 60.f ? -5.f * by : 0.f, "sore feet and back"},
         {atHome() ? 8.f : -4.f * by, atHome() ? "their own bed" : "not their own bed"},
     };
@@ -570,11 +570,11 @@ void slept(int w, int hours) {  // the clock went on by some hours at once
     for (const Why& y : why) { if (y.v < worst->v) worst = &y; if (y.v > best->v) best = &y; }
     g_sleptAt = g_now;
     k.sleep = g_sleepBy > 0 ? q : 65.f, k.wokeAt = g_now, k.badNight = k.sleep < 40.f;
-    if (g_sleepBy > 0) acted("Bad Nights");  // (0.73.0: a night that counts)
+    if (g_sleepBy > 0) acted("Bad Nights"), tips::due(tips::SLEEP);  // (0.73.0: a night that counts)
     Mood::add(k, (k.sleep - 55.f) / 4.f * std::min(1.f, by), SRC_REST);
     const char* word = k.sleep >= 80 ? "slept wonderfully" : k.sleep >= 60 ? "slept well" : k.sleep >= 40 ? "slept so-so" : k.sleep >= 20 ? "slept badly" : "barely slept";
     if (on(NOTICES) && g_sleepBy > 0)
-        notifyf("Living Large: %s %s (%.0f of 100): %s", whoName(w), word, k.sleep, k.sleep >= 60 ? best->text : worst->v < 0 ? worst->text : "a restless night");
+        newsf(news::TOAST | news::LONG, "Living Large: %s %s (%.0f of 100): %s", whoName(w), word, k.sleep, k.sleep >= 60 ? best->text : worst->v < 0 ? worst->text : "a restless night");
     logf("mood: %s slept %d hours: %.0f of 100 (hours %+.0f, snoring %+.0f, stomach %+.0f, mood %+.0f, strain %+.0f, sore %+.0f, bed %+.0f)", whoName(w), hours, k.sleep,
          why[0].v, why[1].v, why[2].v, why[3].v, why[4].v, why[5].v, why[6].v);
 }
@@ -600,7 +600,7 @@ void usualTick(int who, Kept& k) {
     const int att = std::max(0, std::min(2, k.att));
     const char* line = (way > 0 ? kUsualGain : kUsualLoss)[att][std::min(2, int(rnd01() * 3.f))];
     Mood::add(k, kUsualMood[way > 0 ? 0 : 1][att], SRC_LOOKS);
-    if (on(NOTICES)) notifyf("Living Large: %s", line);
+    if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", line);
     acted("Getting Used to It");
     logf("usual size: %s is %s than usual (stage %.2f, used to %.2f): \"%s\", mood %+.0f", whoName(who), way > 0 ? "bigger" : "smaller", now, k.usual, line, kUsualMood[way > 0 ? 0 : 1][att]);
 }
@@ -619,7 +619,7 @@ void pleasantTick(Mood& m, Kept& k, const Feels& n, float dt) {
     static double saidAt = -1e9;
     if (!high && g_fullNice > 0.6f) {
         high = true, logf("pleasantly full: %.0f%% full, breath back +%.0f%%", f * 100.f, 8.f * g_fullNice);
-        if (g_now - saidAt > 1200.0 && on(NOTICES)) saidAt = g_now, notifyf("Living Large: pleasantly full");
+        if (g_now - saidAt > 1200.0 && on(NOTICES)) saidAt = g_now, newsf(news::TOAST, "Living Large: pleasantly full");
     } else if (high && g_fullNice < 0.3f) high = false, logf("pleasantly full: over (%.0f%% full)", f * 100.f);
 }
 // ---- outfits: new ones lift the mood, old ones get tight ---------------------------------------------------------------------------
@@ -663,10 +663,13 @@ float outfitTick(int who, Kept& k, bool& isNew) {  // how tight, 0-1
         }
         if (const uint32_t off = seen[i]; off && (g_burstFits[i].erase(off) | g_poppedFits[i].erase(off))) {
             saveMood(), logf("mood: the outfit taken off is mended: whole again when worn next");
-            if (on(NOTICES)) notifyf("Living Large: changed clothes. The torn outfit will be mended for next time");
+            if (on(NOTICES)) newsf(news::TOAST, "Living Large: changed clothes. The torn outfit will be mended for next time");
         }
         seen[i] = h;
-        if (g_snug > 0 && tightOf(kg, it->second) > 0.4f && on(NOTICES)) notifyf("Living Large: this outfit has become tight: %.0f kg more than when it was new", kg - it->second);
+        if (g_snug > 0 && tightOf(kg, it->second) > 0.4f) {
+            tips::due(tips::TIGHT);  // (0.73.5)
+            if (on(NOTICES)) newsf(news::TOAST, "Living Large: this outfit has become tight: %.0f kg more than when it was new", kg - it->second);
+        }
     }
     tight[i] = g_snug > 0 ? tightOf(kg, it->second) : 0.f;
     if (tight[i] < 0.2f && g_burstFits[i].erase(h)) logf("mood: this outfit fits again: it may burst once more");
@@ -752,7 +755,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
         static int kind = 0;
         hear(++kind % 2 ? POP : RIP), looser(who), gape();
         g_burstFits[i].insert(outfitNow()), saveMood();
-        logf("mood: %s: once for this outfit", kind % 2 ? "a button pops off" : "a seam rips"), acted("Seam Strain");
+        logf("mood: %s: once for this outfit", kind % 2 ? "a button pops off" : "a seam rips"), acted("Seam Strain"), tips::due(tips::RIP);
         snicker(me, here, Ped{}, 0.8f, 1.0);
     }
     if (g_move.sat && foot && n.part >= 0.3f && !quietSeat()) {  // the seat complains (0.38.0)
@@ -768,10 +771,11 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
     if (m.say) {
         const bool crave = !strcmp(m.say, "@crave"), still = !strcmp(m.say, "@still");
         const std::string want = craving(k);
+        if (crave) tips::due(tips::CRAVE);  // (0.73.5)
         if (on(NOTICES)) {
-            if (crave) notifyf("Living Large: a craving for %s", want.c_str());
-            else if (still) notifyf("Living Large: still can't stop thinking about %s", want.c_str());
-            else notifyf("Living Large: %s", m.say);
+            if (crave) newsf(news::TOAST, "Living Large: a craving for %s", want.c_str());
+            else if (still) newsf(news::TOAST, "Living Large: still can't stop thinking about %s", want.c_str());
+            else newsf(news::TOAST, "Living Large: %s", m.say);
         }
         if (crave) acted("Cravings");
         logf("mood: %s%s (mood %.0f)", crave ? "a craving for " : still ? "still wants " : m.say, crave || still ? want.c_str() : "", k.mood);
@@ -779,6 +783,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
     if (g_move.knockUp > 0) hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6), std::memory_order_relaxed);  // (the hiccups are move.inc's; the head and jaw go with it, 0.50.3)
     drawSaid();
     if (looks) {
+        if (k.mood < 35.f) tips::due(tips::MOOD);  // (0.73.5)
         const bool calm = foot && !special && !swim && g_now >= g_run.fightUntil && !PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) && PLAYER::GET_PLAYER_WANTED_LEVEL(me) == 0;
         if (calm) aside(me, s, here, speed);
         if (calm && speed < 6.f) meet(me, s, here, winded() || n.breath > 85.f ? WINDED_ : g_now - g_lastItemAt < 1.0 && eating(me) ? EATING_ : comfy ? SITTING_ : runs ? RUNNING_ : ANYTIME, isNew, k, n.hour, n.counts ? n.full : 0.f, n.home);
@@ -789,7 +794,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
             const bool good = rnd01() < 0.3f + 0.4f * k.mood / 100.f;
             static int lastGood = -1, lastBad = -1;  // (0.72.1) by the hour and a new outfit
             acted("Messages");
-            notifyf("%s", good ? pickMsg(kMessagesGood, n.hour, isNew, lastGood) : pickMsg(kMessagesBad, n.hour, isNew, lastBad)), Mood::add(k, (good ? 3.f * Mood::liftBy(k) : -3.f * Mood::hurtBy(k, g_now)), SRC_PEOPLE);
+            newsf(news::TOAST | news::OWN, "%s", good ? pickMsg(kMessagesGood, n.hour, isNew, lastGood) : pickMsg(kMessagesBad, n.hour, isNew, lastBad)), Mood::add(k, (good ? 3.f * Mood::liftBy(k) : -3.f * Mood::hurtBy(k, g_now)), SRC_PEOPLE);
         }
         static double nextSave = 0;
         if (nextSave <= 0) nextSave = g_now + 60.0;

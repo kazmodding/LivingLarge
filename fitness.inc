@@ -33,7 +33,7 @@ void workDone(int w) {
     if (k.streak >= 2) snprintf(streak, sizeof streak, " %d days in a row.", k.streak);
     acted("Workouts");
     logf("lifestyle: %s's workout: %.0f s, %.0f kcal, %.0f more over half an hour, streak %d", whoName(w), secs, kc, 0.15f * kc, k.streak);
-    if (fx::on(fx::NOTICES)) notifyf("Living Large: a workout, %d min and %.0f kcal (%.0f more over the next half hour). Hungry sooner for a while.%s", int(secs / 60.f), kc, 0.15f * kc, streak);
+    if (fx::on(fx::NOTICES)) newsf(news::TOAST | news::LONG, "Living Large: a workout, %d min and %.0f kcal (%.0f more over the next half hour). Hungry sooner for a while.%s", int(secs / 60.f), kc, 0.15f * kc, streak);
 }
 // From effort(): seconds of effort and the burn (points) just now
 void workStep(int w, float seconds, float burn) {

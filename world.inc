@@ -232,7 +232,8 @@ void homeTick(const Ped& me, const Vector3& here) {
     if ((slept || g_homeAsk) && !g_homeHere && g_homes.size() < 50) {
         g_homes.push_back({here.x, here.y, here.z}), saveHomes(), g_homeHere = true;
         logf("home: learnt at %.0f %.0f %.0f (%s)", here.x, here.y, here.z, slept ? "slept here" : "by the menu");
-        if (g_homeAsk || on(NOTICES)) notifyf("Living Large: this is home now: no seat breaks here");
+        if (g_homeAsk) notifyf("Living Large: this is home now: no seat breaks here");  // (asked: the answer, in Kerosene's box)
+        else if (on(NOTICES)) newsf(news::TOAST, "Living Large: this is home now: no seat breaks here");
     } else if (g_homeAsk) notifyf("Living Large: this is home already");
     if (slept) g_sleptAt = -1e9;
     g_homeAsk = false;
@@ -313,7 +314,8 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
         }
         TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
         Mood::add(g_kept[moodWho(who)], -4.f * Mood::hurtBy(g_kept[moodWho(who)], g_now), SRC_LOOKS), snicker(me, here, Ped{}, 0.95f, 0.8);
-        if (on(NOTICES)) notifyf("Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");
+        tips::due(tips::SEAT);  // (0.73.5)
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");
         logf("furniture: it gives way after %.0f s", g_now - c.since), acted("Seats That Break");
         g_chairCalm = g_now + 240.0, c.sitOn = g_now + 0.15;
     }
@@ -382,7 +384,7 @@ void stickTick(float dt, bool hot, bool foot, bool special, float part) {
             shake(0, 0, 1.f, (1.0f + 1.0f * part) * std::min(2.f, g_stickBy / 100.f));
             if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 140, 150);
             static double toldAt = -1e9;  // (0.73.1: every time, at most every 2 minutes; was a 35 % chance)
-            if (on(NOTICES) && g_now - toldAt > 120.0) toldAt = g_now, notifyf("Living Large: %s", g_soakNow > 60.f ? "sweaty clothes peel off the seat with a sound" : "sweaty skin peels off the seat. Ew");
+            if (on(NOTICES) && g_now - toldAt > 120.0) toldAt = g_now, newsf(news::TOAST, "Living Large: %s", g_soakNow > 60.f ? "sweaty clothes peel off the seat with a sound" : "sweaty skin peels off the seat. Ew");
             logf("sticky: off the seat%s", foot ? "" : " of the car"), acted("Sticky Seats");
         }
     }

@@ -1,0 +1,579 @@
+// Living Large (0.73.12, 0.73.13): Probe Cloth Copies and Cloth Follows Body, the script thread's side, inside namespace cfit (cloth.inc
+// and cloth_copies.inc have the workers'). The lists of bones are made when the played body is bound; the follow's slider is eased
+// here; the probe takes ten samples a second apart (stand still for five, walk for five) and writes them to cloth_probe.txt, then looks
+// at what holds the copies (5.2 and 5.3 of ModDev\cloth-sim\FINDINGS.md): guarded reads only, a few hundred at most, one object a tick.
+namespace cloth {
+std::atomic<bool> g_probeAsk{false};
+std::map<int, std::string> g_names;  // bone -> name, of the probe's last list (script thread)
+std::vector<std::string> g_folNames; // the follow's list, by its place in it (script thread)
+int g_folBody = 0, g_folWorn = 0;    // how many of its bones are the body's and the worn garments'
+double g_drainFrom = 0;              // when the follow went off (draining)
+bool hasI(const char* s, const char* sub) {
+    const size_t n = strlen(sub);
+    for (; *s; ++s) if (!_strnicmp(s, sub, n)) return true;
+    return false;
+}
+}  // namespace cloth
+// (0.73.13) The bones Cloth Follows Body may write: every bone of her body's own model (part 0) named BM_ or MH_ (the shape's helpers,
+// the butt's, the hips', the thighs', the belly's, the chest's) and every bone of the worn garments' parts (GM_ and a layer: what Butt
+// Follow, Room in Clothes and Room Behind move). Not SKEL_ (the animation's own bones: the arms and the lean reach the copies their own
+// way, the legs and the root must stay the game's), not the head's or the hair's parts, not FB_ (the face). Which of them the mod moved
+// is seen each frame: one it didn't move is not written.
+void followList(const Skel& s, SkelSet& k) {
+    FollowBones& f = k.follow;
+    f.n = 0;
+    cloth::g_folNames.clear(), cloth::g_folBody = cloth::g_folWorn = 0;
+    static bool full = false;
+    eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) {
+        char t[32];
+        const bool body = first == 0;
+        if (!body && !(boneName(list, t, sizeof t) && garmentName(t))) return;  // (the head, the hair, anything that isn't a garment)
+        for (uint16_t j = 0; j < n; ++j) {
+            if (!boneName(list + size_t(j) * 0x50, t, sizeof t)) continue;
+            const bool in = body ? (_strnicmp(t, "bm_", 3) == 0 || _strnicmp(t, "mh_", 3) == 0) : garmentName(t);
+            if (!in || first + j >= s.count) continue;
+            if (f.n >= kFollow) { if (!full) full = true, logf("cloth follows body: more than %d bones; the rest are left out", kFollow); return; }
+            f.bone[f.n++] = int16_t(first + j);
+            cloth::g_folNames.push_back(t);
+            ++(body ? cloth::g_folBody : cloth::g_folWorn);
+        }
+    });
+}
+// The bones the probe looks at: first Butt Follow's garment bones and the butt's own skin bones, then the body's around the pelvis and
+// the thighs, then the worn garments' at the back of the hips and the thighs. fol: where each is in the follow's list.
+void clothList(const Skel& s, SkelSet& k) {
+    ClothBones& c = k.cloth;
+    c.n = 0;
+    auto nameOf = [&](int bone, char* t, size_t m) {
+        t[0] = 0;
+        eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) { if (bone >= int(first) && bone < int(first) + n) boneName(list + size_t(bone - int(first)) * 0x50, t, m); });
+    };
+    auto add = [&](int bone, const char* name) {
+        if (bone < 0 || bone >= int(s.count)) return;
+        for (int i = 0; i < c.n; ++i) if (c.bone[i] == bone) return;
+        if (c.n >= kClothBones) return;
+        c.bone[c.n] = bone, c.fol[c.n] = -1, snprintf(c.name[c.n], sizeof c.name[0], "%s", name && name[0] ? name : "?"), ++c.n;
+    };
+    char t[32];
+    for (int i = 0; i < k.nx; ++i)
+        if (const Shp& e = k.x[i]; e.bt > 0 && e.nf) nameOf(e.bone, t, sizeof t), add(e.bone, t);
+    static const char* const kButt[] = {"BM_L_Butt", "BM_R_Butt"};
+    static const char* const kBody[] = {"SKEL_Pelvis", "SKEL_L_Thigh", "SKEL_R_Thigh", "BM_pelvis", "BM_pelvisRear", "BM_pelvisRearLo", "BM_L_Pelvis", "BM_R_Pelvis",
+                                        "BM_L_Thigh", "BM_R_Thigh", "MH_L_Butt", "MH_R_Butt", "MH_L_Thigh", "MH_R_Thigh"};
+    for (const char* b : kButt) add(boneIndex(s.obj, b), b);
+    for (const char* b : kBody) add(boneIndex(s.obj, b), b);
+    static const char* const kWorn[] = {"thighbutt_cb", "thigh01_cb", "pelvis_cb", "pelvis_lb", "pelvis_rb", "thigh02_"};
+    eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) {
+        char b0[32];
+        if (!boneName(list, b0, sizeof b0) || !garmentName(b0)) return;
+        for (uint16_t j = 0; j < n && c.n < kClothBones; ++j) {
+            if (!boneName(list + size_t(j) * 0x50, t, sizeof t) || !garmentName(t)) continue;
+            bool in = false;
+            for (const char* w : kWorn) in = in || cloth::hasI(t, w);
+            if (in) add(int(first + j), t);
+        }
+    });
+    for (int i = 0; i < c.n; ++i)
+        for (int j = 0; j < k.follow.n; ++j) if (k.follow.bone[j] == c.bone[i]) { c.fol[i] = int16_t(j); break; }
+    cloth::g_names.clear();
+    for (int i = 0; i < c.n; ++i) cloth::g_names[c.bone[i]] = c.name[i];
+}
+namespace cloth {
+const SkelSet* playedSet() {
+    const Set* S = g_live.load(std::memory_order_acquire);
+    for (int i = 0; S && i < S->ns; ++i) if (S->s[i].played) return &S->s[i];
+    return nullptr;
+}
+std::string path() { return g_dir + "cloth_probe.txt"; }
+void put(const std::string& line) {
+    std::ofstream f(wpath(path()), std::ios::app);
+    if (f) f << line << "\n";
+}
+// what the probe caught, copied out for the script thread
+JobRec g_js[kJobs];
+PoseRec g_ps[kPoses];
+int g_nj = 0, g_np = 0, g_seenJobs = 0, g_seenPoses = 0, g_seenOthers = 0;
+float dist(const float* a, const float* b) { const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return std::sqrt(x * x + y * y + z * z) * 1000.f; }  // mm
+// A copy's value against the game's place and ours: G the game's, M ours, = both (we didn't move it), else mm from the game's.
+std::string code(const float* v, const float* game, const float* after) {
+    if (!std::isfinite(v[0] + v[1] + v[2])) return "nan";
+    const float g = dist(v, game), m = dist(v, after);
+    if (g < 0.05f && m < 0.05f) return "=";
+    if (g < 0.05f) return "G";
+    if (m < 0.05f) return "M";
+    char b[16];
+    snprintf(b, sizeof b, "%.1f", g);
+    return b;
+}
+const char* nameOf(int bone) {
+    const auto it = g_names.find(bone);
+    return it == g_names.end() ? "?" : it->second.c_str();
+}
+std::string hex(uintptr_t a) { char b[24]; snprintf(b, sizeof b, "%llx", static_cast<unsigned long long>(a)); return b; }
+// Where an address is among what the sample caught ("" when it isn't).
+std::string which(uintptr_t a) {
+    for (int i = 0; i < g_np; ++i) if (g_ps[i].frame == a) return "pose frame " + std::to_string(i + 1);
+    for (int i = 0; i < g_nj; ++i) if (g_js[i].to == a) return "copy " + std::to_string(i + 1) + "'s to";
+    return "";
+}
+std::string folState() {
+    char b[64];
+    if (!following()) return "Cloth Follows Body off";
+    snprintf(b, sizeof b, "Cloth Follows Body %s at %.0f %%", g_folLive.load() ? "WRITING" : "not writing", g_folK.load() * 100.f);
+    return b;
+}
+struct Tally { int moved = 0, game = 0, ours = 0, other = 0, absent = 0; };
+void writeSample(int sample, const Ped& me) {
+    char b[600];
+    const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+    PoseNow p;
+    const bool have = readPose(p);
+    const double age = have ? (realNow() - p.at) * 1000.0 : -1.0;
+    snprintf(b, sizeof b, "\n== sample %d of 10 (%s), ped at %.2f %.2f %.2f, %s", sample + 1, sample < 5 ? "standing" : "walking", c.x, c.y, c.z, folState().c_str());
+    put(b);
+    snprintf(b, sizeof b, "the played body's pose: %s (skeleton %s, %.0f ms old); pose jobs caught %d of %d; copy jobs of its owner caught %d of %d; copy jobs of other owners %d",
+             have ? "read" : "none yet", have ? hex(p.skel).c_str() : "-", age, g_np, g_seenPoses, g_nj, g_seenJobs, g_seenOthers);
+    put(b);
+    for (int i = 0; i < g_np; ++i) {
+        const PoseRec& r = g_ps[i];
+        snprintf(b, sizeof b, "pose job %d: frame %s, map %s, owner %s, skeleton %s, +%.1f ms", i + 1, hex(r.frame).c_str(), hex(r.map).c_str(), hex(r.owner).c_str(), hex(r.skel).c_str(), (r.at - (g_np ? g_ps[0].at : r.at)) * 1000.0);
+        put(b);
+    }
+    const double t0 = g_nj ? g_js[0].at : 0;
+    for (int i = 0; i < g_nj; ++i) {
+        const JobRec& r = g_js[i];
+        const std::string w = which(r.from);
+        snprintf(b, sizeof b, "copy %d: to %s from %s%s%s%s, %u bytes, plain %d, map %s%s, owner %s%s, +%.1f ms; %s; the follow wrote place %u, turn %u, size %u, put back %u, refused %u (not as copied %u, not the game's value %u)",
+                 i + 1, hex(r.to).c_str(), hex(r.from).c_str(), w.empty() ? "" : " (", w.c_str(), w.empty() ? "" : ")",
+                 r.lim, int(r.plain), hex(r.map).c_str(), (g_np && r.map != g_ps[g_np - 1].map) ? " (not the last pose job's)" : "", hex(r.owner).c_str(), r.shared ? " SHARED" : "", (r.at - t0) * 1000.0,
+                 !r.plain ? "not a plain copy: another layout, left alone" : r.fromFrame ? "a copy of a pose frame" : r.toFrame ? "into a pose frame (the stored state going back in)" : "neither from nor into a pose frame",
+                 r.fw[0], r.fw[1], r.fw[2], r.back, r.no[0] + r.no[1] + r.no[2] + r.no[3], r.no[0], r.no[1]);
+        put(b);
+    }
+    if (!have) { put("(no pose of the played body yet: is the mod Enabled and the character bound? see ViceHook.log)"); return; }
+    put("bone                          index fol  |  our push mm (x y z = length) | pose frame: t# r#  value | copies 1..n (G: the game's place, M: ours, =: both, -: not in it, number: mm from the game's; +: the follow wrote its place)");
+    Tally T;
+    for (int i = 0; i < p.n; ++i) {
+        const int bone = p.bone[i];
+        if (bone < 0) { snprintf(b, sizeof b, "(list %d: not in the skeleton now)", i + 1); put(b); continue; }
+        const float* g = p.game[i];
+        const float* a = p.after[i];
+        const float push[3] = {(a[0] - g[0]) * 1000.f, (a[1] - g[1]) * 1000.f, (a[2] - g[2]) * 1000.f};
+        const float pl = dist(a, g);
+        std::string fr = " -";
+        if (g_np) {
+            const PoseRec& r = g_ps[g_np - 1];
+            int at = -1;
+            for (int q = 0; q < r.n; ++q) if (r.bone[q] == bone) at = q;
+            char x[64];
+            if (at < 0) fr = " (not caught)";
+            else {
+                snprintf(x, sizeof x, " %5s %5s ", (r.tix[at] & 0x8000) ? "none" : std::to_string(r.tix[at]).c_str(), (r.rix[at] & 0x8000) ? "none" : std::to_string(r.rix[at]).c_str());
+                fr = x;
+                fr += (r.inF >> at) & 1 ? code(r.f[at], g, a) : "-";
+            }
+        }
+        std::string cs;
+        bool anyIn = false, atGame = false, atOurs = false;
+        for (int j = 0; j < g_nj; ++j) {
+            const JobRec& r = g_js[j];
+            int at = -1;
+            for (int q = 0; q < r.n; ++q) if (r.bone[q] == bone) at = q;
+            std::string one = at < 0 || !((r.ok >> at) & 1) ? "-" : code(r.t[at], g, a);
+            if (at >= 0 && ((r.wrote >> at) & 1)) one += "+";
+            if (at >= 0 && ((r.ok >> at) & 1)) {
+                anyIn = true;
+                atGame = atGame || dist(r.t[at], g) < 0.05f;
+                atOurs = atOurs || dist(r.t[at], a) < 0.05f;
+            }
+            cs += (j ? " " : "") + one;
+        }
+        if (pl > 1.f) {
+            ++T.moved;
+            if (!anyIn) ++T.absent;
+            else if (atOurs) ++T.ours;
+            else if (atGame) ++T.game;
+            else ++T.other;
+        }
+        snprintf(b, sizeof b, "%-29s %5d %-4s | %+6.1f %+6.1f %+6.1f = %5.1f |%s | %s", nameOf(bone), bone, p.fol[i] >= 0 ? "yes" : "", push[0], push[1], push[2], pl, fr.c_str(), cs.c_str());
+        put(b);
+    }
+    snprintf(b, sizeof b, "of the %d bones we moved more than 1 mm: in the copies at the game's place %d, at ours %d, somewhere else %d, not in the copies %d", T.moved, T.game, T.ours, T.other, T.absent);
+    put(b);
+}
+
+// ---- 5.2 and 5.3: what holds the copies. Reads go by ReadProcessMemory after VirtualQuery says the memory is there (never a fault,
+// never a guard page touched) ----
+bool rpm(uintptr_t a, void* out, size_t n) {
+    if (!readable(a, n)) return false;
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(a), out, n, &got) && got == n;
+}
+bool pointerish(uint64_t q) { return q >= 0x10000 && q < 0x7FFFFFFF0000ull && !(q & 7); }
+struct Root { uintptr_t a; std::string what; };
+struct Target { uintptr_t a; std::string what; };
+struct Cand { uintptr_t obj = 0; int cnt = 0, ptr = 0; uintptr_t arr = 0; uint32_t n = 0; float first[64][4] = {}; };
+struct Scan {
+    bool on = false, second = false, particles = false;
+    size_t at = 0;
+    int reads = 0, hits = 0;
+    std::vector<Root> roots;
+    std::vector<Target> targets;
+    std::vector<uintptr_t> objs;  // what holds a copy: looked at for 5.3
+    float ped[3] = {};
+} g_scan;
+std::vector<Cand> g_cands;  // from the first look, compared at the second
+constexpr int kScanReads = 2500;
+void startScan(bool second, const Ped& me) {
+    Scan& s = g_scan;
+    s = Scan{};
+    s.on = true, s.second = second;
+    const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+    s.ped[0] = c.x, s.ped[1] = c.y, s.ped[2] = c.z;
+    auto root = [&](uintptr_t a, const std::string& w) {
+        if (a < 0x10000) return;
+        for (const Root& r : s.roots) if (r.a == a) return;
+        if (s.roots.size() < 14) s.roots.push_back({a, w});
+    };
+    auto target = [&](uintptr_t a, const std::string& w) {
+        if (a < 0x10000) return;
+        for (const Target& t : s.targets) if (t.a == a) return;
+        if (s.targets.size() < 40) s.targets.push_back({a, w});
+    };
+    for (int i = 0; i < g_nj; ++i) root(g_js[i].owner, "the copies' owner");
+    for (int i = 0; i < g_np; ++i) root(g_ps[i].owner, "the pose job's owner"), root(g_ps[i].skel, "the skeleton");
+    Skel k;
+    if (g_main.ped && openSkel(g_main.ped, k)) {
+        int part = 0;
+        eachPart(k, [&](uintptr_t pt, uintptr_t list, uint16_t, uint32_t) {
+            char b0[32];
+            ++part;
+            uintptr_t holder = 0;
+            if (!boneName(list, b0, sizeof b0) || !garmentName(b0)) return;
+            const std::string m = modelName(pt, &holder);
+            if (holder) root(holder, "the model holder of part " + std::to_string(part) + " (" + m + ")");
+        });
+    }
+    for (int i = 0; i < g_np; ++i) target(g_ps[i].frame, "pose frame " + std::to_string(i + 1)), target(g_ps[i].map, "the pose job's map");
+    for (int i = 0; i < g_nj; ++i) target(g_js[i].to, "copy " + std::to_string(i + 1) + "'s to"), target(g_js[i].from, "copy " + std::to_string(i + 1) + "'s from");
+    char b[200];
+    snprintf(b, sizeof b, "\n== %s look at what holds the copies (5.2): %d places to start from, %d addresses to find", second ? "second (walking)" : "first (standing)", int(s.roots.size()), int(s.targets.size()));
+    put(b);
+    for (const Root& r : s.roots) put("  start: " + hex(r.a) + " " + r.what);
+}
+const Target* found(uint64_t q) {
+    for (const Target& t : g_scan.targets) if (t.a == q) return &t;
+    return nullptr;
+}
+// 5.2, one place a tick: its first 0x400 bytes, and the first 0x400 of everything they point to, for the addresses of the copies
+void scanRoot(const Root& r) {
+    Scan& s = g_scan;
+    static uint64_t a[128], x[128];
+    char b[300];
+    if (!rpm(r.a, a, sizeof a)) { put("  " + hex(r.a) + " (" + r.what + "): can't be read"); ++s.reads; return; }
+    ++s.reads;
+    for (int i = 0; i < 128 && s.reads < kScanReads; ++i) {
+        if (const Target* t = found(a[i])) {
+            snprintf(b, sizeof b, "  HIT %s +0x%x == %s (%s)", r.what.c_str(), i * 8, hex(t->a).c_str(), t->what.c_str());
+            put(b), ++s.hits;
+            if (s.objs.size() < 10 && std::find(s.objs.begin(), s.objs.end(), r.a) == s.objs.end()) s.objs.push_back(r.a);
+        }
+        if (!pointerish(a[i]) || a[i] == r.a) continue;
+        ++s.reads;
+        if (!rpm(uintptr_t(a[i]), x, sizeof x)) continue;
+        for (int j = 0; j < 128; ++j)
+            if (const Target* t = found(x[j])) {
+                snprintf(b, sizeof b, "  HIT %s +0x%x -> %s +0x%x == %s (%s)", r.what.c_str(), i * 8, hex(uintptr_t(a[i])).c_str(), j * 8, hex(t->a).c_str(), t->what.c_str());
+                put(b), ++s.hits;
+                if (s.objs.size() < 10 && std::find(s.objs.begin(), s.objs.end(), uintptr_t(a[i])) == s.objs.end()) s.objs.push_back(uintptr_t(a[i]));
+            }
+    }
+}
+// 5.3, one object a tick: a count of 100 to 20000 beside a pointer to that many 16-byte points that lie around the body
+void scanObj(uintptr_t obj) {
+    Scan& s = g_scan;
+    static uint8_t o[0x200];
+    static float v[256][4];
+    char b[300];
+    ++s.reads;
+    if (!rpm(obj, o, sizeof o)) return;
+    for (int c = 0; c + 4 <= int(sizeof o) && s.reads < kScanReads; c += 4) {
+        uint32_t n = 0;
+        memcpy(&n, o + c, 4);
+        if (n < 100 || n > 20000) continue;
+        for (int d = -16; d <= 16; d += 8) {
+            const int at = ((c + d) / 8) * 8;
+            if (at < 0 || at + 8 > int(sizeof o) || at == (c / 8) * 8) continue;
+            uint64_t q = 0;
+            memcpy(&q, o + at, 8);
+            if (!pointerish(q)) continue;
+            const uint32_t m = std::min<uint32_t>(n, 256);
+            ++s.reads;
+            if (!rpm(uintptr_t(q), v, size_t(m) * 16)) continue;
+            int fin = 0, world = 0, model = 0;
+            float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+            for (uint32_t i = 0; i < m; ++i) {
+                if (!std::isfinite(v[i][0] + v[i][1] + v[i][2])) continue;
+                ++fin;
+                const float dx = v[i][0] - s.ped[0], dy = v[i][1] - s.ped[1], dz = v[i][2] - s.ped[2];
+                world += dx * dx + dy * dy + dz * dz < 1.69f;
+                model += std::fabs(v[i][0]) < 1.2f && std::fabs(v[i][1]) < 1.2f && std::fabs(v[i][2]) < 1.5f && (v[i][0] != 0 || v[i][1] != 0 || v[i][2] != 0);
+                for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[i][a]), hi[a] = std::max(hi[a], v[i][a]);
+            }
+            if (world * 10 < int(m) * 9 && model * 10 < int(m) * 9) continue;
+            snprintf(b, sizeof b, "  POINTS? %s +0x%x count %u, +0x%x -> %s: of the first %u, %d near the ped in the world, %d near the body's middle; box %.2f..%.2f %.2f..%.2f %.2f..%.2f",
+                     hex(obj).c_str(), c, n, at, hex(uintptr_t(q)).c_str(), m, world, model, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+            put(b), ++s.hits;
+            if (!s.second && g_cands.size() < 16) {
+                Cand k;
+                k.obj = obj, k.cnt = c, k.ptr = at, k.arr = uintptr_t(q), k.n = n;
+                memcpy(k.first, v, sizeof k.first);
+                g_cands.push_back(k);
+            }
+        }
+    }
+}
+void compareCands() {
+    char b[300];
+    if (g_cands.empty()) { put("  (the first look found no points to compare)"); return; }
+    static float v[64][4];
+    for (const Cand& k : g_cands) {
+        uint64_t q = 0;
+        uint32_t n = 0;
+        const bool same = rpm(k.obj + size_t(k.ptr), &q, 8) && rpm(k.obj + size_t(k.cnt), &n, 4) && q == k.arr && n == k.n;
+        int changed = 0, read = 0;
+        if (same && rpm(k.arr, v, sizeof v))
+            for (int i = 0; i < 64 && uint32_t(i) < k.n; ++i, ++read)
+                changed += std::fabs(v[i][0] - k.first[i][0]) + std::fabs(v[i][1] - k.first[i][1]) + std::fabs(v[i][2] - k.first[i][2]) > 1e-4f;
+        snprintf(b, sizeof b, "  points %s +0x%x (count %u): %s; of the first %d, %d moved since the first look", hex(k.obj).c_str(), k.ptr, k.n,
+                 same ? "the same pointer and count" : "pointer or count changed (or unreadable)", read, changed);
+        put(b);
+    }
+}
+// One step of the look; false when it's over.
+bool scanStep() {
+    Scan& s = g_scan;
+    if (!s.on) return false;
+    if (!s.particles) {
+        if (s.at < s.roots.size() && s.reads < kScanReads) { scanRoot(s.roots[s.at++]); return true; }
+        s.particles = true, s.at = 0;
+        for (const Root& r : s.roots) if (r.what.rfind("the model holder", 0) == 0 && s.objs.size() < 16) s.objs.push_back(r.a);
+        char b[160];
+        snprintf(b, sizeof b, "  %d hits; now points and pins (5.3) in %d objects", s.hits, int(s.objs.size()));
+        put(b);
+        return true;
+    }
+    if (s.at < s.objs.size() && s.reads < kScanReads) { scanObj(s.objs[s.at++]); return true; }
+    if (s.second) put("== the points found at the first look, again (walking now):"), compareCands();
+    char b[120];
+    snprintf(b, sizeof b, "  (%d reads)", s.reads);
+    put(b);
+    s.on = false;
+    return false;
+}
+// (0.73.13) What Cloth Follows Body wrote in this sample, bone by bone and channel by channel: what the mod changed on the skeleton
+// (the newest pose's), the bone's numbers in the copies' map, and for each copy caught the channels written there. full: every bone; else
+// only the tally.
+FolNow g_folSnap;
+void writeFollow(int sample, bool full) {
+    char b[400];
+    const uint32_t s0 = g_folSeq.load(std::memory_order_acquire);
+    if (!s0) { put("Cloth Follows Body: no pose of hers since it was turned on"); return; }
+    memcpy(&g_folSnap, &g_fol[s0 & 3], sizeof g_folSnap);
+    const FolNow& F = g_folSnap;
+    const int sc = g_scaleOk.load();
+    snprintf(b, sizeof b, "Cloth Follows Body, sample %d: %s; %d bones listed (%d the body's, %d the worn garments'), %d changed by the mod now; the size's place in the copies: %s "
+                          "(of the bones looked at: %d hold the game's size there, %d don't, %d of the first with a size other than 1; %d have no third number)",
+             sample + 1, folState().c_str(), F.listed, g_folBody, g_folWorn, F.n, sc > 0 ? "found, sizes written" : sc < 0 ? "not the third number of the map: sizes not written" : "not known yet: sizes not written",
+             g_svAgree.load(), g_svDiffer.load(), g_svNotOne.load(), g_svNone.load());
+    put(b);
+    const float k = F.k > 1e-4f ? F.k : 1.f;
+    int changed[3] = {}, wrote[3] = {}, back = 0;
+    uint16_t m[6] = {};
+    const uintptr_t map = g_nj ? g_js[0].map : 0;
+    if (full) put("bone                          index | place mm (x y z = length) | turn deg | size % (x y z) | map: t# r# 3rd 4th 5th 6th | copies 1..n (t place, r turn, s size written; b put back; .: a copy of a pose frame, nothing written; -: not one)");
+    for (int i = 0; i < F.n; ++i) {
+        const Fol& e = F.f[i];
+        for (int c = 0; c < 3; ++c) changed[c] += (e.ch >> c) & 1;
+        uint8_t any = 0;
+        std::string cs;
+        for (int j = 0; j < g_nj; ++j) {
+            const JobRec& r = g_js[j];
+            const uint8_t w = e.idx >= 0 && e.idx < kFollow ? r.fch[e.idx] : 0;
+            any |= w;
+            std::string one;
+            if (w & 1) one += "t";
+            if (w & 2) one += "r";
+            if (w & 4) one += "s";
+            if (w & 8) one += "b";
+            if (one.empty()) one = r.fromFrame && r.plain ? "." : "-";
+            cs += (j ? " " : "") + one;
+        }
+        for (int c = 0; c < 3; ++c) wrote[c] += (any >> c) & 1;
+        back += (any & 8) ? 1 : 0;
+        if (!full) continue;
+        const float dt[3] = {e.dt[0] / k * 1000.f, e.dt[1] / k * 1000.f, e.dt[2] / k * 1000.f};
+        float turn = 0;
+        if (e.ch & 2) turn = 2.f * std::acos(std::min(1.f, std::fabs(e.dq[3]))) / k / kDeg;
+        const bool mapOk = map && rpm(map + size_t(e.bone) * 12, m, sizeof m);
+        char ms[64];
+        if (mapOk) snprintf(ms, sizeof ms, "%5u %5u %5u %5u %5u %5u", m[0], m[1], m[2], m[3], m[4], m[5]);
+        else snprintf(ms, sizeof ms, "(no map)");
+        snprintf(b, sizeof b, "%-29s %5d | %+6.1f %+6.1f %+6.1f = %5.1f | %6.2f | %+5.1f %+5.1f %+5.1f | %s | %s",
+                 e.idx >= 0 && size_t(e.idx) < g_folNames.size() ? g_folNames[size_t(e.idx)].c_str() : "?", int(e.bone),
+                 (e.ch & 1) ? dt[0] : 0.f, (e.ch & 1) ? dt[1] : 0.f, (e.ch & 1) ? dt[2] : 0.f, (e.ch & 1) ? std::sqrt(dt[0] * dt[0] + dt[1] * dt[1] + dt[2] * dt[2]) : 0.f, turn,
+                 (e.ch & 4) ? e.ds[0] / k * 100.f : 0.f, (e.ch & 4) ? e.ds[1] / k * 100.f : 0.f, (e.ch & 4) ? e.ds[2] / k * 100.f : 0.f, ms, cs.c_str());
+        put(b);
+    }
+    uint32_t no[4] = {};
+    for (int j = 0; j < g_nj; ++j) for (int c = 0; c < 4; ++c) no[c] += g_js[j].no[c];
+    snprintf(b, sizeof b, "of the bones the mod changed: place %d, written in a copy %d; turn %d, written %d; size %d, written %d; put back in %d. Refused in this sample: not as copied %u, "
+                          "not the game's value there %u, a copy not of a pose frame %u, a shared owner %u",
+             changed[0], wrote[0], changed[1], wrote[1], changed[2], wrote[2], back, no[0], no[1], no[2], no[3]);
+    put(b);
+}
+// Probe Cloth Copies and Cloth Follows Body, on the script thread's update. enabled: the mod is Enabled.
+void tick(const Ped& me, bool enabled) {
+    static bool faultSaid = false;
+    if (g_fault.load() && !faultSaid) {
+        faultSaid = true;
+        logf("cloth: a read of ours went wrong in the game's animation workers; Probe Cloth Copies and Cloth Follows Body are off until the game restarts");
+        notifyf("Living Large: the cloth probe and Cloth Follows Body are off until the game restarts (see the log)");
+    }
+    // (0.73.13) Cloth Follows Body: the slider eased, 100 % in half a second (nothing jumps in one frame); off when it is 0, the mod
+    // isn't Enabled, or in a scene (eased out there too)
+    {
+        static double at = -1, from = -1;
+        static float saidPct = -1;
+        static bool told = false;
+        static int scaleSaid = 0;
+        const double rn = realNow();
+        const float dt = at < 0 ? 0.f : float(std::min(0.1, std::max(0.0, rn - at)));
+        at = rn;
+        const float raw = g_folPct.load();
+        const float pct = std::isfinite(raw) ? std::max(0.f, std::min(2.f, raw)) : 1.f;
+        const bool can = enabled && !g_fault.load();
+        const float target = can && !g_poseQuiet.load(std::memory_order_relaxed) ? pct : 0.f;
+        float k = g_folK.load();
+        k = k < target ? std::min(target, k + 2.f * dt) : std::max(target, k - 2.f * dt);
+        const bool want = !g_fault.load() && ((can && pct > 0) || k > 0);
+        if (want != g_follow.load()) {
+            if (want) {
+                for (auto& w : g_folW) w.store(0);
+                for (auto& w : g_folNo) w.store(0);
+                g_folCopies.store(0), g_folBack.store(0);
+                g_draining.store(false), g_follow.store(true), from = g_now, told = false;
+                ++g_version, g_refreshAt = 0;  // (bound again: the list is made while it is on)
+                logf("cloth follows body: on (slider %.0f %%, eased in over %.1f s)", pct * 100.f, pct * 0.5f);
+            } else {
+                g_folLive.store(false), g_follow.store(false), k = 0;
+                g_draining.store(true), g_drainFrom = g_now;  // (copies of what it wrote get the game's values back until none can hold ours)
+                logf("cloth follows body: off; it wrote %llu places, %llu turns and %llu sizes into %llu copies, put back %llu", static_cast<unsigned long long>(g_folW[0].load()),
+                     static_cast<unsigned long long>(g_folW[1].load()), static_cast<unsigned long long>(g_folW[2].load()), static_cast<unsigned long long>(g_folCopies.load()),
+                     static_cast<unsigned long long>(g_folBack.load()));
+            }
+        }
+        g_folK.store(k);
+        if (draining() && !g_follow.load() && (g_dirtyN.load() == 0 || g_now - g_drainFrom > 3.0 || g_fault.load())) {
+            g_draining.store(false);
+            logf("cloth follows body: nothing of it left in the game's copies%s (put back %llu in all)", g_dirtyN.load() ? " (3 s passed; buffers not copied again since)" : "",
+                 static_cast<unsigned long long>(g_folBack.load()));
+        }
+        g_folLive.store(g_follow.load() && k > 0 && !g_fault.load());
+        if (pct != saidPct) {
+            if (saidPct >= 0) logf("cloth follows body: slider %.0f %%", pct * 100.f);
+            saidPct = pct;
+        }
+        if (g_follow.load() && !told && g_now - from > 3.0) {
+            told = true;
+            const SkelSet* p = playedSet();
+            const uint32_t s0 = g_folSeq.load();
+            logf("cloth follows body: %d bones listed (%d the body's, %d the worn garments'; no SKEL_, head or hair), %d changed by the mod now; in its first 3 s it wrote %llu places, %llu turns, "
+                 "%llu sizes into %llu copies, put back %llu; refused: not as copied %llu, not the game's value %llu, not a pose frame's copy %llu, shared owner %llu",
+                 p ? p->follow.n : 0, g_folBody, g_folWorn, s0 ? g_fol[s0 & 3].n : 0, static_cast<unsigned long long>(g_folW[0].load()), static_cast<unsigned long long>(g_folW[1].load()),
+                 static_cast<unsigned long long>(g_folW[2].load()), static_cast<unsigned long long>(g_folCopies.load()), static_cast<unsigned long long>(g_folBack.load()),
+                 static_cast<unsigned long long>(g_folNo[0].load()), static_cast<unsigned long long>(g_folNo[1].load()), static_cast<unsigned long long>(g_folNo[2].load()),
+                 static_cast<unsigned long long>(g_folNo[3].load()));
+        }
+        if (const int sc = g_scaleOk.load(); sc != scaleSaid) {
+            scaleSaid = sc;
+            if (sc) logf("cloth follows body: the size's place in the copies %s (%d bones hold the game's size at the map's third number, %d don't, %d of the first with a size other than 1)",
+                         sc > 0 ? "found: sizes are written too" : "not found: sizes are not written (places and turns are)", g_svAgree.load(), g_svDiffer.load(), g_svNotOne.load());
+        }
+    }
+    // the probe
+    static int sample = -1;
+    static double nextAt = 0, capEnd = 0;
+    static bool finishing = false;
+    if (g_probeAsk.exchange(false)) {
+        if (g_probing.load()) {
+            g_probing.store(false), g_cap.state.store(0);
+            put("\n(stopped by hand)");
+            logf("cloth probe: stopped");
+            notifyf("Probe Cloth Copies: stopped");
+            return;
+        }
+        if (g_fault.load()) { notifyf("Probe Cloth Copies: off until the game restarts (see the log)"); return; }
+        {
+            std::ofstream f(wpath(path()), std::ios::trunc);
+            if (!f) { notifyf("Probe Cloth Copies: can't write cloth_probe.txt"); return; }
+            f << "# Living Large 0.73.13: Tools > Probe Cloth Copies. Reads only; what it shows written is Clothes > Cloth Follows Body's. Where the skeleton has each bone after the mod,\n"
+                 "# and where the animation frame and its copies (which the game's cloth and hair are worked out from) have it. Local places, millimetres.\n"
+                 "# 'our push': where the skeleton has the bone after the mod, less where the game had it this frame. A copy showing G for a bone we moved\n"
+                 "# means the copy never got our change; M means it did (at 100 %; at another slider value a number). Ten samples a second apart: standing for five, walking for five.\n"
+                 "# After samples 1 and 6, every bone Cloth Follows Body wrote: what the mod changed (place, turn, size), its numbers in the copies' map, and per copy the channels written.\n";
+            f << "# the pose's copies: " << (g_copyWhy.empty() ? (g_copyTried ? "hooked" : "not hooked yet") : "can't be had: " + g_copyWhy) << "\n";
+        }
+        g_cands.clear(), g_scan = Scan{};
+        g_probing.store(true), sample = 0, nextAt = g_now + 1.0, finishing = false;
+        ++g_version, g_refreshAt = 0;
+        logf("cloth probe: started (stand still for 5 s, then walk for 5 s; %s)", folState().c_str());
+        notifyf("Probe Cloth Copies: stand still for 5 seconds, then walk for 5 seconds");
+        return;
+    }
+    if (!g_probing.load()) { sample = -1; return; }
+    if (g_scan.on) { scanStep(); return; }
+    if (finishing) {
+        g_probing.store(false), g_cap.state.store(0);
+        put("\n== done");
+        logf("cloth probe: done, written to cloth_probe.txt");
+        notifyf("Probe Cloth Copies: done, written to cloth_probe.txt");
+        return;
+    }
+    const int st = g_cap.state.load();
+    if (st == 0 && g_now >= nextAt) {
+        if (g_cap.lock.test_and_set(std::memory_order_acquire)) return;
+        g_cap.nj = g_cap.np = 0, g_cap.jobs.store(0), g_cap.others.store(0), g_cap.poses.store(0);
+        g_cap.lock.clear(std::memory_order_release);
+        g_cap.state.store(1, std::memory_order_release), capEnd = g_now + 0.25;
+    } else if (st == 1 && g_now >= capEnd) g_cap.state.store(2, std::memory_order_release);
+    else if (st == 2) {
+        if (g_cap.lock.test_and_set(std::memory_order_acquire)) return;
+        g_nj = g_cap.nj, g_np = g_cap.np, g_seenJobs = g_cap.jobs.load(), g_seenPoses = g_cap.poses.load(), g_seenOthers = g_cap.others.load();
+        for (int i = 0; i < g_nj; ++i) g_js[i] = g_cap.j[i];
+        for (int i = 0; i < g_np; ++i) g_ps[i] = g_cap.p[i];
+        g_cap.lock.clear(std::memory_order_release);
+        g_cap.state.store(0, std::memory_order_release);
+        writeSample(sample, me);
+        if (following()) writeFollow(sample, sample == 0 || sample == 5);
+        ++sample, nextAt = g_now + 0.75;
+        if (sample == 5) notifyf("Probe Cloth Copies: now walk for 5 seconds");
+        if (sample == 2) startScan(false, me);
+        if (sample == 9) startScan(true, me);
+        if (sample >= 10) finishing = true;
+    }
+}
+// The probe and the follow off, nothing left: the copies are made again by the game every frame, from its own animation. The slider
+// keeps its value (the follow comes back, eased in, when the mod is Enabled again). Safe to call more than once.
+void off(const char* why) {
+    const bool was = g_follow.load() || g_probing.load() || draining();
+    g_folLive.store(false), g_follow.store(false), g_folK.store(0.f), g_probing.store(false), g_cap.state.store(0);
+    const int scrubbed = scrub();  // (after g_folLive went false, under the owners' lock: ours out of every buffer that may hold it)
+    g_draining.store(g_dirtyN.load() > 0), g_drainFrom = g_now;  // (and copies of them still put back, should one have been missed)
+    if (scrubbed) logf("cloth follows body: %d values of ours taken out of the game's buffers (%s)", scrubbed, why);
+    if (was) logf("cloth: probe and Cloth Follows Body off (%s); the follow wrote %llu places, %llu turns and %llu sizes in all", why, static_cast<unsigned long long>(g_folW[0].load()),
+                  static_cast<unsigned long long>(g_folW[1].load()), static_cast<unsigned long long>(g_folW[2].load()));
+}
+}  // namespace cloth
+void clothTick(const Ped& me, bool enabled) { cloth::tick(me, enabled); }
+void clothOff(const char* why) { cloth::off(why); }

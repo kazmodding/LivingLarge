@@ -44,6 +44,10 @@ const Row kRows[] = {
     {"shape.butt_back", BACK, 0.03f, {0.06f, 0.11f, -0.09f}, {0.11f, 0.06f, 0.13f}, 0, nullptr},
     {"shape.butt_up_height", UP, 0.03f, CHEEK_UP, 0, nullptr},
     {"shape.butt_low_height", DOWN, 0.03f, CHEEK_LOW, 0, nullptr},
+    // (0.73.7) Butt Tip. (0.73.8) No fixed push any more (much 0: move() leaves it out): it is the strength of Butt Follow for the garment, the
+    // cloth behind the butt and the tops of the thighs kept out as far as the skin under it has come (addShape, shapeBones). Kept here for its
+    // key: the menu row, rooms.ini and the body files read and write it as before.
+    {"clothes.butt_tip", BACK, 0.f, {0.08f, 0.10f, -0.17f}, {0.11f, 0.10f, 0.10f}, 0, nullptr},
     {"shape.hip_round", AWAY, 0.03f, {0.14f, 0.f, 0.03f}, {0.06f, 0.10f, 0.06f}, 0, nullptr},   // above the hip's edge ..
     {"shape.hip_round", AWAY, 0.03f, {0.17f, 0.f, -0.22f}, {0.06f, 0.10f, 0.07f}, 0, nullptr},  // .. and below it
     {"shape.belly_under", AHEAD, 0.03f, {0.f, -0.12f, -0.05f}, {0.11f, 0.07f, 0.07f}, 0, nullptr},  // (0.71.6) the underside: ahead ..
@@ -79,6 +83,14 @@ constexpr int kN = int(sizeof kRows / sizeof kRows[0]);
 constexpr float kMost = 0.12f;           // metres a bone goes at most, all sliders together
 using Vals = std::array<float, kN>;      // 1: 100 %
 using Each = std::array<Vals, 3>;        // a set for each layer of clothes: top, bottoms, bra (0.38.0)
+// (0.73.8) Butt Tip's place in Vals holds Butt Follow's strength (1: 100 %) instead: kUnset, nobody gave one; kLongTop, a top that follows only if it
+// is long (bones down to the thighs). roomsFor() makes it the strength itself, but for kLongTop, which addShape() works out.
+constexpr float kUnset = -9.f, kLongTop = -8.f;
+constexpr const char* kTipKey = "clothes.butt_tip";
+inline int tipRow() {
+    static const int at = [] { for (int i = 0; i < kN; ++i) if (!strcmp(kRows[i].key, kTipKey)) return i; return -1; }();
+    return at;
+}
 // How much of a limb's slider a bone gets, by its name (lower case).
 float limbShare(const char* limbs, const char* name) {
     float best = 0;
@@ -103,7 +115,7 @@ bool move(const char* name, const float* p, const float* out, const Vals& v, flo
     const float m = p[0] < 0 ? -1.f : 1.f, q[3] = {std::fabs(p[0]), p[1], p[2]};
     for (int i = 0; i < kN; ++i) {
         const Row& r = kRows[i];
-        if (v[size_t(i)] == 0) continue;
+        if (v[size_t(i)] == 0 || r.much == 0) continue;  // (much 0: Butt Tip, whose value is something else)
         float w = 0;
         if (r.limbs) w = limbShare(r.limbs, name);
         else if (!limb) {

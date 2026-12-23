@@ -76,13 +76,14 @@ void seamTick(const Ped& me, const Vector3& here, int who, float dt, const Feels
     const int att = k.att;
     if (!sm.warned && sm.strain >= 0.75f) {
         sm.warned = true;
-        if (on(NOTICES)) notifyf("Living Large: %s", selfLine(kSelfTightLoves, kSelfTightMixed, kSelfTightShy, att));
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", selfLine(kSelfTightLoves, kSelfTightMixed, kSelfTightShy, att));
     }
     if (pull > 0 && sm.strain >= 0.6f && t > 0.4f && !g_poppedFits[i].count(fit) && rnd01() < 0.35f) {  // a button
         hear(POP), looser(who), g_poppedFits[i].insert(fit), saveMood();
         Mood::add(k, att == LOVES ? -1.f : att == SELF_CONSCIOUS ? -6.f : -3.f, SRC_LOOKS);  // (0.73.1: softer)
         sm.strain = std::max(0.f, sm.strain - 0.25f);
-        if (on(NOTICES)) notifyf("Living Large: %s", selfLine(kSelfPopLoves, kSelfPopMixed, kSelfPopShy, att));
+        tips::due(tips::RIP);
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", selfLine(kSelfPopLoves, kSelfPopMixed, kSelfPopShy, att));
         logf("seams: a button pops off (strain now %.0f%%)", sm.strain * 100.f);
         snicker(me, here, Ped{}, 0.9f, 0.8, true);
     } else if (sm.strain >= 1.f && t > 0.5f) {  // the seam
@@ -90,7 +91,8 @@ void seamTick(const Ped& me, const Vector3& here, int who, float dt, const Feels
         Mood::add(k, att == LOVES ? -2.f : att == SELF_CONSCIOUS ? -10.f : -5.f, SRC_LOOKS);  // (0.73.1: softer)
         if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 260, 140);
         sm.strain = 0.3f;
-        if (on(NOTICES)) notifyf("Living Large: %s. Change clothes to mend it", selfLine(kSelfRipLoves, kSelfRipMixed, kSelfRipShy, att));
+        tips::due(tips::RIP);
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s. Change clothes to mend it", selfLine(kSelfRipLoves, kSelfRipMixed, kSelfRipShy, att));
         logf("seams: a seam rips: this outfit is burst until other clothes go on (then it is mended) or it fits again");
         snicker(me, here, Ped{}, 1.0f, 0.6, true);
     }
@@ -132,7 +134,8 @@ void soakTick(const Ped& me, int who, float dt, const Feels& n, Kept& k, bool sw
     if (was < 70.f && s >= 70.f && g_now - saidAt > 900.0) {
         saidAt = g_now;
         if (k.att == SELF_CONSCIOUS) Mood::add(k, -3.f, SRC_LOOKS);
-        if (on(NOTICES)) notifyf("Living Large: %s", selfLine(kSelfSoakLoves, kSelfSoakMixed, kSelfSoakShy, k.att));
+        tips::due(tips::SOAK);
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", selfLine(kSelfSoakLoves, kSelfSoakMixed, kSelfSoakShy, k.att));
         logf("soak: soaked through (%.0f%%)", s);
     }
     g_soakNow = s;

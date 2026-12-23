@@ -7,6 +7,7 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 | Full, Visual Only or Static Body | Mod Profile (main page, under Enabled) |
 | Icons for weight, hunger, mood, sore feet, chafing... | Status Icons |
 | Breath bar | Effects > Breath Bar, Breath Bar Across / Down / Width |
+| Tips on the screen; the mod's lines in the game's notices at the side, how long, the name in colour | On the Screen > Notices and Tips; Tools > Reset Tips, Show a Tip Now |
 | Kilograms, calories, fullness | Weight and Calories |
 | Where the weight goes | Mood and People > Figure |
 | Favourite food, craving, name of the last food | Mood and People > Food |

@@ -132,10 +132,10 @@ void taken(uint32_t item, double now, bool home) {
     saveVisits();
     if (const float free = perk::onTheHouse(g_who == 1 ? 0 : 1, stepOf(v.count), v.count, food::kcal(*r))) {
         logf("perks: on the house at %s: another %s, %.0f kcal", place.c_str(), r->name, free), acted("On the House");
-        if (on(NOTICES)) notifyf("Living Large: on the house at %s: another %s", place.c_str(), r->name);
+        if (on(NOTICES)) newsf(news::TOAST, "Living Large: on the house at %s: another %s", place.c_str(), r->name);
     }
     logf("shops: visit %d to %s, %d thing(s) bought today", v.count, place.c_str(), g_bought[g_who]);
-    if (stepOf(v.count) > was && g_regular > 0 && on(NOTICES)) notifyf("Living Large: they know you at %s now: %d%% off", place.c_str(), regularPct(stepOf(v.count)) * g_regular / 100);
+    if (stepOf(v.count) > was && g_regular > 0 && on(NOTICES)) newsf(news::TOAST, "Living Large: they know you at %s now: %d%% off", place.c_str(), regularPct(stepOf(v.count)) * g_regular / 100);
 }
 void priceWhere(float x, float y) {  // about every two seconds
     g_near = nullptr;
@@ -150,7 +150,7 @@ void specialTick(bool may) {
     static int told = -1;
     if (g_special <= 0 || !may || g_hour < 7 || g_hour >= 12 || told == g_day * 16 + g_slot) return;
     told = g_day * 16 + g_slot;
-    if (on(NOTICES)) notifyf("Living Large: special of the day: %s, %d%% off", food::tasteName(specialOf(g_day, g_slot)), g_special);
+    if (on(NOTICES)) newsf(news::TOAST, "Living Large: special of the day: %s, %d%% off", food::tasteName(specialOf(g_day, g_slot)), g_special);
 }
 
 void tick(const Ped& me, int who, int slot, int day, int hour, bool full, bool scene) {  // looks once a second

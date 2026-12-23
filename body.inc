@@ -21,8 +21,22 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
     if (!calm) h.still = -1;
     else if (h.still < 0) h.still = g_now;
     const bool asked = g_pickNow > 0 && g_now - g_pickNow < 6.0;
-    if (h.what && (g_now >= h.until || !calm)) h.what = 0, h.next = g_now + (14.0 + 26.0 * rnd01()) / std::max(0.2f, Mood::by(g_gest));
-    if (!h.what && calm && (asked || (part > 0 && g_gest > 0 && g_now - h.still > (ate < 60.f ? 1.5 : 4.0) && (g_now >= h.next || (ate < 60.f && ate > 2.f && h.sit < g_mealEnd))))) {
+    // (0.73.5) the phone, a weapon or something in a hand: no gesture starts, and one going stops at once and lets go fast, so the phone
+    // or the weapon comes up as the game wants. Looked at four times a second; the pose says when a hand holds something (g_armHolds).
+    static double busyLook = 0;
+    static bool busy = false;
+    if (g_now >= busyLook) {
+        busyLook = g_now + 0.25;
+        busy = PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) || PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, TRUE) || TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE) ||
+               WEAPON::IS_PED_ARMED(me, 7) || cfit::g_armHolds.exchange(0, std::memory_order_relaxed) > 0;
+        static bool was = false;
+        static int told = 0;
+        if (busy && h.what && !was && told++ < 20) logf("gesture: stopped: something in the hands, the phone or a weapon");
+        was = busy;
+    }
+    cfit::g_armLetGo.store(busy, std::memory_order_relaxed);
+    if (h.what && (g_now >= h.until || !calm || busy)) h.what = 0, h.next = g_now + (busy ? 10.0 : 14.0 + 26.0 * rnd01()) / std::max(0.2f, Mood::by(g_gest));
+    if (!h.what && calm && !busy && (asked || (part > 0 && g_gest > 0 && g_now - h.still > (ate < 60.f ? 1.5 : 4.0) && (g_now >= h.next || (ate < 60.f && ate > 2.f && h.sit < g_mealEnd))))) {
         // hands free: no weapon, phone, or thing in the hand
         static double look = 0;
         if (g_now >= look) {
@@ -266,7 +280,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
             last = g_cabin.model, ridden = g_now;
             logf("squeeze: ride %d in this one, pinch %.0f%%", r, g_pinch * 100.f);
             if (g_pinch > 0.12f && g_tightBy > 0) acted("Tight Seats");
-            if (r == 8 && g_cabin.cramped > 0.3f && on(NOTICES) && part > 0) notifyf("Living Large: used to squeezing into this one by now");
+            if (r == 8 && g_cabin.cramped > 0.3f && on(NOTICES) && part > 0) newsf(news::TOAST, "Living Large: used to squeezing into this one by now");
         }
         if (in && (ENTITY::IS_ENTITY_IN_WATER(v) || FIRE::IS_ENTITY_ON_FIRE(v) || ENTITY::GET_ENTITY_UPRIGHT_VALUE(v) < 0.5f)) n.danger = true;
         if (in && ENTITY::GET_ENTITY_SPEED(v) < 3.f) {
@@ -305,7 +319,8 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
         if ((q.freed || (q.creak && q.left > 0)) && g_pinch > 0.4f && g_now - remarkAt > 120.0 && !n.danger) remarkAt = g_now, snicker(me, here, Ped{}, 0.6f, 0.6, 2), acted("Tight Seats");
     }
     static int told = 0;
-    if (q.say) { if (on(NOTICES)) notifyf("Living Large: %s", q.say); if (told++ < 60) logf("squeeze: %s (pinch %.0f%%, between walls %.2f m)", q.say, g_pinch * 100.f, n.gap); }
+    if (q.say && n.in) tips::due(tips::WEDGED);  // (0.73.5) getting in
+    if (q.say) { if (on(NOTICES)) newsf(news::TOAST, "Living Large: %s", q.say); if (told++ < 60) logf("squeeze: %s (pinch %.0f%%, between walls %.2f m)", q.say, g_pinch * 100.f, n.gap); }
     if (q.freed && told++ < 60) logf("squeeze: out");
 }
 // Percent off a small car's top speed, for its driver.
@@ -351,7 +366,7 @@ void statusGather(int who, int s) {  // five times a second
     if (life::weighs()) {
         const float f = life::fullness(who), diet = Mood::starved(k);
         const int hungry = levelOf(1.f - f, 0.85f, 0.92f, 0.985f, was(S_FOOD)), over = f > 0.97f ? 2 : f > 0.85f ? 1 : 0, l = std::max(std::max(hungry, over), diet > 0.3f ? 3 : diet > 0 ? 2 : 0);
-        Tile& t = tile(S_FOOD, icons::FOOD, f, l, diet > 0 && hungry ? "Crash diet" : over == 2 ? "Stuffed" : over ? "Very full" : hungry == 3 ? "Empty stomach" : hungry == 2 ? "Hungry" : hungry ? "Peckish" : f > 0.45f ? "Well fed" : "Not hungry", true);
+        Tile& t = tile(S_FOOD, icons::FOOD, f, l, diet > 0 && hungry ? "Running on empty" : over == 2 ? "Stuffed" : over ? "Very full" : hungry == 3 ? "Empty stomach" : hungry == 2 ? "Hungry" : hungry ? "Peckish" : f > 0.45f ? "Well fed" : "Not hungry", true);
         t.good = l == 0 && f > 0.45f, snprintf(t.num, sizeof t.num, "%.0f%%", f * life::fullLimit(who) * 100.f);
     }
     {
@@ -390,11 +405,11 @@ void statusGather(int who, int s) {  // five times a second
     if (g_mood.craves(g_now)) tile(S_CRAVE, icons::CRAVE, float((g_mood.craveUntil - g_now) / 480.0), 1, ("Craving " + craving(k)).c_str(), false);
     if (r.hot || g_now < r.strainUntil || g_show == 3) {
         const float f = r.heatLoad / std::max(1.f, g_cfg.strainAfter);
-        tile(S_HEAT, icons::HEAT, std::max(0.15f, f), g_now < r.strainUntil ? 3 : r.hot ? f > 0.5f ? 2 : 1 : 0, g_now < r.strainUntil ? "Heat strain" : r.hot ? "Hot" : "Cool", false);
+        tile(S_HEAT, icons::HEAT, std::max(0.15f, f), g_now < r.strainUntil ? 3 : r.hot ? f > 0.5f ? 2 : 1 : 0, g_now < r.strainUntil ? "Too hot" : r.hot ? "Hot" : "Cool", false);
     }
     if (const float bad = Mood::badSleep(k, g_now), good = Mood::goodSleep(k, g_now); bad > 0.05f || good > 0.3f || g_show == 3)  // (0.67.0) last night's quality
         tile(S_SLEEP, icons::SLEEP, k.sleep / 100.f, bad > 0.5f ? 2 : bad > 0.05f ? 1 : 0, k.sleep >= 80 ? "Well rested" : k.sleep >= 60 ? "Rested" : k.sleep >= 40 ? "So-so night" : k.sleep >= 20 ? "Slept badly" : "Barely slept", false);
-    simple(S_STRAIN, icons::HEART, k.strain, 40.f, 70.f, 90.f, "Heart", "Strain adds up", "Heavy strain", "Heart at its limit");
+    simple(S_STRAIN, icons::HEART, k.strain, 40.f, 70.f, 90.f, "Strain", "A bit sluggish", "Sluggish lately", "Worn right out");
     if (g_soakBy > 0 && (g_soakNow > 30.f || g_show == 3)) {  // (0.73.1) sweat soaked into the clothes, and the thirst of a long soak
         const float wet = g_soakNow;
         const int l = levelOf(wet, 40.f, 70.f, 90.f, was(S_SOAK));
@@ -490,7 +505,7 @@ void txtMood(void*, char* o, uint32_t n) {
 }
 void txtLong(void*, char* o, uint32_t n) {
     const Kept& k = keptNow();
-    snprintf(o, n, "strain %.0f of 100%s%s", k.strain, life::weighs() && Mood::starved(k) > 0 ? ", crash diet" : "", k.badNight ? ", slept badly" : "");
+    snprintf(o, n, "strain %.0f of 100%s%s", k.strain, life::weighs() && Mood::starved(k) > 0 ? ", running on empty" : "", k.badNight ? ", slept badly" : "");
 }
 // (0.67.0) the hub, on the page: where the mood settles and why, what moved it lately, what it does now, and last night
 void txtSettle(void*, char* o, uint32_t n) {
@@ -500,7 +515,7 @@ void txtSettle(void*, char* o, uint32_t n) {
     std::string s;
     char b[48];
     auto part = [&](float v, const char* what) { if (std::fabs(v) >= 0.5f) snprintf(b, sizeof b, ", %s %+.0f", what, v), s += b; };
-    part(h.day, "the day"), part(h.size, "size"), part(h.tight, "tight clothes"), part(h.strain, "strain"), part(h.diet, "crash diet"), part(h.sleep, "last night");
+    part(h.day, "the day"), part(h.size, "size"), part(h.tight, "tight clothes"), part(h.strain, "strain"), part(h.diet, "running on empty"), part(h.sleep, "last night");
     snprintf(o, n, "about %.0f%s", std::min(100.f, std::max(0.f, h.all)), s.c_str());
 }
 void txtPulls(void*, char* o, uint32_t n) {
@@ -588,7 +603,7 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Mood", "Kind words, new outfits, favourite food, training and rest lift it; jokes, stares, hunger, sore feet, tight clothes and bad nights wear it down.", txtMood, nullptr);
     g_api->add_info(c, page, "Long Run", "Heavy days, overeating and no effort add strain; effort and lighter days take it away.", txtLong, nullptr);
     g_api->add_info(c, page, "Settles Toward", "Where the mood drifts by itself over some minutes, and what puts it there: the day's luck, how they feel about their size, "
-                    "tight clothes, strain, a crash diet, last night.", txtSettle, nullptr);
+                    "tight clothes, strain, running on empty, last night.", txtSettle, nullptr);
     g_api->add_info(c, page, "What Moves It", "What raised or lowered the mood in the last quarter of an hour or so: food, people, the body (hunger, sore feet, "
                     "out of breath, sweat, too full), rest and sleep, activity, looks and size.", txtPulls, nullptr);
     g_api->add_info(c, page, "Mood Effects Now", "What the mood and last night do now. Good: faster, breath back sooner and lasting longer, more from training. "
@@ -648,8 +663,8 @@ void makeMood(void* c, KeroMenu main) {
     static const Dial kFeel[] = {
         {"Mood Shows", "Low: slumped, a little slower, breath comes back slower. High: upright, breath comes back faster. 0: off.", &g_moodBy, 200},
         {"Cravings", "How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Calories and Weight. 0: off.", &g_crave, 200},
-        {"Crash Diet", "Far too little food for a day or more: weak, low and hungry; weight comes off slower and comes back faster. Needs Calories and Weight. 0: off.", &g_diet, 100},
-        {"Health Over Time", "Strain makes breath run out sooner and, after hard effort, the heart race. 0: off.", &g_health, 200},
+        {"Crash Diet", "Far too little food for a day or more: running on empty, grumpy, slower and hungrier; weight comes off slower and comes back faster. Needs Calories and Weight. 0: off.", &g_diet, 100},
+        {"Health Over Time", "Strain makes breath run out sooner and, after hard effort, a short puffed-out spell. 0: off.", &g_health, 200},
         {"Bad Nights", "How much sleep matters: each night gets a quality (see Last Night). A good one helps the next day, a bad one drags it; both fade by evening. 0: off.", &g_sleepBy, 200},
         {"Stumbles", "Running on with hardly any breath left, they may miss a step. They never fall. 0: off.", &g_stumble, 200},
         {"Tight Clothes", "Each outfit remembers the weight it was new at. Outgrown: less breath and a lower mood; the rows below make it felt in play. Needs Calories and Weight. 0: off (and all of those).", &g_snug, 200},
@@ -768,9 +783,20 @@ void makeStatus(void* c, KeroMenu main) {
     saved.push_back(g_api->add_float(c, page, "Across", "Where they start, from the left edge (share of the screen). Right of the middle the words go to the left.", g_iconX, 0.f, 0.98f, 0.002f, "%.3f", [](void*, float v) { if (std::isfinite(v)) g_iconX = std::max(0.f, std::min(0.98f, v)); }, nullptr));
     saved.push_back(g_api->add_float(c, page, "Down", "How far down the first one is (share of the screen).", g_iconY, 0.f, 0.95f, 0.005f, "%.3f", [](void*, float v) { if (std::isfinite(v)) g_iconY = std::max(0.f, std::min(0.95f, v)); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Size", "How large.", g_iconSize, 50, 250, 10, "%d%%", [](void*, int32_t v) { g_iconSize = std::max(50, std::min(250, v)); }, nullptr));
+    // (0.73.5) the game's notices at the side, and the tips (news.inc)
+    saved.push_back(g_api->add_toggle(c, page, "On-Screen Tips", "Short tips, once each, the first time something happens: what helps and where its setting is. Off: none.", 1,
+                                      [](void*, int32_t v) { tips::g_on = v != 0; }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Minutes Between Tips", "The least time between two tips.", 4, 2, 30, 1, "%d min",
+                                   [](void*, int32_t v) { tips::g_gapMin = std::max(2, std::min(30, int(v))); }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Notices in the Game's Feed", "The mod's lines show in the game's notices at the side. Off: in Kerosene's box. Menu answers always use Kerosene.", 1,
+                                      [](void*, int32_t v) { news::g_feed = v != 0; }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Notice Seconds", "How long a notice stays up. Tips stay 9 s.", 5, 3, 15, 1, "%d s",
+                                   [](void*, int32_t v) { news::g_secs = std::max(3, std::min(15, int(v))); }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Name in Colour", "\"Living Large\" in yellow at the start of each notice. Off: plain.", 1,
+                                      [](void*, int32_t v) { news::g_colour = v != 0; }, nullptr));
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
     g_api->add_header(c, page, "What They Mean");
     static const char* const kMeans[][2] = {{"Scale", "weight"}, {"Fork and Knife", "how full they are"}, {"Face", "mood"}, {"Footprint", "sore feet and back"}, {"Two Legs", "chafed thighs"}, {"Shirt", "tight clothes"},
-        {"Steering Wheel", "a tight seat or gap"}, {"Burger", "a craving"}, {"Sun", "heat"}, {"Moon", "slept badly"}, {"Heart", "strain on the heart"}, {"Lungs", "breath, if the bar is off"}, {"Spiral", "food coma"}};
+        {"Steering Wheel", "a tight seat or gap"}, {"Burger", "a craving"}, {"Sun", "heat"}, {"Moon", "slept badly"}, {"Heart", "strain: feeling sluggish"}, {"Lungs", "breath, if the bar is off"}, {"Spiral", "food coma"}};
     for (const auto& m : kMeans) g_api->add_info(c, page, m[0], "The tile fills from below. Grey: fine, green: good, yellow, orange, red: worse.", [](void* u, char* o, uint32_t n) { snprintf(o, n, "%s", static_cast<const char*>(u)); }, const_cast<char*>(m[1]));
 }

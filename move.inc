@@ -154,8 +154,10 @@ struct Move {
         const bool still = flat < 0.3f;
         if (n.deb > 0 && g_soreBy > 0) {
             const float by = g_soreBy / 100.f;
-            w.sore += by * metres * (n.sprint ? 1.8f : n.run ? 1.4f : 1.f) * (1.f + 1.5f * up + 0.7f * down) * 100.f / (2600.f - 1700.f * deb1);
-            if (walks && !n.rests) w.sore += by * deb1 * 100.f / 3000.f * dt;
+            // (0.73.4) walking no longer makes them sore: jogging and running only, as before (standing long: Tired of Standing)
+            const bool hurries = n.run || n.sprint;
+            if (hurries) w.sore += by * metres * (n.sprint ? 1.8f : 1.4f) * (1.f + 1.5f * up + 0.7f * down) * 100.f / (2600.f - 1700.f * deb1);
+            if (walks && hurries && !n.rests) w.sore += by * deb1 * 100.f / 3000.f * dt;
         }
         w.sore = std::min(100.f, w.sore), w.deep = std::max(w.deep, w.sore);
         if ((n.rests || n.swim) && w.sore > 0.35f * w.deep) w.sore = std::max(0.35f * w.deep, w.sore - 100.f / (n.swim ? 300.f : n.ride ? 1200.f : 600.f) * dt);

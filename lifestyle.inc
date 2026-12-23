@@ -197,6 +197,7 @@ void effort(int who, float seconds, float burn, float metres, float sprintS, flo
         const float pts = std::min(fx::g_cfg.condDayCap * by - t.points, by * seconds / fx::g_cfg.condPerPoint * (1.f - c / 150.f));
         g_cond[who] = std::min(100.f, c + pts);
         t.points += pts;
+        if (pts > 0) actedFor("Build Conditioning", seconds);  // (0.73.0)
         if (t.points >= fx::g_cfg.condDayCap && t.points - pts < fx::g_cfg.condDayCap) logf("lifestyle: %s's conditioning: today's most reached (%.0f)", whoName(who), g_cond[who]);
     }
     if (seconds > 0 || burn > 0) g_lifeDirty = true;
@@ -284,7 +285,7 @@ void endOfDay() {
             --g_st[w].extra;
             g_dirty = true;
             burnLeft = 0;
-            logf("lifestyle: %s burned %.0f today: one added stage off (extra %d)", whoName(w), t.burn, g_st[w].extra);
+            logf("lifestyle: %s burned %.0f today: one added stage off (extra %d)", whoName(w), t.burn, g_st[w].extra), acted("Metabolism");
             if (fx::on(fx::NOTICES)) notifyf("Living Large: %s's activity today took off a stage (%s)", whoName(w), kStageName[stageOf(w)]);
         }
         const float y = burnLeft;

@@ -44,7 +44,7 @@ struct Squeeze {
     bool wasIn = false;
 
     void push(double t, float q, float hard) {
-        turn = -turn, knock = std::max(knock, 0.9f * hard * q), rock = 0.55f * float(turn) * hard * q, cost += 3.f * q * hard, creak = true, grunt = grunt || q > 0.35f;
+        turn = -turn, knock = std::max(knock, 1.3f * hard * q), rock = 0.80f * float(turn) * hard * q, cost += 3.f * q * hard, creak = true, grunt = grunt || q > 0.20f;  // (0.73.1: harder, to be felt)
     }
     void step(const Tight& n, const float* r) {  // r: two dice, 0-1
         knock = rock = cost = 0, creak = grunt = scrape = seam = freed = false, say = nullptr;
@@ -57,14 +57,14 @@ struct Squeeze {
             satAt = n.t, leavesAt = -1, left = 0, shiftAt = n.t + 40.0 + 50.0 * r[0];
             if (pinches && !n.danger) {
                 left = q > 0.75f ? 3 : q > 0.40f ? 2 : 1, nextPush = n.t + 0.5;
-                if (q > 0.40f && n.t - saidAt > 240.0) saidAt = n.t, say = q > 0.75f ? "barely fits behind the wheel" : "a tight fit in here";
+                if (q > 0.25f && n.t - saidAt > 90.0) saidAt = n.t, say = q > 0.75f ? "wedged in behind the wheel. Barely fits" : q > 0.45f ? "a squeeze to get in. Wedged against the wheel" : "a snug fit in here";  // (0.73.1: from 25 %, every 1.5 minutes at most)
             }
             was = q;
         }
         if (!n.in && wasIn) {  // out
             if (was > 0.12f && n.deb > 0 && !n.danger) {
                 freed = true, knock = 1.1f * was, cost += 5.f * was * k, creak = true, grunt = grunt || was > 0.25f, seam = r[1] < 0.5f * was;
-                if (was > 0.6f && n.t - saidAt > 240.0) saidAt = n.t, say = "free at last";
+                if (was > 0.35f && n.t - saidAt > 90.0) saidAt = n.t, say = was > 0.6f ? "heaved out at last. Free" : "out, with a heave";
             }
             left = 0, leavesAt = -1, satAt = -1;
         }

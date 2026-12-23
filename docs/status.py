@@ -41,6 +41,8 @@ ITEMS = [  # (what players ask for, status)
     ("Burps", F),
     ("Higher max than the top stage", C),
     ("Clothes tightness you can see", C),
+    ("Tight clothes in play: seams strain and rip, the fit holds back, heat, seats", F),
+    ("Sweat that soaks the clothes, and drinks that cool", F),
     ("Clothes reacting in real time", C),
     ("No clipping", C),
     ("Furniture reacting", C),

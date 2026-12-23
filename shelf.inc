@@ -203,7 +203,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
         cfit::g_grabbed.store(0.f);
         s.st = Shelf::ASK, s.from = g_now, s.what = kThings[last].kind, s.sips = 0, s.tries = s.again = 0, s.taken = s.loose = s.held = false, s.hold = Hold{}, s.wanted = asked, g_shelfNow = -1;
         memcpy(s.mn, mn, 12), memcpy(s.mx, mx, 12);
-        logf("shelf: %s", kThings[last].model);
+        logf("shelf: %s", kThings[last].model), acted("Belly as a Shelf");
         return;
     }
     if (g_shelfJob.state.load() == 3) { g_shelfJob.state.store(0); return shelfAway(); }

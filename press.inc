@@ -3,7 +3,7 @@
 // swells around it, is dragged along a little by a rub and springs back. Both are one smooth field: skin and clothes ask it for their own place, so they go together.
 // Places and ways are the body's: to the right, ahead and up from the pelvis (metres).
 struct Press {
-    struct Dent { float at[3] = {}, out[3] = {0, 1, 0}, drag[3] = {}, to = 0, d = 0, v = 0, rise = 0; bool held = false; } hand[6];  // both hands; both arms against the sides (0.46.0); two people brushed past (0.47.0)
+    struct Dent { float at[3] = {}, out[3] = {0, 1, 0}, drag[3] = {}, to = 0, d = 0, v = 0, rise = 0, type = 0; bool held = false; } hand[6];  // (type: Belly Type, 0.73.0)  // both hands; both arms against the sides (0.46.0); two people brushed past (0.47.0)
     float lap[2] = {}, lapV[2] = {}, lapTo[2] = {};  // left, right: how far the belly is lifted
     float armAt[2][2][3] = {}, armOut[2] = {}, armWay[2][3] = {}; bool armOk[2] = {};  // shoulder and elbow; the upper arm's soft part pushed off the body
     float chest[2][3] = {};                                // each breast: how far it is moved, right, ahead, up
@@ -24,6 +24,8 @@ struct Press {
     float onArm[2][3] = {}, onArmW[2][3] = {}, armFlat[2] = {};             // each breast off the arms: right, ahead, up; the same in the skeleton's space; how flat it is pressed
     float spill[3] = {}, spillV[3] = {}, bust[2][3] = {}, bustV[2][3] = {}, layFlat = 0, feet = 0;  // (0.60.0) where the weight falls to when the body isn't upright: the belly, each breast (right, ahead, up); layFlat: breasts lying flat
     double at = -10;
+    // (0.73.0) Belly Type, t from -1 (soft and hanging) to 1 (firm and round): a factor that is 1 at 0 and goes in a straight line to firm at 1, to soft at -1
+    static float byType(float t, float firm, float soft) { return !(t == t) ? 1.f : t >= 0 ? 1.f + (firm - 1.f) * std::min(1.f, t) : 1.f + (soft - 1.f) * std::min(1.f, -t); }
     void land(float hard) { squashV += 6.2831853f * 2.1f * 1.55f * hard; }  // hard: about how far down it gets (metres)
     // S, E: shoulder and elbow, z up. Only what lies across hangs: nothing with the arm down
     static float hangs(const float* S, const float* E, float much) {
@@ -41,7 +43,7 @@ struct Press {
     // Gravity (0.60.0). U: the world's way up, as the body sees it. The shape is made for somebody upright, so what counts is by how much "down" has turned.
     // Slow and soft, so that it swings over as they roll, and lies there after. part: how far along the stages, much: the slider's
     // onFeet (0.61.0): walking and running only the springs move the flesh, however far the torso leans into it (40 degrees in a sprint): from there to 65 it begins
-    void fall(const float* U, float much, float part, float dt, bool onFeet = false) {
+    void fall(const float* U, float much, float part, float dt, bool onFeet = false, float type = 0) {  // (type: Belly Type, the belly's spill only)
         feet += ((onFeet ? 1.f : 0.f) - feet) * (1.f - std::exp(-dt / 0.20f)), feet = std::isfinite(feet) ? feet : 0.f;
         const float turned = ease(1.f - U[2], 0.05f + 0.19f * feet, 0.30f + 0.28f * feet) * much * part;  // (a usual lean isn't falling yet)
         const float d[3] = {-U[0], -U[1], 1.f - U[2]}, onBack = std::max(0.f, U[1]);
@@ -56,8 +58,8 @@ struct Press {
             if (l > most) for (int a = 0; a < 3; ++a) x[a] *= most / l, v[a] *= 0.8f;
             if (l < 0.0001f && turned <= 0) for (int a = 0; a < 3; ++a) x[a] = v[a] = 0;
         };
-        const float to[3] = {0.075f * turned * d[0], (d[1] < 0 ? 0.050f : 0.070f) * turned * d[1], 0.030f * turned * d[2]};
-        spring(spill, spillV, to, 1.5f, 0.30f, 0.12f);
+        const float far_ = byType(type, 0.60f, 1.25f), to[3] = {0.075f * far_ * turned * d[0], (d[1] < 0 ? 0.050f : 0.070f) * far_ * turned * d[1], 0.030f * far_ * turned * d[2]};
+        spring(spill, spillV, to, 1.5f * byType(type, 1.27f, 0.80f), 0.30f, 0.12f);
         for (int i = 0; i < 2; ++i) {  // on the back each breast goes to its own side; on the side both go the same way
             const float side = i ? 1.f : -1.f, b[3] = {(0.042f * d[0] + 0.036f * side * onBack) * turned, (d[1] < 0 ? 0.026f : 0.040f) * turned * d[1], 0.024f * turned * d[2]};
             spring(bust[i], bustV[i], b, i ? 1.9f : 1.8f, 0.28f, 0.075f);
@@ -75,7 +77,7 @@ struct Press {
         o[2] = w * spill[2];
     }
     // where a hand lies now, which way is out there, how deep it presses, how much it holds up
-    void touch(int i, const float* p, const float* out, float deep, float rise, float dt) {
+    void touch(int i, const float* p, const float* out, float deep, float rise, float dt, float type = 0) {
         Dent& h = hand[i];
         if (!h.held || h.d < 0.0005f) memcpy(h.at, p, 12), memcpy(h.out, out, 12), memset(h.drag, 0, 12);
         else if (dt > 0) {
@@ -85,7 +87,7 @@ struct Press {
                 h.at[a] += go, h.out[a] += (out[a] - h.out[a]) * g, h.drag[a] += (want - h.drag[a]) * k;
             }
         }
-        h.held = true, h.to = deep, h.rise = rise;
+        h.held = true, h.to = deep, h.rise = rise, h.type = std::isfinite(type) ? std::max(-1.f, std::min(1.f, type)) : 0.f;
     }
     void leave(int i) { hand[i].held = false, hand[i].to = 0; }
     void step(float dt) {
@@ -94,7 +96,8 @@ struct Press {
         const float s = dt / n, oh = 6.2831853f * 2.6f, ol = 6.2831853f * 1.9f;
         for (int i = 0; i < n; ++i) for (int k = 0; k < 6; ++k) {
             Dent& h = hand[k];
-            h.v += (-oh * oh * (h.d - h.to) - 2.f * (k < 2 ? 0.50f : 0.75f) * oh * h.v) * s, h.d += h.v * s;
+            const float o = k < 2 && h.type != 0 ? oh * byType(h.type, 1.30f, 0.77f) : oh, z = k < 2 ? 0.50f * byType(h.type, 1.40f, 0.70f) : 0.75f;  // (0.73.0: Belly Type)
+            h.v += (-o * o * (h.d - h.to) - 2.f * z * o * h.v) * s, h.d += h.v * s;
             if (k < 2) lapV[k] += (-ol * ol * (lap[k] - lapTo[k]) - 2.f * 0.38f * ol * lapV[k]) * s, lap[k] += lapV[k] * s;
         }
         {
@@ -123,7 +126,7 @@ struct Press {
         o[0] = o[1] = o[2] = 0;
         for (int i = 0; i < 6; ++i) {
             const Dent& h = hand[i];
-            const float wide = i < 2 ? 0.062f : 0.085f, ring = i < 2 ? 0.105f : 0.12f, swell = i < 2 ? 0.50f : 0.28f;  // (a palm: narrow and deep, the fat comes up round it; 0.47.0)
+            const float wide = i < 2 ? 0.062f : 0.085f, ring = i < 2 ? 0.105f : 0.12f, swell = i < 2 ? 0.50f * byType(h.type, 0.60f, 1.30f) : 0.28f;  // (0.73.0: Belly Type)  // (a palm: narrow and deep, the fat comes up round it; 0.47.0)
             if (std::fabs(h.d) < 0.0001f) continue;
             const float v[3] = {p[0] - h.at[0], p[1] - h.at[1], p[2] - h.at[2]}, in = v[0] * h.out[0] + v[1] * h.out[1] + v[2] * h.out[2];
             const float t2 = std::max(0.f, v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - in * in), near2 = ease(in, -0.20f, -0.06f);

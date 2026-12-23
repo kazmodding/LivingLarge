@@ -89,7 +89,7 @@ void slap(Flesh what, float loud, int side) {
 }
 // Every update: what the steps set off.
 void slapTick(const Move& m, float part, bool foot, bool run, bool sprint) {
-    const float size = part > 0 ? 0.20f + 0.80f * part : 0.f, pace = sprint ? 1.f : run ? 0.70f : 0.24f;
+    const float size = part > 0 ? 0.20f + 0.80f * part : 0.f, pace = sprint ? 1.f : run ? 0.70f : 0.24f + 0.35f * std::min(1.5f, g_sneakNow);  // (0.73.0: Loud Sneaking)
     if (size > 0 && g_skin > 0 && foot) {
         // one clap for each foot that lands, and nothing else of the steps (0.42.1)
         static int64_t heard = 0;

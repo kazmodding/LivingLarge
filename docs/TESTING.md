@@ -1,0 +1,262 @@
+# Living Large: test checklist
+
+Every feature row the mod saves (189), page by page, with its help text as what to look for. Ticked [x]: confirmed in play (22, from CHANGES.md). Tell me which others you have seen working and I tick them.
+
+**How to prove one from the log (from 0.73.0):** every 10 minutes ViceHook.log gets a line `activity (10 min): Landing Squash 4, Bounce 312 s, ...` with each row that acted, by its name here, and session totals every hour. A row that never shows there after you tried it is the one to look at.
+
+Rows that are only settings for another feature (a timing, a size, a strength) are listed too; tick them with the feature they belong to.
+
+## Main page
+
+- [x] **Enabled**: Off: the game's own body.
+- [ ] **Mod Profile**: Full: everything on. Visual Only: the body still gains and loses with the weight, but none of the gameplay changes (the Effects page is off). Static Body: the body at Max (Body Shapes) is always shown, whatever the weight, and no gameplay changes either.
+- [ ] **Hold This Size**: The body stays at the size it is now, with every profile: no weight gained or lost, and the game's nightly change is held. Meals still fill the stomach and show on the belly, and every effect goes on. Tools > Gain One Stage and Lose One Stage still work.
+
+## Body in Motion
+
+*Swing and Breathing*
+- [x] **Body Physics**: The belly, breasts and butt swing as the body moves, and the clothes over them too: nothing at the game's own sizes, more with every stage (how much: Body Shapes). Needs Clothes Fit on.
+- [x] **Bounce**: Percent. How far belly, breasts and butt swing and bounce, on top of what the stage gives: a lighter stage has less of it. 150: about what High 2 has, at Chubby 4. Needs Body Physics.
+- [ ] **Physics by Stage**: Percent. How the swing and the step ripples grow from Chubby 1 to Max. 0: in a straight line, so the Chubby stages have little of it. 100: Chubby 4 swings about as far as High 2 did before. 200: more still. Max stays as it is. Needs Body Physics.
+- [ ] **Falls with Gravity**: Percent. Bent far over, lying down or tumbling after a fall, belly and breasts go where down is: ahead when bent over, to the side on the side, flat and apart on the back, and they come to rest on the ground. 0: off.
+- [x] **Impact Ripple**: Percent. Hits, landings and body checks shake the soft body the way they push it. 0: off.
+- [ ] **Landing Squash**: Percent. Coming down from a jump or a drop, belly, chest and hips are pressed down and wide, then bounce back. 0: off.
+- [ ] **Soft Upper Arms**: Percent. With an arm raised or held out, its soft underside hangs a little. Needs Body Physics. 0: off.
+- [x] **Belly Breathing**: Percent. From Chubby 1 the belly moves with each breath: slow at rest, heaving when out of breath. 0: off.
+- [ ] **Chest Breathing**: Percent. From Chubby 1 the rib cage rises and widens with each breath, and the clothes over it. 0: off.
+- [x] **Waddle**: Percent. The body leans over the leg that carries, in step with the feet; more with every stage, less while running. 0: off.
+- [x] **Heavy Posture**: Percent. From High 1 on, leaning back to carry the belly; from Chubby 1, sinking forward when out of breath. 0: off.
+- [ ] **Dancing and Shifting**: Percent. Dancing, or going from one leg to the other on the spot: hips, back and belly go with it. Needs Waddle above 0. 0: off.
+- [x] **Hair Follows Lean**: The waddle, posture and limp also go into what the game works hair and loose cloth out from. Off: as in 0.31.0.
+- [ ] **Double Chin Looking Down**: Looking down pushes up a double chin, more with every stage. Off: the chin only goes by the stage.
+- [ ] **Constant Hurt Look**: Percent, from High 1 on. Above 0 the character looks hurt all the time while standing and walking, more with weight. It has nothing to do with the limp. 0: off. Needs Heavy Gait on.
+- [ ] **Still in Photo Mode**: While the game's time stands (photo mode, pause) breathing, jiggle and every other movement of this mod stand still too. Off: they go on.
+*What Touches What*
+- [ ] **Soft Touch**: Percent. Belly, hips and butt give way under a hand that lies on them, swell around it and spring back. Softer with every stage. Needs Hands Follow the Body. 0: off.
+- [ ] **Arms at the Sides**: Percent. An arm that lies against the waist or the side of the belly presses in, and its own soft part flattens. 0: off.
+- [ ] **Arms Against the Chest**: Percent. Upper arms, forearms and hands press breasts aside and a little flatter instead of going through them: arms crossed, on the phone, holding something, at the wheel. 0: off.
+- [ ] **Chest on the Belly**: Percent. Breasts rest on a belly that reaches up to them instead of sinking into it. They also stay out of counters, tables and walls: leaning over one they lie on it. 0: off.
+- [ ] **Belly Folds**: Percent. A crease over the belly, with a roll above and below it, when they sit or bend. 0: off.
+- [ ] **Thighs Together**: Percent. Thick thighs press each other out as they pass with every step. 0: off.
+- [ ] **Arms Avoid Hips**: Each arm is pushed softly off its own hip, butt and thigh when they come too close. How close they may come: Body Shapes. Needs Clothes Fit on.
+- [ ] **Belly Against Things**: Percent. Close in front of a wall, a counter or a table the belly is pressed flat and wide instead of going through. Not with a weapon or phone in the hand. 0: off.
+- [x] **Belly Reaches Walls**: Walking slowly up to a wall, a counter or a table, the body may get as near as the belly allows, so that it really touches. Off: the game's own distance. How deep: Belly Against Things.
+- [ ] **Brushing Past People**: Percent. The belly and sides give way where somebody stands against them. 0: off.
+*Sitting and Lying*
+- [ ] **Soft Sitting**: Percent. On a seat hips, butt and thighs are pressed flat and wide; they wobble until they settle, and again with every bump, bend and brake in a vehicle. 0: off.
+- [ ] **Belly on the Lap**: Percent. Sitting, the belly rests on the thighs instead of sinking into them: lifted, flattened from below, pushed ahead and wide. The larger it is the more. Needs Body Physics for the belly. 0: off.
+- [ ] **Seats and Walls Behind**: Percent. Back, hips and butt are pressed flat by a seat's back, armrests, and walls they lean on or stand against. 0: off.
+- [ ] **Lying Down**: Percent. On the ground or a bed the side they lie on flattens, and belly and hips settle to the sides. 0: off.
+- [ ] **Belly on the Wheel**: Percent. At the wheel of a car a belly that reaches it is pressed in by its lower edge. 0: off.
+*Hands and Gaze*
+- [ ] **Gestures**: Standing still with empty hands: a hand on the belly, a pat after a meal, tugging the top down, a stretch. 100: about every half minute. 0: off.
+- [ ] **Arm Carriage**: Walking with wide hips: elbows a little bent, wrists lifted, the backs of the hands to the front. 0: the game's own arms.
+- [ ] **Gaze**: They look down when low, away from mean people, and at kind ones. 0: off.
+- [x] **Hands Follow the Body**: Hands find the belly, hips, butt and back as they are now, whatever the size: palm, fingers and arm are laid on them.
+- [ ] **Belly as a Shelf**: Sitting for a while on a bench, a chair or in a car, with empty hands: a drink, a snack or the phone comes to stand on the belly, with a sip now and then. It falls if they get up with it or crash. 100: about every two minutes. 0: off.
+- [ ] **On the Belly**: What Belly as a Shelf puts there.
+- [ ] **Shelf: Least Lean Back**: Belly as a Shelf only happens leaning back at least this far; sitting up, the hand takes it away. Turn on Show Lean Angle to find the number for a seat.
+
+## Clothes
+
+- [ ] **Clothes Fit**: Clothes fitted per garment (Clothes page), shoulders and arms further out as the stage grows (how much: Body Shapes). From Chubby 1 on.
+*Chest and Hips*
+- [ ] **Chest Shape Under Tops**: How much of the mod's own chest shape (Breast Size and Roundness, Left and Right) shows while a top or dress is worn. Lower: the clothes fit closer. Higher: fuller, but tops clip or stand off.
+- [ ] **Breast Slider Strength**: How much the breast sliders in Body Shapes do (Fat, Size, Roundness, Height, Spacing, Left and Right), most of all at the early stages. 100: as before 0.56.
+- [ ] **Clothes Follow Chest**: How far clothes go out with the mod's chest shape. Lower it when they float off the skin, raise it when skin shows through.
+- [ ] **Clothes Follow Hips**: The same for the hips and the butt.
+- [ ] **Clothes Cover Belly**: Clothes below and over the front of the belly (trousers' waist, a top's hem) are kept outside its skin at every stage: how far out they sit there, against how far the skin has come out. 100: as far, and a little more. Raise it when the belly still comes through, lower it when they stand off. 0: off.
+- [ ] **Clothes Follow Belly Swing**: How far the clothes over the belly go with its swing, as the skin below them goes. Raise it when the belly comes through a waistband or a hem as she walks or runs; lower it when they stand off. 0: they don't swing.
+- [ ] **Clothes Room Behind**: Centimetres of room between the butt and the clothes over it, at Max; half at the first stages. All of it for dresses and skirts, less for tops and trousers. More if skin comes through, less if clothes stand off. Needs Body Physics.
+*Cloth and Jackets*
+- [ ] **Clothes Move Together**: How much the rest of a jacket or top goes along where a slider moves one part of it: chest, sides, shoulders, belly. 0: only that part, as it was.
+- [ ] **Clothes Region Size**: How far around that part they go along, less and less.
+- [ ] **Cloth Stretch**: A top spans from one breast to the other and hangs below them, as cloth does, instead of lying close in between. Tops, dresses and jackets; not bras and swimwear.
+- [ ] **Cloth Stretch Between**: 0: as it was. 100: straight across. Above: a little further out than that.
+- [ ] **Cloth Stretch Below**: How much the cloth hangs from the breasts to the belly. 0: close to the body, as it was. 100: straight down to it.
+- [ ] **Jacket Edges Follow Chest**: The edges of an open jacket and what lies between the breasts go out with the chest. Only over another top. Below 0: the other way. 0: as before 0.59.
+- [ ] **Jackets Hide What Is Under**: A jacket's hidden shell goes with the mod's shape and swing as the jacket does, so the shirt and the skin below don't come through at the chest. Off: as before 0.57.
+
+## Scale
+
+- [x] **Calories and Weight**: On: what they eat and do changes their weight and size as the day goes on. Off: one stage a night at most, by the game's rule, as before 0.32.
+*Measurements*
+- [ ] **Mirror Check at Home**: Once a game day, at home and standing still for a while, from Chubby 1: a look in the mirror by itself.
+*How Fast*
+- [ ] **Gain Speed**: Percent. 100: 300 kcal too many are 1 kg. 0: no gain.
+- [ ] **Loss Speed**: Percent. 100: 1000 kcal too few are 1 kg. 0: no loss.
+- [x] **Fullness per Bite**: Percent. How much each bite fills the stomach; its calories stay the same. 100: as before 0.71.14 (filling up took many items, and all their calories). 200: full on half as many, with half the calories. Needs Calories and Weight on.
+- [ ] **Meal Size**: Percent. How many calories food and drink have (how much they fill: Fullness per Bite).
+- [x] **Full Belly**: Percent. From Chubby 1 a full stomach adds to Belly Fat and Belly Roundness (100: 35 and 45 at 100, more past it) and it goes back as it empties. 0: off.
+- [ ] **Stretches After**: How often they have to be stuffed until the stomach holds 10 more. 0: it never stretches.
+- [ ] **Most Stretch**: How far over 100 it may go. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.
+- [ ] **Count Every Meal**: The game's calorie balance stops at 125 and shows no more meals then. On: it is kept a little lower (104, still an excess for the game), so every meal counts. Off: the balance is left alone.
+*Where the Weight Goes*
+- [ ] **Figure Strength**: How much of it. 0: off.
+- [ ] **Gradual Change**: From Chubby 1 on the body grows and shrinks with the scale a little at a time, also between two sizes. Off: in steps, one size to the next. Needs Calories and Weight.
+- [ ] **Game's Own Weight Off**: On: only the mod's weight counts. The game's calorie balance is kept in the middle (60 to 90 of its 100), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).
+
+## Food
+
+*Prices and Calories*
+- [ ] **Food Prices**: All food and drink, in shops, at counters, machines and tables. 100%: the game's own prices, untouched.
+- [ ] **Calories by Item**: Every food and drink has its own calories (foods.ini in the mod's folder: change them there). Off: by the game's own points, as before. Needs Calories and Weight.
+*Shops*
+- [ ] **Regulars**: Five visits to one place or chain: 5% off there. Fifteen: 10%. Thirty: 15%. A week of game days without a visit loses a step. One visit counts in three hours. 0: off.
+- [ ] **Appetite Tax**: The first four things bought in a day are free of it; from then on each makes all food 5% dearer, up to 50%, until midnight. Water never counts. 0: off.
+- [ ] **Dear Districts**: Ocean Beach and Capri 30% dearer, the airport 40%, the better parts of the city 15%; small towns 10% cheaper, the country 20%. 0: the same everywhere.
+- [ ] **Special of the Day**: One taste is this much cheaper each day, told in the morning. 0: off.
+- [ ] **Healthy Costs More**: Fresh food and juice 30% dearer, fried, sweet and fizzy 10% cheaper. 0: off.
+*Perks*
+- [ ] **Perks**: Good and bad sides earned by how they eat and live; each says how to get it and how it goes. Off: none of them.
+*What It Does*
+- [ ] **Cravings**: How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Calories and Weight. 0: off.
+- [ ] **Crash Diet**: Far too little food for a day or more: weak, low and hungry; weight comes off slower and comes back faster. Needs Calories and Weight. 0: off.
+- [x] **Food Coma**: After a big meal (eating seen, or Tools > Big Meal): sway, slower, no sprinting for a while; longer the heavier.
+- [ ] **Food Coma Stagger**: Percent. Low: a light sway; high: reeling like a drunk. The game's walk changes in steps (tipsy, slightly drunk, drunk, smashed), so small changes may not show. Use Tools > Big Meal and change it while it lasts.
+- [ ] **Full Belly Weight**: Percent. From half full on, a full belly is carried: leaning back, a wider and slower walk, shorter breaths, and the belly itself is firmer until it is digested. Needs Calories and Weight. 0: off.
+- [ ] **Hiccups**: Percent. After eating until quite full: hiccups for a minute, and slower steps. Needs Calories and Weight. 0: off.
+- [ ] **Burps**: One after eating a lot; the next only after the stomach has emptied a good part and they eat a lot again. How loud: Body Sounds. Needs Calories and Weight.
+
+## Effects
+
+- [ ] **Effects**: Off: none of this page, and none of the moving body the weight brings elsewhere either: belly and chest breathing, waddle and posture, gestures and gaze, skin sounds, catching breath, mood and strangers, furniture, crowds and vehicle dips, the belly as a shelf. The body's size and the clothes fit stay. Only with Mod Profile Full.
+- [ ] **Strength**: Percent, for both characters, of the slowdowns and buffs effects.ini gives. Each character's Difficulty and Strength below are multiplied with it. Not for Small Cars and Motorcycles Under Weight, which have their own.
+- [ ] **Run in Walk-Only Places**: Some places only let them walk: inside buildings, shops, some closed-off areas. On: pressing run there lets them run, until 20 s after the last press. Off: the game decides. Kerosene's Sprint Indoors (0.14 and later) does much the same: one of the two is enough. Needs Effects on.
+*Each Character*
+- [ ] **Lucia: Difficulty**: How hard the effects are for Lucia.
+- [ ] **Jason: Difficulty**: How hard the effects are for Jason.
+- [ ] **Lucia: Strength**: How strong the effects are for Lucia.
+- [ ] **Jason: Strength**: How strong the effects are for Jason.
+- [ ] **Conditioning Eases Debuffs**: The fitter (Goals and Journal > Conditioning, 0-100), the smaller the debuffs and the larger the buffs: at 100, debuffs -40 % and buffs +25 %.
+- [ ] **Companion**: The other character, when around, walks and runs slower at their own stage.
+*Slower on Foot*
+- [x] **Movement**: Walking, running and getting into vehicles slower.
+- [ ] **Momentum**: Percent. The weight comes after: the torso hangs back as they set off, goes on as they stop, swings out of turns and settles slowly; a hard stop from a run is caught with a second lurch. A slightly slower start. 0: off.
+- [ ] **Stairs and Slopes**: Percent. Up: slow, short of breath, bent into it, heaved over each step, hands on the thighs. Down: careful, leaning back, dropping onto each step. 0: off.
+- [x] **Climbing and Falls**: Jumps, climbs, vaults and ladders slower, down to a crawl at Max, and they cost breath; tall walls out of reach from High 1 (fences and ledges still work); hard landings hurt from lower and leave you limping.
+- [ ] **Tall Walls Out of Reach**: From High 1, climbs higher than 3 m (1.8 m at Max) are given up; fences and ledges still work. Needs Climbing and Falls. Off: every climb the game allows.
+- [ ] **Getting Up**: Percent. Getting up from a seat or the ground, and after a climb: a heave, a slow first step, a few heavy breaths. 0: off.
+- [ ] **Stumbles**: Running on with hardly any breath left, they may miss a step. They never fall. 0: off.
+*Breath and Heat*
+- [ ] **Stamina and Breath**: Stamina drains faster and refills slower; out of breath sooner, then no sprinting for a while (a walk first from High 1).
+- [ ] **Midday Heat**: Breath and stamina go faster in the middle of the day.
+- [ ] **Shade Cools**: In the shade or indoors the midday heat doesn't count. Needs Midday Heat on.
+- [ ] **Heat Strain**: From High 1, running long in the midday heat brings a short dizzy spell: a few seconds of walking only. Needs Midday Heat on.
+- [ ] **Sweat**: Visible sweat after effort and in the midday heat.
+- [ ] **Sweat Buildup**: Percent. How fast sweat comes with effort and heat; how much there can be stays the same. 100: all of it in about 3 seconds. 10: about half a minute of steady effort. 0: no new sweat. Needs Sweat on.
+- [ ] **Soaked Through**: Long sweat soaks the clothes: it stays after the effort, chafes and strains seams sooner, wears the mood, draws remarks, and long soaked without a drink, breath comes back slower. Dries indoors or in a car fastest; a swim or rain rinses it, a drink cools. Needs Sweat. 0: off.
+- [ ] **Camera Effects**: A gentle camera sway while running or walking out of breath (from Chubby 3), aim sway after running, dizzy when winded.
+*Water and Wheels*
+- [ ] **Swimming**: Slower in the water, and a shorter breath underwater.
+- [ ] **Bicycles**: Bicycles slower (which: bike.models in effects.ini).
+- [ ] **Motorcycles Under Weight**: Motorcycles and scooters reach less speed under a heavy rider: 15 % less at Max. Needs Bicycles on. 0: off.
+- [ ] **Small Cars Under Weight**: Small cars lose some speed under a heavy driver, more uphill. Needs Movement on. 0: off.
+*Stronger*
+- [ ] **Health**: Two sides in one switch. Harder: health refills slower, half as fast at Max (never under a tenth). Stronger: part of each hit taken back, 30 % at Max. Off: neither.
+- [ ] **Steady Footing**: Not knocked down by bumps (Chubby 1), objects (High 1) and punches (High 3).
+- [ ] **Heavy Hits**: Punches and melee hits do more damage.
+- [ ] **Second Wind**: After about 30 s of sprinting (or swimming), breath comes back to 40 % used and the debuffs are halved for a minute; the next one 5 minutes after that at the earliest. Off: never.
+- [ ] **Body Check**: From High 1, sprinting into people knocks them over.
+
+## Rest and Aches
+
+*Steps and Sounds*
+- [ ] **Heavy Steps**: Percent. Every foot that comes down sends a ripple through the body: small walking, larger running. Needs Impact Ripple above 0. 0: off.
+- [x] **Skin Sounds**: Percent. How loud the skin claps, once for each foot that lands: soft when walking, clear when running, louder with every stage, duller under clothes, louder with sweat. 0: off.
+- [ ] **Step Timing**: Milliseconds. How long before the foot lands the clap is asked for, as Windows needs a moment to start it. Claps late: higher. Claps early: lower.
+- [ ] **Step Rumble**: Percent. The controller feels the steps while running and on stairs. 0: off.
+- [ ] **Heavy Gait**: A limp after a hard landing (Limp Strength) and, if you want it, a hurt look all the time from High 1 (Constant Hurt Look).
+- [ ] **Panting Sound**: A breath sound while out of breath: the game's voice lines have no known names, so pick one by ear (each value plays when chosen). 0: none.
+- [ ] **Effort Sound**: A sound as they heave themselves up. Pick it by ear (each value plays when chosen). 0: none.
+- [ ] **Body Sounds**: How loud: a growling stomach, hiccups, a burp, a sigh after a good meal, a button. 0: none.
+- [ ] **Laughs and Coughs**: The belly shakes with a laugh, a cough or a fright (a car just missing them), and a little as they speak. 0: off.
+*Resting*
+- [x] **Catch Breath**: From Chubby 1, out of breath and standing still: a resting idle, a different one each time, until breath is back, which counts as rest. Walk off at any moment.
+- [ ] **Ground Rests**: Catch Breath now and then sits or (High 4 on) lies down on the ground, never in a fight, when there is a long rest ahead. Off: standing only.
+- [ ] **Rest Spots**: Sitting on a bench or chair brings breath back three times faster and dries the sweat.
+- [ ] **Comfort Spots**: Sitting down on foot (benches, sofas, chairs) eases sore feet faster and lifts the mood. 0: off.
+- [ ] **Tired of Standing**: Percent. After a minute or two on the spot (sooner the heavier) they shift from leg to leg further and further, sink forward, breathe harder, put hands to the back and sigh, and the feet get sore, until they sit or lean. The movement needs Waddle above 0. 0: off.
+- [x] **Wall Leaning**: Out of breath near a flat wall, they lean on it instead of the other idles. Walk off at any time. Needs Catch Breath. Try it: Tools > Lean on Wall.
+- [ ] **Lean When Idle**: Seconds of standing still beside a wall after which they lean on it though not out of breath. 0: never.
+- [ ] **Wall Distance**: Metres from the wall to the middle of the body. Less if they lean on air, more if they sink into it.
+*Aches*
+- [ ] **Sore Feet and Back**: Percent. Walking and standing make feet and back sore: a slow hobble, bent, a hand on the back. A seat eases it over some minutes, but only sleep takes all of it. More also builds it up faster. 0: off.
+- [ ] **Chafing**: Percent. Walking rubs the thighs, about three times as fast when hot or sweaty: legs apart, a slow waddle. Rest eases it slowly, a swim quickly, sleep all of it. More also builds it up faster. 0: off.
+- [x] **Limp Strength**: Percent. How strong the limp after a hard landing is: the lean and the uneven steps. 0: none (a few seconds of walking only stay). Needs Heavy Gait on.
+
+## Mood
+
+- [ ] **Lucia: Feelings About Gaining**: Lucia's attitude to gaining (Loves, Mixed, Self-Conscious): changes her notices and how remarks hit her mood.
+- [ ] **Jason: Feelings About Gaining**: Jason's attitude to gaining, as for Lucia.
+- [ ] **Mood Shows**: Low: slumped, a little slower, breath comes back slower. High: upright, breath comes back faster. 0: off.
+- [ ] **Health Over Time**: Strain makes breath run out sooner and, after hard effort, the heart race. 0: off.
+- [ ] **Bad Nights**: How much sleep matters: each night gets a quality (see Last Night). A good one helps the next day, a bad one drags it; both fade by evening. 0: off.
+*Strangers*
+- [ ] **How Often**: 100: about once a minute or two in a busy street. 0: never.
+- [ ] **Jokes**: Strangers make fun of their size; also when out of breath, eating or sitting. 0: none.
+- [ ] **Kind Words**: Strangers say something nice; more in a new outfit and a good mood. 0: none.
+- [ ] **Stares**: People who stand about turn to look. 0: none.
+- [ ] **Step Aside**: People who stand in the way make a show of stepping aside. 0: none.
+- [ ] **Messages**: A message now and then, mean or kind, as a notice. 0: none.
+
+## Around Town
+
+*Furniture*
+- [ ] **Furniture Complains**: Benches, chairs and stools creak as they shift about, and sometimes one gives way: flimsy ones most, benches least. At home seats make no sound and never break. They can get up at any moment. 0: off.
+- [ ] **Seats That Break**: Which seats Furniture Complains may break, outside the home. Never anything else.
+- [ ] **Sticky Seats**: In the heat, after some time on a seat: the skin stays on it a moment longer as they get up, and peels off. 0: off.
+*Vehicles*
+- [ ] **Tight Seats**: Small, low cars pinch: a slower way in and out with a few heaves, creaking seats, hardly any rest while sitting in one. They get used to a model after some rides. Never in a fight or a chase. 0: off.
+- [x] **Vehicle Dip**: Percent. Cars and bikes dip once at your seat as you get in, and a little as you get out; nothing while driving. 0: off.
+- [ ] **Dip Timing**: Seconds from reaching the vehicle, getting in, to the dip. If they sit down sooner, it comes then.
+*Tight Places*
+- [ ] **Narrow Gaps**: Between two walls closer than the body is wide they squeeze through slowly; they never get stuck. 0: off.
+- [ ] **Doorways**: Wide hips and a narrow frame: they turn sideways before it, hips and all, belly and hips brush along it, and turn back behind it. Hardly slower, never in a fight or a chase. 0: off.
+- [ ] **Pushing Through Crowds**: Whoever stands or walks in the way is pushed aside, and says so; a little slower for a moment. Never in a fight. 0: off.
+- [ ] **Floating in Water**: Belly, chest and hips rise and drift slowly in the water, and jumping in makes a bigger splash. 0: off.
+*Tight Clothes*
+- [ ] **Tight Clothes**: Each outfit remembers the weight it was new at. Outgrown: less breath and a lower mood; the rows below make it felt in play. Needs Calories and Weight. 0: off (and all of those).
+- [ ] **Seam Strain**: A tight outfit strains with what pulls at it: sitting down, getting up, sprinting, climbing, crouching, landing, a full stomach, soaked cloth. Rest and walking ease it. Past 60 % a button may go, at 100 % a seam rips and the outfit stays open until it fits again. Other clothes start fresh. 0: a button now and then after a stumble, as before.
+- [ ] **Tight Fit Holds Back**: In a tight outfit, climbing, vaulting, jumping, crouching and the first steps of a sprint are a little slower (12 % at most at 100). Never stopped. A burst outfit lets go. 0: off.
+- [ ] **Tight Clothes in the Heat**: At midday a tight outfit brings more sweat and heat strain. A burst one half as much. Needs Midday Heat. 0: off.
+- [ ] **Tight Clothes on Seats**: In a tight outfit, getting in and out of a car is slower, a seat eases sore feet less, and sitting strains the seams. 0: off.
+
+## City
+
+- [ ] **People**: Percent. How many of the adults around get a weight and a figure of their own, on top of the body the game gave them. The rest stay as they are. 0: off, and everybody has their own body back.
+- [ ] **Who**: Whose weight changes. The others have their own body back. Body Physics below goes by weight alone, for everyone.
+- [ ] **Heaviest**: Percent of the body at Max. How heavy the heaviest of them can be. Most are well below it, a few come close.
+*Physics*
+- [ ] **Body Physics for People**: Belly, chest, butt and thighs of heavier people close to you swing as they move, by how heavy they are. Off: no work at all for it.
+- [ ] **Physics Zone**: Metres. Only people this close to you, and never more than the 12 nearest of them.
+
+## Lifestyle
+
+- [ ] **Workouts**: Off: effort only burns; no workouts, afterburn, hunger or streaks.
+- [ ] **Build Conditioning**: Off: conditioning stays where it is.
+- [ ] **Metabolism**: Only with Calories and Weight off. Off: the day's burn changes nothing.
+*Goal*
+- [ ] **Goal**: One goal at a time; a notice when it is reached. Distance and sprint goals start again each day.
+- [ ] **Goal Stage**: For Reach a Stage.
+- [ ] **Goal Distance**: For Distance Today: on foot.
+- [ ] **Goal Sprint**: For Sprint Today.
+- [ ] **Goal Conditioning**: For Conditioning.
+
+## Status Icons
+
+- [ ] **Stage Names In Fitness App**: The Fitness app's Body Fat line and the pause menu's show the stage (e.g. Chubby 2) instead of the game's level.
+- [ ] **Fitness App Details**: Under Body Fat in the Fitness app: weight, how full, conditioning, mood and today's calories. Needs Stage Names In Fitness App.
+- [ ] **Tier Notices**: A short notice when the effects move up or down a tier (Chubby, High, Max).
+*Breath Bar*
+- [ ] **Breath Bar**: A small bar on screen while breath is used: white, amber when low, orange while you can't sprint (the tick: sprint again from there), red when out of breath. Where: the rows below.
+- [ ] **Breath Bar Across**: Where the bar starts, from the left edge (share of the screen).
+- [ ] **Breath Bar Down**: How far down, from the top (share of the screen).
+- [ ] **Breath Bar Width**: How long the bar is (share of the screen).
+*Status Icons*
+- [x] **Show**: Main ones: weight, food and mood. The others come up when they matter: yellow, orange, then red.
+- [ ] **Names**: The words beside the pictures. On a change: for some seconds.
+- [ ] **Numbers**: Kilograms and percent beside the pictures.
+- [ ] **Across**: Where they start, from the left edge (share of the screen). Right of the middle the words go to the left.
+- [ ] **Down**: How far down the first one is (share of the screen).
+- [ ] **Size**: How large.

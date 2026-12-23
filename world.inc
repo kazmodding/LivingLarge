@@ -41,7 +41,7 @@ void waterTick(const Ped& me, float dt, const Vector3& here, bool foot, bool spe
             if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 200, int(80.f + 150.f * std::min(1.f, by)));
             if (on(CAMERA)) CAM::SHAKE_GAMEPLAY_CAM(shakeId(), 0.04f + 0.08f * by);
             if (fell > 3.5f) snicker(me, here, Ped{}, 0.7f, 0.9);
-            logf("water: in at %.1f m/s, splash %.2f", fell, by);
+            logf("water: in at %.1f m/s, splash %.2f", fell, by), acted("Floating in Water");
         }
         w.at = g_now;
     }
@@ -68,6 +68,7 @@ void quake(Quake::Kind kind, double wait, const char* why, float x = 0, float y 
     q.kind = kind, q.all = q.left = kind == Quake::LAUGH ? 7 + int(rnd01() * 5.f) : kind == Quake::COUGH ? 2 + int(rnd01() * 2.f) : 5;
     q.next = q.from = g_now + wait, q.way[0] = x, q.way[1] = y, q.calm = g_now + wait + 8.0;
     static int told = 0;
+    acted("Laughs and Coughs");
     if (told++ < 40) logf("wobble: %s: %s", kind == Quake::LAUGH ? "a laugh" : kind == Quake::COUGH ? "a cough" : "a fright", why);
 }
 void nearMiss(const Ped& me, const Vector3& here) {
@@ -293,7 +294,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
     if (quietSeat() && !asked && c.warned == 0) { c.gives = -1, c.creak = g_now + (6.0 + 10.0 * rnd01()) / std::max(0.3f, by); return; }  // no creak, nobody laughs, nothing breaks
     if (asked) g_chairAsk = -1, c.gives = g_now + 2.4, c.creak = g_now + 0.2, c.warned = 1;
     if (g_now >= c.creak) {
-        hear(CREAK), shake(0, 0.2f, -1.f, 0.22f + 0.20f * part);
+        hear(CREAK), shake(0, 0.2f, -1.f, 0.22f + 0.20f * part), acted("Furniture Complains");
         if (c.gives > 0) ++c.warned, c.creak = g_now + 1.4;
         else {
             c.creak = g_now + (14.0 + 26.0 * rnd01()) / std::max(0.3f, by);
@@ -311,9 +312,9 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
             ENTITY::APPLY_FORCE_TO_ENTITY(c.e, 1, vec3(-f.x * 2.6f, -f.y * 2.6f, 1.2f), vec3(0.f, 0.f, 0.3f), 0, FALSE, TRUE, TRUE, FALSE, TRUE);
         }
         TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
-        Mood::add(g_kept[moodWho(who)], -6.f * Mood::hurtBy(g_kept[moodWho(who)], g_now), SRC_LOOKS), snicker(me, here, Ped{}, 0.95f, 0.8);
+        Mood::add(g_kept[moodWho(who)], -4.f * Mood::hurtBy(g_kept[moodWho(who)], g_now), SRC_LOOKS), snicker(me, here, Ped{}, 0.95f, 0.8);
         if (on(NOTICES)) notifyf("Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");
-        logf("furniture: it gives way after %.0f s", g_now - c.since);
+        logf("furniture: it gives way after %.0f s", g_now - c.since), acted("Seats That Break");
         g_chairCalm = g_now + 240.0, c.sitOn = g_now + 0.15;
     }
 }
@@ -355,6 +356,7 @@ void crowdTick(const Ped& me, float dt, const Vector3& here, bool may, float spe
             last = i, sayOver(0, e, kPushed[i], 0xFFE0B0, 0.05, 1.6);
         }
         static int told = 0;
+        acted("Pushing Through Crowds");
         if (told++ < 30) logf("crowd: one %s at %.2f m ahead, %.2f beside, pushed at %.1f m/s", stands ? "standing" : "walking", ahead, right, speed);
         return true;  // (one at a time)
     });
@@ -369,7 +371,7 @@ void stickTick(float dt, bool hot, bool foot, bool special, float part) {
     if (g_stickBy <= 0 || special || part <= 0) k.on = false, k.since = -1;
     else if (sit > 0.6f) {
         if (k.since < 0) k.since = g_now;
-        if (hot && g_now - k.since > 20.0) k.on = true;
+        if (hot && g_now - k.since > (g_soakNow > 60.f ? 6.0 : 12.0)) k.on = true;  // (0.73.1: sooner, soonest soaked through; was 20 s)
         if (k.on && sit < 0.92f) to = Mood::to01((0.92f - sit) / 0.30f);
     } else {
         k.since = -1;
@@ -377,14 +379,15 @@ void stickTick(float dt, bool hot, bool foot, bool special, float part) {
         else if (k.on) {  // it lets go
             k.on = false, k.peelAt = g_now;
             if (!quietSeat()) hear(PEEL);
-            shake(0, 0, 1.f, (0.7f + 0.7f * part) * std::min(2.f, g_stickBy / 100.f));
-            if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 50, 60);
-            if (on(NOTICES) && rnd01() < 0.35f) notifyf("Living Large: stuck to the seat");
-            logf("sticky: off the seat%s", foot ? "" : " of the car");
+            shake(0, 0, 1.f, (1.0f + 1.0f * part) * std::min(2.f, g_stickBy / 100.f));
+            if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 140, 150);
+            static double toldAt = -1e9;  // (0.73.1: every time, at most every 2 minutes; was a 35 % chance)
+            if (on(NOTICES) && g_now - toldAt > 120.0) toldAt = g_now, notifyf("Living Large: %s", g_soakNow > 60.f ? "sweaty clothes peel off the seat with a sound" : "sweaty skin peels off the seat. Ew");
+            logf("sticky: off the seat%s", foot ? "" : " of the car"), acted("Sticky Seats");
         }
     }
     k.hold += (to - k.hold) * (1.f - std::exp(-dt / (to > k.hold ? 0.16f : 0.05f)));
-    cfit::g_stick.store(k.hold < 0.004f ? 0.f : k.hold * (0.4f + 0.6f * part) * std::min(2.f, g_stickBy / 100.f), std::memory_order_relaxed);
+    cfit::g_stick.store(k.hold < 0.004f ? 0.f : std::min(2.f, 1.6f * k.hold * (0.4f + 0.6f * part) * std::min(2.f, g_stickBy / 100.f)), std::memory_order_relaxed);  // (0.73.1: 1.6 times as far)
 }
 void worldOver() {
     g_water = Water{}, g_quake = Quake{}, g_chair = Chair{}, g_sticky = Stick{}, g_quakeTilt = 0, g_crowdRate = 1;

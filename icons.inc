@@ -1,8 +1,8 @@
 // Living Large: the status icons (0.38.0). Only arithmetic: each is drawn here, white on nothing, and written as a PNG of 64 by 64 that
 // ViceHook's overlay can show. Nothing of the game's and no file to ship. x to the right, y down, the middle at 0, the edges at 1.
 namespace icons {
-enum Icon { WEIGHT, FOOD, MOOD_LOW, MOOD_MID, MOOD_HIGH, FEET, CHAFE, TIGHT, SLEEP, HEART, CRAVE, HEAT, BREATH, SEAT, COMA, ICONS };
-const char* const kFile[ICONS] = {"weight", "food", "mood_low", "mood_mid", "mood_high", "feet", "chafe", "tight", "sleep", "heart", "crave", "heat", "breath", "seat", "coma"};
+enum Icon { WEIGHT, FOOD, MOOD_LOW, MOOD_MID, MOOD_HIGH, FEET, CHAFE, TIGHT, SLEEP, HEART, CRAVE, HEAT, BREATH, SEAT, COMA, SOAK, ICONS };
+const char* const kFile[ICONS] = {"weight", "food", "mood_low", "mood_mid", "mood_high", "feet", "chafe", "tight", "sleep", "heart", "crave", "heat", "breath", "seat", "coma", "soak"};
 constexpr int kSize = 64;
 inline bool disc(float x, float y, float cx, float cy, float rx, float ry) { const float a = (x - cx) / rx, b = (y - cy) / ry; return a * a + b * b <= 1.f; }
 inline bool box(float x, float y, float x0, float y0, float x1, float y1, float r = 0.f) {
@@ -82,6 +82,12 @@ inline bool inside(Icon i, float x, float y) {
         case SEAT: {  // a steering wheel
             const bool spokes = box(x, y, -0.66f, -0.14f, 0.66f, 0.12f) || box(x, y, -0.12f, 0.f, 0.12f, 0.70f);
             return ring(x, y, 0, 0, 0.74f, 0.12f) || (spokes && x * x + y * y < 0.56f) || disc(x, y, 0, 0, 0.26f, 0.26f);
+        }
+        case SOAK: {  // (0.73.1) a drop, and a smaller one beside it
+            const bool big = disc(x, y, -0.10f, 0.30f, 0.50f, 0.50f) || (y > -0.84f && y <= 0.30f && std::fabs(x + 0.10f) <= 0.50f * (y + 0.84f) / 1.14f);
+            const bool shine = disc(x, y, -0.30f, 0.34f, 0.09f, 0.16f);
+            const bool drop2 = disc(x, y, 0.62f, 0.52f, 0.20f, 0.20f) || (y > 0.10f && y <= 0.52f && std::fabs(x - 0.62f) <= 0.20f * (y - 0.10f) / 0.42f);
+            return (big && !shine) || drop2;
         }
         default: {  // COMA: a spiral
             const float r = std::sqrt(x * x + y * y), a = std::atan2(y, x) / (2.f * pi);

@@ -8,6 +8,18 @@ Kept g_kept[2];                    // Jason, Lucia
 std::map<int, std::array<Kept, 2>> g_keptSlots;  // as each save slot was last written
 std::map<uint32_t, float> g_outfits[2];          // the weight each outfit was first worn at
 std::set<uint32_t> g_burstFits[2];               // outfits that lost a button or a seam (0.50.1): it happens once, until the outfit fits again
+// (0.72.0) seams.inc
+std::set<uint32_t> g_poppedFits[2];     // outfits that have lost a button to the strain (saved with the mood)
+struct Seam { float strain = 0; uint32_t fit = 0; bool warned = false; };
+Seam g_seam[2];
+float g_soak[2] = {};                   // sweat soaked into the clothes, 0-100
+float g_soakNow = 0, g_thirst = 0;      // the played character's soak, and the thirst of a long soak (0-1)
+bool g_insideNow = false;               // (0.72.1) indoors, and the game's rain (0-1): read every 2 s by soakTick, for what strangers say
+float g_rainNow = 0;
+double g_drankAt = -1e9;                // the last drink (weight.inc)
+float g_fitHoldNow = 0, g_heatTightNow = 0, g_seatTightNow = 0;  // 0-1, for effects.inc
+bool g_burstNow = false;
+
 struct Food { std::string name; float kcal = 0; int times[2] = {}; };  // what they ate, by item: the user's name for it, what it last gave, how often each had it
 std::map<uint32_t, Food> g_foods;
 std::map<uint64_t, int> g_rides[2];              // how often each rode in which model (squeeze.inc)
@@ -26,7 +38,7 @@ void saveMood() {
     f << "# Living Large: how each character feels, the weight each outfit was first worn at, favourite foods. Written by the mod.\n";
     auto put = [&](const std::string& p, const Kept& k) {
         f << p << "mood=" << k.mood << "\n" << p << "day=" << k.day << "\n" << p << "strain=" << k.strain << "\n" << p << "deficit=" << k.deficit << "\n" << p << "favourite=" << k.fav << "\n"
-          << p << "bad_night=" << int(k.badNight) << "\n" << p << "sleep=" << k.sleep << "\n";
+          << p << "bad_night=" << int(k.badNight) << "\n" << p << "sleep=" << k.sleep << "\n" << p << "usual_size=" << k.usual << "\n" << p << "usual_said=" << k.usualSaid << "\n";  // (0.73.0)
     };
     for (int w = 0; w < 2; ++w) {
         const std::string key = whoKey(w == 0 ? JASON : LUCIA);
@@ -34,6 +46,7 @@ void saveMood() {
         f << key << ".figure=" << g_fig[w] << "\n" << key << ".figure_from=" << g_figFrom[w] << "\n";
         for (const auto& o : g_outfits[w]) f << key << ".outfit." << o.first << "=" << o.second << "\n";
         for (const uint32_t b : g_burstFits[w]) f << key << ".burst." << b << "=1\n";
+        for (const uint32_t b : g_poppedFits[w]) f << key << ".popped." << b << "=1\n";  // (0.72.0)
         for (const auto& r : g_rides[w]) f << key << ".ride." << r.first << "=" << r.second << "\n";
         for (const auto& d : g_foods) if (d.second.times[w]) f << key << ".ate." << d.first << "=" << d.second.times[w] << "\n";
         for (const auto& s : g_keptSlots) put("slot" + std::to_string(s.first) + "." + key + ".", s.second[size_t(w)]);
@@ -55,6 +68,7 @@ void loadMood() {
         k.mood = num(p + "mood", 55, 0, 100), k.day = num(p + "day", 0, -12, 12), k.strain = num(p + "strain", 0, 0, 100), k.deficit = num(p + "deficit", 0, 0, 6000);
         k.badNight = num(p + "bad_night", 0, 0, 1) > 0.5f;
         k.sleep = num(p + "sleep", k.badNight ? 30.f : 65.f, 0, 100), k.wokeAt = g_now - 1440.0;  // (0.67.0; a load: the night half worn off)
+        k.usual = num(p + "usual_size", -1, -1, float(kStages - 1) + 0.5f), k.usualSaid = int(num(p + "usual_said", 0, -1, 1));  // (0.73.0)
         if (auto it = kv.find(p + "favourite"); it != kv.end()) k.fav = uint32_t(strtoul(it->second.c_str(), nullptr, 10));
         return k;
     };
@@ -66,12 +80,13 @@ void loadMood() {
         g_kept[w] = get("current." + key + ".");
         for (auto& s : g_keptSlots) s.second[size_t(w)] = get("slot" + std::to_string(s.first) + "." + key + ".");
         g_fig[w] = int(num(key + ".figure", 0, 0, 4)), g_figFrom[w] = num(key + ".figure_from", -1, -1, 1000);
-        g_outfits[w].clear(), g_rides[w].clear(), g_burstFits[w].clear();
-        const std::string ride = key + ".ride.", ate = key + ".ate.", burst = key + ".burst.";
+        g_outfits[w].clear(), g_rides[w].clear(), g_burstFits[w].clear(), g_poppedFits[w].clear();
+        const std::string ride = key + ".ride.", ate = key + ".ate.", burst = key + ".burst.", popped = key + ".popped.";
         if (w == 0) g_foods.clear();
         for (const auto& e : kv) {
             const int n = std::max(0, std::min(100000, atoi(e.second.c_str())));
-            if (e.first.compare(0, burst.size(), burst) == 0 && g_burstFits[w].size() < 200) g_burstFits[w].insert(uint32_t(strtoul(e.first.c_str() + burst.size(), nullptr, 10)));
+            if (e.first.compare(0, popped.size(), popped) == 0) { if (g_poppedFits[w].size() < 200) g_poppedFits[w].insert(uint32_t(strtoul(e.first.c_str() + popped.size(), nullptr, 10))); }
+            else if (e.first.compare(0, burst.size(), burst) == 0 && g_burstFits[w].size() < 200) g_burstFits[w].insert(uint32_t(strtoul(e.first.c_str() + burst.size(), nullptr, 10)));
             else if (e.first.compare(0, ride.size(), ride) == 0 && g_rides[w].size() < 150) g_rides[w][strtoull(e.first.c_str() + ride.size(), nullptr, 10)] = n;
             else if (e.first.compare(0, ate.size(), ate) == 0) g_foods[uint32_t(strtoul(e.first.c_str() + ate.size(), nullptr, 10))].times[w] = n;
             else if (w == 0 && e.first.compare(0, 5, "food.") == 0) { const float v = strtof(e.second.c_str(), nullptr); g_foods[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 10))].kcal = std::isfinite(v) ? v : 0.f; }
@@ -128,6 +143,7 @@ const std::vector<std::vector<int16_t>>& recorded(const std::string& name) {
 // A sound of the body. From files, so that Windows holds nothing of ours when the plugin goes (Insert).
 void hear(Noise what) {
     if (g_sounds <= 0) return;
+    acted("Body Sounds");  // (0.73.0)
     static const char* const kName[NOISES] = {"sound_growl.wav", "sound_hiccup.wav", "sound_sigh.wav", "sound_button.wav", "sound_creak.wav", "sound_rip.wav", "sound_crack.wav", "sound_peel.wav", "sound_burp.wav"};
     static int made[NOISES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::wstring path = wpath(g_dir + kName[what]);
@@ -182,12 +198,33 @@ void burpTick(int who, float full, bool may) {
     if (at < g_mealEnd) at = g_mealEnd + 2.5 + 3.0 * rnd01();
     if (g_now < at || g_now < g_voiceUntil + 0.6 || !may) return;
     d = true;
-    if (g_burps) burpNow(), logf("mood: a burp (%.0f%% full)", full * 100.f);
+    if (g_burps) burpNow(), logf("mood: a burp (%.0f%% full)", full * 100.f), acted("Burps");
 }
 
 // ---- a line somebody says: over their head while they are in view, else low in the middle -------------------------------------
-struct Said { const char* text = nullptr; Ped by; double from = 0, until = -1; uint32_t colour = 0xFFFFFF; };
+struct Said { const char* text = nullptr; Ped by; double from = 0, until = -1; uint32_t colour = 0xFFFFFF; bool sent = false; uint32_t handle = 0; };
 Said g_line[2];  // the second: whoever laughs along
+// (0.73.1) Lines as Game Subtitles: what strangers say goes through the game's own subtitles (ViceHook's hudSubtitle, 0.14.0 on, looked up at run
+// time; seen working on larp 2026-12-23), the speaker first. A laugh-along while the first line is up joins it on the same line. When the game
+// takes none (or an older ViceHook), the line is drawn over the speaker as before.
+bool g_gameSubs = true;
+namespace gsub {
+using Sub = uint32_t (*)(const char*, int);
+using Clear = BOOL (*)(uint32_t);
+Sub sub = nullptr;
+Clear clear = nullptr;
+bool ready() {
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        sub = vh ? reinterpret_cast<Sub>(GetProcAddress(vh, "hudSubtitle")) : nullptr, clear = vh ? reinterpret_cast<Clear>(GetProcAddress(vh, "hudSubtitleClear")) : nullptr;
+        logf("speech: %s", sub && clear ? "lines go through the game's own subtitles" : "this ViceHook has no subtitle function: lines are drawn over the speaker");
+    }
+    return sub && clear;
+}
+const char* const kWho[2] = {"Stranger", "Passer-by"};
+}  // namespace gsub
 void drawSaid(Said& l, float low) {
     if (!l.text || g_now < l.from) return;
     if (g_now >= l.until) { l = Said{}; return; }
@@ -205,10 +242,36 @@ void drawSaid(Said& l, float low) {
     drawText(l.text, x + 0.001f, y + 0.0015f, 0.024f, al, 1);
     drawText(l.text, x, y, 0.024f, (l.colour << 8) | al, 1);
 }
-void drawSaid() { drawSaid(g_line[0], 0.86f), drawSaid(g_line[1], 0.825f); }
+void drawSaid() {
+    const bool clean = g_api && KEROSENE_API_HAS(g_api, get_state) && (g_api->get_state(C()) & KEROSENE_STATE_CLEAN_MODE);
+    if (g_gameSubs && !clean && gsub::ready())
+        for (int i = 0; i < 2; ++i) {
+            Said& l = g_line[i];
+            if (!l.text || l.sent || g_now < l.from || g_now >= l.until) continue;
+            Said& o = g_line[1 - i];
+            const bool with = o.text && o.sent && o.handle && g_now >= o.from && g_now < o.until;
+            char text[400];
+            if (with) snprintf(text, sizeof text, "%s: %s   %s: %s", gsub::kWho[0], g_line[0].text, gsub::kWho[1], g_line[1].text);  // (both up: one line, the first speaker first)
+            else snprintf(text, sizeof text, "%s: %s", gsub::kWho[i], l.text);
+            const double until = with ? std::max(l.until, o.until) : l.until;
+            const int ms = int(std::max(1.0, std::min(30000.0, (until - g_now) * 1000.0)));
+            if (with) gsub::clear(o.handle);
+            const uint32_t h = gsub::sub(text, ms);
+            l.sent = true, l.handle = h;
+            if (with) o.handle = h, o.until = until, l.until = until;
+            static int told = 0;
+            if (told++ < 20) logf("speech: \"%s\" %s", text, h ? "as a subtitle" : "refused by the game: drawn instead");
+        }
+    for (int i = 0; i < 2; ++i) {
+        Said& l = g_line[i];
+        if (l.sent && l.handle) { if (g_now >= l.until) l = Said{}; continue; }  // (the game shows it)
+        drawSaid(l, i ? 0.825f : 0.86f);
+    }
+}
 void sayOver(int i, const Ped& by, const char* text, uint32_t colour, double wait, double secs) {
     Said& l = g_line[i & 1];
-    l.text = text, l.by = by, l.from = g_now + wait, l.until = g_now + wait + secs, l.colour = colour;
+    if (l.sent && l.handle && gsub::clear && !(g_line[1 - (i & 1)].handle == l.handle && g_now < g_line[1 - (i & 1)].until)) gsub::clear(l.handle);  // (0.73.1) a new line takes the old one's place
+    l.text = text, l.by = by, l.from = g_now + wait, l.until = g_now + wait + secs, l.colour = colour, l.sent = false, l.handle = 0;
 }
 
 // ---- people who see them -------------------------------------------------------------------------------------------------------
@@ -220,7 +283,8 @@ bool stranger(const Ped& e, const Ped& me) {
            !PED::IS_PED_IN_COMBAT(e, me) && !PED::IS_PED_IN_MELEE_COMBAT(e) && whoOf(e) < 0 && !ENTITY::IS_ENTITY_A_MISSION_ENTITY(e);
 }
 // Somebody else nearby laughs along with a joke, or at a popped button (0.38.0): a line, and a turn of the head if they only stand there.
-void snicker(const Ped& me, const Vector3& here, const Ped& not_, float chance, double wait) {
+void snicker(const Ped& me, const Vector3& here, const Ped& not_, float chance, double wait, int kind = 0) {  // (kind 1: 0.72.0, a seam or a button just went; 2: 0.73.1, wedged in a car seat)
+    const bool rip = kind == 1;
     static int last = -1;
     if (g_jokes <= 0 || rnd01() > chance * Mood::by(g_jokes)) return;
     if (g_now < g_run.fightUntil || PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0) return;
@@ -234,14 +298,56 @@ void snicker(const Ped& me, const Vector3& here, const Ped& not_, float chance, 
         return false;
     });
     if (!who.valid()) return;
+    if (kind == 2) { static int lastW = -1; int j = int(rnd01() * 0.999f * float(std::size(kWedged))); if (j == lastW) j = (j + 1) % int(std::size(kWedged)); lastW = j; return sayOver(1, who, kWedged[j], 0xFFD0A0, wait, 2.8); }
+    if (rip) return sayOver(1, who, kRipReact[std::min(int(std::size(kRipReact)) - 1, int(rnd01() * float(std::size(kRipReact))))], 0xFFD0A0, wait, 2.6);
     int i = int(rnd01() * 0.999f * float(std::size(kSnickers)));
     if (i == last) i = (i + 1) % int(std::size(kSnickers));
     last = i;
     sayOver(1, who, kSnickers[i], 0xFFD0A0, wait, 2.6);
     if (idles(who)) TASK::TASK_TURN_PED_TO_FACE_ENTITY(who, me, 3000, -1.f, -1.f, -1.f);
-    Mood::add(keptNow(), -1.5f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);
+    Mood::add(keptNow(), -1.f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);  // (0.73.1: -1, was -1.5)
     static int told = 0;
     if (told++ < 20) logf("people: somebody at %.1f m laughs along", best);
+    acted("Jokes");
+}
+// (0.73.0) Loud Sneaking: crouched and on the move, heavy steps and breath give them away, more with the stage and the less breath is left. The
+// game's header (Kerosene 0.14.5) has no native that makes the played one louder to the game's people, so this is what can be done safely: louder
+// skin claps (slap.inc, needs Skin Sounds), a breath now and then when the breath is half used or more (needs Panting Sound), and every 8 s at most
+// somebody near who only stands about turns to look (the same turn as Stares). No mission people, nobody in a fight, never when wanted; it alerts nobody.
+void sneakTick(const Ped& me, const Vector3& here, float dt, bool foot, bool swim, bool special, float speed, int s) {
+    const float part = partOf(s), used = std::min(1.f, std::max(0.f, g_run.breath / 100.f));
+    const bool sneaks = g_sneak > 0 && g_inCover && foot && !swim && !special && speed > 0.3f && part > 0 && g_run.deb > 0;
+    const float to = sneaks ? Mood::by(g_sneak) * (0.25f + 0.75f * part) * (0.6f + 0.4f * used + (winded() ? 0.4f : 0.f)) : 0.f;
+    g_sneakNow += (to - g_sneakNow) * (1.f - std::exp(-std::max(0.f, dt) / 0.7f));
+    if (!std::isfinite(g_sneakNow) || g_sneakNow < 0.002f) g_sneakNow = 0;
+    static bool was = false;
+    static int told = 0;
+    if (sneaks != was && told < 30) ++told, logf("sneaking: %s (loudness %.2f, breath %.0f%% used)", sneaks ? "crouched and moving: heavy steps heard" : "over", to, g_run.breath);
+    was = sneaks;
+    if (g_sneakNow > 0.05f) actedFor("Loud Sneaking", dt);
+    if (!sneaks || g_now < g_run.fightUntil || PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0) return;
+    static double pantAt = 0, lookAt = 0;
+    if (g_pant > 0 && used > 0.5f && g_now >= pantAt && g_now >= g_run.nextPant) {
+        pantAt = g_now + (5.0 + 5.0 * rnd01()) / std::max(0.3f, g_sneakNow);
+        g_run.nextPant = g_now + g_cfg.pantEvery;
+        AUDIO::PLAY_PAIN(me, g_pant, 0.f, FALSE, FALSE);
+    }
+    if (g_now < lookAt) return;
+    lookAt = g_now + 8.0;
+    if (rnd01() > 0.6f * std::min(1.f, g_sneakNow)) return;
+    const float reach = 3.f + 4.f * std::min(1.f, g_sneakNow);
+    Ped who;
+    float best = reach;
+    forNearby(me, [&](const Ped& e) {
+        const Vector3 q = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+        const float dx = q.x - here.x, dy = q.y - here.y, d = std::sqrt(dx * dx + dy * dy);
+        if (d < best && std::fabs(q.z - here.z) < 2.f && stranger(e, me) && idles(e)) best = d, who = e;
+        return false;
+    });
+    if (!who.valid()) return;
+    TASK::TASK_TURN_PED_TO_FACE_ENTITY(who, me, 2500, -1.f, -1.f, -1.f);
+    static int looks = 0;
+    if (looks++ < 30) logf("sneaking: somebody at %.1f m hears the steps and turns to look (loudness %.2f)", best, g_sneakNow);
 }
 // Somebody who stands in the way makes a show of stepping aside (0.38.0). Twice a second, while walking.
 int g_aside = 100;
@@ -274,15 +380,35 @@ void aside(const Ped& me, int s, const Vector3& here, float speed) {
         if (i == last) i = (i + 1) % int(std::size(kAside));
         last = i;
         if (g_jokes > 0 && !g_line[0].text) sayOver(0, who, kAside[i], 0xFFD0A0, 0.0, 2.6);
-        Mood::add(keptNow(), -1.f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);
+        Mood::add(keptNow(), -0.6f * Mood::hurtBy(keptNow(), g_now), SRC_PEOPLE);  // (0.73.1: -0.6, was -1)
         next = g_now + 45.0 / std::max(0.2f, Mood::by(g_aside));
         static int told = 0;
         if (told++ < 20) logf("people: one at %.1f m steps aside", best);
+        acted("Step Aside");
         return;
     }
 }
 double g_speakNow = -1;  // Try It: the next one who can, says something
-void meet(const Ped& me, int s, const Vector3& here, When when, bool newOutfit, Kept& k) {  // twice a second, when all is calm
+// (0.72.1) A parked or slow car within 3 m of them, for what strangers say. Only when one is about to speak.
+bool carNear(const Ped& me, const Vector3& here) {
+    alignas(16) uint64_t buf[8] = {};
+    PED::GET_PED_NEARBY_VEHICLES(me, reinterpret_cast<Any>(buf));
+    const uint64_t arr = buf[0];
+    if (!readableMem(arr, 0x30)) return false;
+    const uint64_t* q = reinterpret_cast<const uint64_t*>(arr);
+    const uint64_t count = q[2];
+    if (count == 0 || count > 512 || !readableMem(arr + 0x28, size_t(count) * 16)) return false;
+    for (uint64_t i = 0; i < count && i < 12; ++i) {
+        Vehicle v;
+        v.a = q[5 + i * 2], v.b = q[6 + i * 2];
+        if (!alive(v) || !ENTITY::IS_ENTITY_A_VEHICLE(v) || ENTITY::GET_ENTITY_SPEED(v) > 2.f) continue;
+        const Vector3 p = ENTITY::GET_ENTITY_COORDS(v, FALSE);
+        const float dx = here.x - p.x, dy = here.y - p.y;
+        if (dx * dx + dy * dy < 9.f && std::fabs(here.z - p.z) < 2.f) return true;
+    }
+    return false;
+}
+void meet(const Ped& me, int s, const Vector3& here, When when, bool newOutfit, Kept& k, int hour, float full, bool home) {  // twice a second, when all is calm
     static double next = 0;
     static std::vector<Entity> met;
     static int lastJoke = -1, lastKind = -1, told = 0;
@@ -309,21 +435,57 @@ void meet(const Ped& me, int s, const Vector3& here, When when, bool newOutfit, 
     const Tone tone = asked ? (turn++ % 2 ? KIND : JOKE) : toneOf(float(g_jokes) * perk::jokesBy(), float(g_kind) * perk::kindBy(), float(g_stares), partOf(s), k.mood, newOutfit, when, rnd01());
     if (tone == NOTHING) return;
     next = g_now + (40.0 + 70.0 * rnd01()) / std::max(0.2f, g_often / 100.f);
-    const float shrug = (1.f - 0.6f * Mood::to01((k.mood - 60.f) / 40.f)) * Mood::hurtBy(k, g_now);  // confident: it hardly matters (0.67.0: and how they feel about their size, and the night)
+    // (0.73.0) Getting Used to It: while a gain is new, it stings a self-conscious one a little more
+    const float bigger = g_usedTo > 0 && k.usual >= 0 && k.att == SELF_CONSCIOUS ? Mood::to01((life::stageNow(g_run.who) - k.usual - 0.25f) / 0.75f) : 0.f;
+    const float shrug = (1.f - 0.6f * Mood::to01((k.mood - 60.f) / 40.f)) * Mood::hurtBy(k, g_now) * (1.f + 0.4f * bigger);  // confident: it hardly matters (0.67.0: and how they feel about their size, and the night)
     auto say = [&](const char* text, uint32_t colour) { sayOver(0, who, text, colour, 0.0, 4.0); };
+    // (0.72.0) a tight or burst outfit, or soaked through, is what they talk about about half the time
+    static int lastT[6] = {-1, -1, -1, -1, -1, -1};
+    const bool tightNow = g_snug > 0 && g_tight > 0.4f, wetNow = g_soakBy > 0 && g_soakNow > 60.f;
+    const char* about = nullptr;
+    auto from = [&](auto& list, int slot) { const int j = pickLine(list, when, lastT[slot], rnd01()); if (j >= 0) lastT[slot] = j, about = list[j].text; };
+    const bool night = hour >= 21 || hour < 5;
+    if (tone == JOKE || tone == KIND) {
+        const float d = rnd01();
+        if (g_burstNow && d < 0.6f) tone == JOKE ? from(kBurstMean, 0) : from(kBurstKind, 1);
+        else if (tightNow && d < 0.5f) tone == JOKE ? from(kTightMean, 2) : from(kTightKind, 3);
+        else if (wetNow && d < 0.5f) tone == JOKE ? from(kSweatMean, 4) : from(kSweatKind, 5);
+    }
+    // (0.72.1) the moment and the place: only the first that is true gets its roll, else the lists for any time
+    static int lastM[22];
+    static bool primed = false;
+    if (!primed) primed = true, std::fill(std::begin(lastM), std::end(lastM), -1);
+    auto pick = [&](auto& list, int slot) { const int j = pickLine(list, when, lastM[slot], rnd01(), night); if (j >= 0) lastM[slot] = j, about = list[j].text; };
+    const bool joke = tone == JOKE;
+    if (!about && (tone == JOKE || tone == KIND)) {
+        const float d = rnd01(), part = partOf(s);
+        if (!joke && (k.mood > 50.f || newOutfit) && d < (newOutfit ? 0.3f : 0.2f)) pick(kAdmire, 0);
+        else if (full > 0.85f) { if (d < 0.45f) joke ? pick(kStuffedMean, 1) : pick(kStuffedKind, 2); }
+        else if (newOutfit) { if (d < 0.5f) joke ? pick(kNewMean, 3) : pick(kNewKind, 4); }
+        else if (g_rainNow > 0.3f && !g_insideNow) { if (d < 0.4f) joke ? pick(kRainMean, 5) : pick(kRainKind, 6); }
+        else if (night) { if (d < 0.35f) joke ? pick(kNightMean, 7) : pick(kNightKind, 8); }
+        else if (hour >= 5 && hour < 11 && d < 0.35f) joke ? pick(kMorningMean, 9) : pick(kMorningKind, 10);
+        if (!about && g_insideNow && !home) { if (rnd01() < 0.35f) joke ? pick(kIndoorsMean, 11) : pick(kIndoorsKind, 12); }
+        else if (!about && !g_insideNow && rnd01() < 0.35f && carNear(me, here)) joke ? pick(kCarMean, 13) : pick(kCarKind, 14);
+        if (!about && part >= 0.75f && rnd01() < 0.3f) joke ? pick(kBigMean, 15) : pick(kBigKind, 16);
+        else if (!about && part >= 0.2f && part < 0.4f && rnd01() < 0.25f) joke ? pick(kEarlyMean, 17) : pick(kEarlyKind, 18);
+    }
     if (tone == JOKE) {
-        const int i = pickLine(kJokes, when, lastJoke, rnd01());
-        if (i < 0) return;
-        lastJoke = i, say(kJokes[i].text, 0xFFB080), Mood::add(k, -5.f * shrug, SRC_PEOPLE);
+        const int i = about ? -1 : pickLine(kJokes, when, lastJoke, rnd01(), night);
+        if (!about && i < 0) return;
+        if (!about) lastJoke = i;
+        say(about ? about : kJokes[i].text, 0xFFB080), Mood::add(k, -4.f * shrug, SRC_PEOPLE);  // (0.73.1: -4, was -5)
         snicker(me, here, who, 0.5f, 1.4);
     } else if (tone == KIND) {
-        const int i = pickLine(kKind, when, lastKind, rnd01());
-        if (i < 0) return;
-        lastKind = i, say(kKind[i].text, 0xB0E8FF), Mood::add(k, 6.f * Mood::liftBy(k), SRC_PEOPLE);
-    } else Mood::add(k, -1.5f * shrug, SRC_PEOPLE);
+        const int i = about ? -1 : pickLine(kKind, when, lastKind, rnd01());
+        if (!about && i < 0) return;
+        if (!about) lastKind = i;
+        say(about ? about : kKind[i].text, 0xB0E8FF), Mood::add(k, 6.f * Mood::liftBy(k), SRC_PEOPLE);
+    } else Mood::add(k, -1.f * shrug, SRC_PEOPLE);  // (0.73.1: a stare -1, was -1.5)
     g_seen.by = who, g_seen.until = g_now + (tone == STARE ? 3.0 : 4.0), g_seen.mean = tone != KIND;
     const bool idle = idles(who);
     if (idle && g_stares > 0) TASK::TASK_TURN_PED_TO_FACE_ENTITY(who, me, 3000, -1.f, -1.f, -1.f);
+    acted(tone == JOKE ? "Jokes" : tone == KIND ? "Kind Words" : "Stares");
     if (told++ < 40) logf("people: %s at %.1f m%s, mood now %.0f", tone == JOKE ? "a joke" : tone == KIND ? "a kind word" : "a stare", best, idle ? ", turns to look" : "", k.mood);
 }
 
@@ -368,8 +530,8 @@ void fed(int w, float kc) {  // a meal over
     const auto favHad = g_foods.find(k.fav);
     const float comfortBy = perk::comfort(i, fav, k.mood, k.fav, favHad != g_foods.end() ? favHad->second.times[i] : 0);
     float by = g_mood.fed(k, g_now, kc, fav, life::fullness(w), what ? what->taste : 0, again[i]);
-    if (comfortBy != 1.f && by > 0) Mood::add(k, by * (comfortBy - 1.f), SRC_FOOD), by *= comfortBy, logf("perks: comfort food, the lift times %.1f", comfortBy);
-    if (const char* p = perk::ate(i, what ? what->taste : 0, kc, life::fullness(w), winded(), g_now)) { logf("perks: %s", p); if (on(NOTICES)) notifyf("Living Large: %s", p); }
+    if (comfortBy != 1.f && by > 0) acted("Comfort Food"), Mood::add(k, by * (comfortBy - 1.f), SRC_FOOD), by *= comfortBy, logf("perks: comfort food, the lift times %.1f", comfortBy);
+    if (const char* p = perk::ate(i, what ? what->taste : 0, kc, life::fullness(w), winded(), g_now)) { logf("perks: %s", p), acted("Perks"); if (on(NOTICES)) notifyf("Living Large: %s", p); }
     if (craved && g_mood.hit && on(NOTICES)) notifyf("Living Large: exactly what %s wanted", whoName(w));
     static int told = 0;
     if (told++ < 60) logf("mood: ate %.0f kcal of %s%s%s: %+.0f, now %.0f", kc, seen ? foodName(g_lastItem).c_str() : "something", fav ? ", the favourite" : "", craved && g_mood.hit ? ", what they craved" : "", by, k.mood);
@@ -388,6 +550,8 @@ double g_sleptAt = -1e9;
 // short, cravings more often, stumbles, jokes sting more. Both wear off over the day (Mood::rested).
 void slept(int w, int hours) {  // the clock went on by some hours at once
     Kept& k = g_kept[moodWho(w)];
+    if (const float now = life::stageNow(w); g_usedTo > 0 && k.usual >= 0 && now >= 0)  // (0.73.0) the night counts for getting used to it: a game hour is 120 s
+        k.usual += (now - k.usual) * (1.f - std::exp(-float(hours) * 120.f * Mood::by(g_usedTo) / 2880.f));
     const float part = partOf(stageOf(w)), by = Mood::by(g_sleepBy), full = life::weighs() ? life::fullness(w) : 0.f;
     struct Why { float v; const char* text; } why[7] = {
         {hours < 6 ? -8.f * float(6 - hours) : hours >= 7 && hours <= 10 ? 6.f : hours > 11 ? -6.f : 0.f, hours < 6 ? "too few hours" : hours > 11 ? "slept too long, groggy" : "a full night"},
@@ -406,6 +570,7 @@ void slept(int w, int hours) {  // the clock went on by some hours at once
     for (const Why& y : why) { if (y.v < worst->v) worst = &y; if (y.v > best->v) best = &y; }
     g_sleptAt = g_now;
     k.sleep = g_sleepBy > 0 ? q : 65.f, k.wokeAt = g_now, k.badNight = k.sleep < 40.f;
+    if (g_sleepBy > 0) acted("Bad Nights");  // (0.73.0: a night that counts)
     Mood::add(k, (k.sleep - 55.f) / 4.f * std::min(1.f, by), SRC_REST);
     const char* word = k.sleep >= 80 ? "slept wonderfully" : k.sleep >= 60 ? "slept well" : k.sleep >= 40 ? "slept so-so" : k.sleep >= 20 ? "slept badly" : "barely slept";
     if (on(NOTICES) && g_sleepBy > 0)
@@ -414,6 +579,49 @@ void slept(int w, int hours) {  // the clock went on by some hours at once
          why[0].v, why[1].v, why[2].v, why[3].v, why[4].v, why[5].v, why[6].v);
 }
 
+// (0.73.0) Getting Used to It: the size they are used to follows the real one over about three game days (2880 s of play is one). A whole stage or
+// more away from it: noticed once (again only after it has come within half a stage), with a small change of mood by Feelings About Gaining.
+void usualTick(int who, Kept& k) {
+    static double last = -1;
+    if (last >= 0 && g_now - last < 1.0) return;
+    const float secs = last < 0 ? 0.f : float(std::min(5.0, g_now - last));
+    last = g_now;
+    if (g_usedTo <= 0) { if (k.usual >= 0) k.usual = -1, k.usualSaid = 0, logf("usual size: off: forgotten"); return; }
+    const float now = life::stageNow(who);
+    if (now < 0) return;
+    if (k.usual < 0) { k.usual = now, k.usualSaid = 0, logf("usual size: %s is used to stage %.2f", whoName(who), now); return; }
+    k.usual += (now - k.usual) * (1.f - std::exp(-secs * Mood::by(g_usedTo) / 2880.f));
+    if (!std::isfinite(k.usual)) k.usual = now;
+    const float d = now - k.usual;
+    if (std::fabs(d) < 0.5f && k.usualSaid) k.usualSaid = 0, logf("usual size: %s is used to it now (stage %.2f)", whoName(who), k.usual);
+    const int way = d >= 1.f ? 1 : d <= -1.f ? -1 : 0;
+    if (!way || way == k.usualSaid) return;
+    k.usualSaid = way;
+    const int att = std::max(0, std::min(2, k.att));
+    const char* line = (way > 0 ? kUsualGain : kUsualLoss)[att][std::min(2, int(rnd01() * 3.f))];
+    Mood::add(k, kUsualMood[way > 0 ? 0 : 1][att], SRC_LOOKS);
+    if (on(NOTICES)) notifyf("Living Large: %s", line);
+    acted("Getting Used to It");
+    logf("usual size: %s is %s than usual (stage %.2f, used to %.2f): \"%s\", mood %+.0f", whoName(who), way > 0 ? "bigger" : "smaller", now, k.usual, line, kUsualMood[way > 0 ? 0 : 1][att]);
+}
+// (0.73.0) Pleasantly Full: about a third to three quarters full lifts the mood slowly and brings breath back a little faster; it comes and goes over tens of seconds
+void pleasantTick(Mood& m, Kept& k, const Feels& n, float dt) {
+    const float f = n.counts && std::isfinite(n.full) ? n.full : 0.f;
+    const float band = f <= 0.10f || f >= 0.90f ? 0.f : f < 0.35f ? (f - 0.10f) / 0.25f : f <= 0.75f ? 1.f : (0.90f - f) / 0.15f;
+    const float to = g_pleasant > 0 ? band * Mood::by(g_pleasant) : 0.f;
+    g_fullNice += (to - g_fullNice) * (1.f - std::exp(-std::max(0.f, dt) / 20.f));
+    if (!std::isfinite(g_fullNice) || (to == 0 && g_fullNice < 0.003f)) g_fullNice = 0.f;
+    if (g_fullNice <= 0) return;
+    m.breathBack *= 1.f + 0.08f * g_fullNice;
+    Mood::add(k, 0.02f * g_fullNice * dt, SRC_FOOD);  // (0.73.1: twice as much)
+    actedFor("Pleasantly Full", dt);
+    static bool high = false;
+    static double saidAt = -1e9;
+    if (!high && g_fullNice > 0.6f) {
+        high = true, logf("pleasantly full: %.0f%% full, breath back +%.0f%%", f * 100.f, 8.f * g_fullNice);
+        if (g_now - saidAt > 1200.0 && on(NOTICES)) saidAt = g_now, notifyf("Living Large: pleasantly full");
+    } else if (high && g_fullNice < 0.3f) high = false, logf("pleasantly full: over (%.0f%% full)", f * 100.f);
+}
 // ---- outfits: new ones lift the mood, old ones get tight ---------------------------------------------------------------------------
 uint32_t outfitNow() {  // 0: nothing known
     uint32_t h = 2166136261u;
@@ -447,6 +655,16 @@ float outfitTick(int who, Kept& k, bool& isNew) {  // how tight, 0-1
         if (!first && g_now - newAt[i] > 300.0) newAt[i] = g_now, Mood::add(k, 8.f, SRC_LOOKS), logf("mood: a new outfit: now %.0f", k.mood);
     } else if (kg < it->second) it->second = kg;  // (smaller now: it fits again from here)
     if (h != seen[i]) {
+        // (0.73.1) what was taken off is mended while it's off: a torn seam sewn, a lost button back on. Worn again, it is whole (and as tight as ever)
+        {   // (0.73.1) out of a tight outfit into a roomier one: relief
+            const auto was = all.find(seen[i]);
+            if (seen[i] && was != all.end() && g_snug > 0 && tightOf(kg, was->second) > 0.4f && tightOf(kg, it->second) < 0.25f)
+                Mood::add(k, 5.f * Mood::liftBy(k), SRC_LOOKS), logf("mood: out of a tight outfit into a roomier one: a relief (mood %.0f)", k.mood);
+        }
+        if (const uint32_t off = seen[i]; off && (g_burstFits[i].erase(off) | g_poppedFits[i].erase(off))) {
+            saveMood(), logf("mood: the outfit taken off is mended: whole again when worn next");
+            if (on(NOTICES)) notifyf("Living Large: changed clothes. The torn outfit will be mended for next time");
+        }
         seen[i] = h;
         if (g_snug > 0 && tightOf(kg, it->second) > 0.4f && on(NOTICES)) notifyf("Living Large: this outfit has become tight: %.0f kg more than when it was new", kg - it->second);
     }
@@ -464,6 +682,8 @@ void gape() {  // .. and what it held together stands open at the belly until ot
     cfit::g_gapOn = g, ++cfit::g_version;
     logf("mood: %s stands open at the belly now", g.c_str());
 }
+
+#include "seams.inc"
 
 // ---- where the weight goes: for the body's controls (living_large.cpp), once a second --------------------------------------------------
 void figureTick() {
@@ -508,18 +728,22 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
     n.burst = g_burstFits[i].count(outfitNow()) != 0;
     n.runs = runs, n.winded = winded(), n.comfy = comfy && g_comfort > 0, n.foot = foot && !swim, n.special = special;
     n.craveMore = perk::craveBy(i);
-    n.home = atHome(), n.sweat = g_run.sweat, k.att = g_att[i];
+    n.home = atHome(), n.sweat = std::max(g_run.sweat, g_soak[i]), k.att = g_att[i];  // (0.72.0: soaked clothes count as sweat)
     auto die = [] { return rnd01() * 0.9999f + rnd01() * 0.0001f; };  // (finer than rand's steps: chances of an update are small)
     const float r[4] = {die(), die(), die(), die()};
+    bool jolt = false, fast = false;
     {   // what may burst them: sitting down, a heave, setting off at a sprint, coming down from a jump (0.38.0)
         static bool ran = false;
         static double landed = 0;
-        const bool fast = runs && speed > 3.5f;
-        if (g_move.sat || g_move.sound || (fast && !ran) || g_run.landedAt > landed) m.popAsk = true;
+        fast = runs && speed > 3.5f;
+        if (g_move.sat || g_move.sound || (fast && !ran) || g_run.landedAt > landed) m.popAsk = true, jolt = true;
         ran = fast, landed = std::max(landed, g_run.landedAt);
     }
     m.step(n, k, r);
-    if (n.comfy) g_tired[i].sore = std::max(std::min(g_tired[i].sore, 0.35f * g_tired[i].deep), g_tired[i].sore - 0.08f * Mood::by(g_comfort) * dt);
+    seamTick(me, here, who, dt, n, k, jolt, g_move.sat, fast), soakTick(me, who, dt, n, k, swim);  // (0.72.0)
+    if (g_thirst > 0) m.breathBack *= 1.f - 0.12f * g_thirst * Mood::by(g_soakBy);  // (a long soak without a drink)
+    pleasantTick(m, k, n, dt), usualTick(who, k);  // (0.73.0)
+    if (n.comfy) g_tired[i].sore = std::max(std::min(g_tired[i].sore, 0.35f * g_tired[i].deep), g_tired[i].sore - 0.08f * Mood::by(g_comfort) * (1.f - 0.4f * g_seatTightNow) * dt);  // (0.72.0: tight clothes pinch on a seat)
     if (m.knock > 0) shake(0, 0.2f, -1.f, m.knock);
     if (m.growl) hear(GROWL), logf("mood: the stomach growls (%.0f%% full)", n.full * 100.f);
     if (n.counts) burpTick(who, n.full, !special && !swim);
@@ -528,13 +752,17 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
         static int kind = 0;
         hear(++kind % 2 ? POP : RIP), looser(who), gape();
         g_burstFits[i].insert(outfitNow()), saveMood();
-        logf("mood: %s: once for this outfit", kind % 2 ? "a button pops off" : "a seam rips");
+        logf("mood: %s: once for this outfit", kind % 2 ? "a button pops off" : "a seam rips"), acted("Seam Strain");
         snicker(me, here, Ped{}, 0.8f, 1.0);
     }
     if (g_move.sat && foot && n.part >= 0.3f && !quietSeat()) {  // the seat complains (0.38.0)
         hear(CREAK);
         if (rnd01() < 0.3f * n.part) snicker(me, here, Ped{}, 0.6f, 1.2);
     }
+    if (m.tripped) acted("Stumbles");
+    if (m.dizzy) acted("Health Over Time");
+    if (n.comfy && g_comfort > 0) actedFor("Comfort Spots", dt);
+    if (g_moodBy > 0 && std::fabs(m.rate - 1.f) > 0.005f) actedFor("Mood Shows", dt);
     if (m.tripped) { if (g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, 220, 170); logf("mood: a stumble (breath %.0f%% used)", n.breath); }
     if (m.dizzy) g_run.strainUntil = std::max(g_run.strainUntil, g_now + 3.0);
     if (m.say) {
@@ -545,6 +773,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
             else if (still) notifyf("Living Large: still can't stop thinking about %s", want.c_str());
             else notifyf("Living Large: %s", m.say);
         }
+        if (crave) acted("Cravings");
         logf("mood: %s%s (mood %.0f)", crave ? "a craving for " : still ? "still wants " : m.say, crave || still ? want.c_str() : "", k.mood);
     }
     if (g_move.knockUp > 0) hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6), std::memory_order_relaxed);  // (the hiccups are move.inc's; the head and jaw go with it, 0.50.3)
@@ -552,13 +781,15 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
     if (looks) {
         const bool calm = foot && !special && !swim && g_now >= g_run.fightUntil && !PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) && PLAYER::GET_PLAYER_WANTED_LEVEL(me) == 0;
         if (calm) aside(me, s, here, speed);
-        if (calm && speed < 6.f) meet(me, s, here, winded() || n.breath > 85.f ? WINDED_ : g_now - g_lastItemAt < 1.0 && eating(me) ? EATING_ : comfy ? SITTING_ : runs ? RUNNING_ : ANYTIME, isNew, k);
+        if (calm && speed < 6.f) meet(me, s, here, winded() || n.breath > 85.f ? WINDED_ : g_now - g_lastItemAt < 1.0 && eating(me) ? EATING_ : comfy ? SITTING_ : runs ? RUNNING_ : ANYTIME, isNew, k, n.hour, n.counts ? n.full : 0.f, n.home);
         static double nextMsg = 0;  // messages, now and then
         if (nextMsg <= 0) nextMsg = g_now + 500.0 + 700.0 * rnd01();
         if (g_messages > 0 && g_now >= nextMsg && n.part > 0 && calm) {
             nextMsg = g_now + (900.0 + 900.0 * rnd01()) / std::max(0.2f, g_messages / 100.f);
             const bool good = rnd01() < 0.3f + 0.4f * k.mood / 100.f;
-            notifyf("%s", good ? kMessagesGood[rand() % std::size(kMessagesGood)] : kMessagesBad[rand() % std::size(kMessagesBad)]), Mood::add(k, (good ? 3.f * Mood::liftBy(k) : -3.f * Mood::hurtBy(k, g_now)), SRC_PEOPLE);
+            static int lastGood = -1, lastBad = -1;  // (0.72.1) by the hour and a new outfit
+            acted("Messages");
+            notifyf("%s", good ? pickMsg(kMessagesGood, n.hour, isNew, lastGood) : pickMsg(kMessagesBad, n.hour, isNew, lastBad)), Mood::add(k, (good ? 3.f * Mood::liftBy(k) : -3.f * Mood::hurtBy(k, g_now)), SRC_PEOPLE);
         }
         static double nextSave = 0;
         if (nextSave <= 0) nextSave = g_now + 60.0;

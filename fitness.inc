@@ -31,6 +31,7 @@ void workDone(int w) {
     g_lifeDirty = true;
     char streak[48] = "";
     if (k.streak >= 2) snprintf(streak, sizeof streak, " %d days in a row.", k.streak);
+    acted("Workouts");
     logf("lifestyle: %s's workout: %.0f s, %.0f kcal, %.0f more over half an hour, streak %d", whoName(w), secs, kc, 0.15f * kc, k.streak);
     if (fx::on(fx::NOTICES)) notifyf("Living Large: a workout, %d min and %.0f kcal (%.0f more over the next half hour). Hungry sooner for a while.%s", int(secs / 60.f), kc, 0.15f * kc, streak);
 }
@@ -134,6 +135,7 @@ void mirrorCheck(int w, bool asked) {
     fx::Mood::add(k, felt >= 55 ? 3.f : felt < 40 ? -2.f : 0.5f, fx::SRC_LOOKS);
     fx::g_pickWhat = felt >= 55 ? int(cfit::arms::UNDER) : felt < 40 ? int(cfit::arms::TUG) : int(cfit::arms::REST), fx::g_pickNow = g_now;  // (the hands: body.inc)
     g_mirrorAt = g_now, g_mirrorDay[w] = g_day;
+    acted(asked ? "Mirror Check" : "Mirror Check at Home");
     logf("mirror: %s, %s%s%s, mood %d%s", whoName(w), s < 0 ? "?" : kStageName[s], kg, waist, mood, asked ? " (asked)" : " (at home)");
     char head[256];
     snprintf(head, sizeof head, "Mirror Check: %s, %s%s%s", whoName(w), s < 0 ? "?" : kStageName[s], kg, waist);

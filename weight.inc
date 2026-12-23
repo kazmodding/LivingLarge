@@ -88,6 +88,18 @@ float stageKg(int w, int s) {
     return s <= kVanillaMax ? base - 4.f * float(kVanillaMax - s) : base + (top - base) * partOf(s);
 }
 float kgOf(int w) { return g_kcalOn ? g_bodyOf[w].kg : -1.f; }
+// (0.73.0) For Getting Used to It: the stage, and how far the scale is between it and the next one up or down (at most half a stage either way).
+float stageNow(int w) {
+    if (w != JASON && w != LUCIA) return -1.f;
+    const int s = stageOf(w);
+    if (s < 0) return -1.f;
+    const float kg = kgOf(w), at = stageKg(w, s);
+    if (!(kg > 0)) return float(s);
+    float f = 0;
+    if (kg >= at && s + 1 < kStages) { const float up = stageKg(w, s + 1); if (up > at + 0.1f) f = (kg - at) / (up - at); }
+    else if (kg < at && s > 0) { const float down = stageKg(w, s - 1); if (at > down + 0.1f) f = (kg - at) / (at - down); }
+    return float(s) + (std::isfinite(f) ? std::max(-0.5f, std::min(0.5f, f)) : 0.f);
+}
 float fullLimit(int w) { return kcal::limit(g_bodyOf[w]); }
 float fullness(int w) { return g_bodyOf[w].stomach / kcal::holds(g_bodyOf[w], stageOf(w)); }  // 1: full, whatever full is by now
 void matchKg(int w) {  // the stage was set by something else (a load, the menu, the first time): the weight goes with it
@@ -172,6 +184,13 @@ void bite(int w, float pts) {
     const float kc = fx::food::kcal(*r) * g_mealPct / 100.f, fill = fillOf(float(r->kcal), r->taste) * g_mealPct / 100.f;  // (fill: from the table's own number)
     if (g_oweWho != w) g_owe = 0, g_oweFill = 0;
     g_owe += kc, g_oweFill += fill, g_owePart = std::max(20.f, g_owe / 5.f), g_oweWho = w, g_plain = kc < 1.f;
+    {   // (0.72.0) a drink: cools them and ends the thirst of a long soak (seams.inc)
+        const char* nm = r->name ? r->name : "";
+        const bool drink = (r->taste & (fx::FIZZY | fx::BOOZE | fx::COFFEE)) || kc < 1.f;
+        bool named = false;
+        for (const char* w : {"Juice", "Water", "Smoothie", "Drink", "Tea", "Shake", "Soda", "Lemonade", "Milk"}) named = named || strstr(nm, w);
+        if (drink || named) fx::g_drankAt = g_now;
+    }
     static int told = 0;
     if (told++ < 80) logf("food: %s: %.0f kcal, room %.0f (the game: %.1f points for the first bite)", r->name, kc, fill, pts);
 }
@@ -241,7 +260,7 @@ void kcalTick(int who) {  // once a second
     const float diet = fx::Mood::starved(fx::g_kept[fx::moodWho(who)]);  // (a crash diet: off slower, back faster)
     const float held = g_hold ? 0.f : 1.f;  // (0.62.0) Hold This Size: digested and used, but the weight stays
     const float used = kcal::live(b, float(gone), g_effortKcal[who], stageOf(who), held * g_gainPct / 100.f * (1.f + 0.5f * diet), held * g_losePct / 100.f * (1.f - 0.4f * diet));
-    fx::Mood::lived(fx::g_kept[fx::moodWho(who)], used);
+    fx::Mood::lived(fx::g_kept[fx::moodWho(who)], used, fullness(who));  // (0.73.1: by the stomach too: something in it pays the deficit back)
     g_effortKcal[who] = 0, g_today[who].used += used;
     if (used > 0) g_lifeDirty = true;
     kcal::settles(b, stageOf(who));

@@ -47,6 +47,7 @@ float cond(int who);  // conditioning 0-100
 float fullness(int who);
 float fullLimit(int who);
 float kgOf(int who);  // the scale, -1: not known
+float stageNow(int who);  // (0.73.0) the stage with a fraction from the scale (within half a stage); without the scale the stage; -1: not known
 bool weighs();
 bool quiet();  // just loaded: the clock jumps
 void effort(int who, float seconds, float burn, float metres, float sprintS, float swimS);
@@ -492,6 +493,8 @@ uint64_t modelOf(const Entity& e) { return e.valid() ? vh::invoke<uint64_t>(0x6D
 bool on(Group g) { return g_group[g]; }
 #include "seats.inc"
 bool g_inCover = false;  // crouched in cover (0.50.1): not on furniture
+int g_sneak = 100;       // (0.73.0) Loud Sneaking, percent
+float g_sneakNow = 0;    // how loud the crouched steps are now (0-2), eased: people.inc
 bool inScenario(const Ped& p) {  // (0.71.4) asked up to 9 times a frame for the same one: kept for the frame
     static Ped who;
     static double at = -1;
@@ -735,6 +738,7 @@ void releaseMate() {
 // Everything off (the addon or its effects switched off, the played ped not Jason or Lucia, unloading).
 void off() {
     shelfOver();
+    g_sneakNow = 0;
     if (g_run.ped.valid() || g_run.regenSet || g_run.bike.valid()) release(g_run);
     if (g_mate.ped.valid()) releaseMate();
 }
@@ -824,7 +828,7 @@ void mateTick(const Ped& me, int who) {
     }
     if (!alive(g_mate.ped)) return;
     const float rate = std::max(0.4f, 1.f - g_cfg.companionSlow * debOf(other, stageOf(other), false));
-    if (rate < 0.999f) PED::SET_PED_MOVE_RATE_OVERRIDE(g_mate.ped, rate), g_mate.set = true;
+    if (rate < 0.999f) PED::SET_PED_MOVE_RATE_OVERRIDE(g_mate.ped, rate), g_mate.set = true, actedFor("Companion", float(g_frameDt));
     else if (g_mate.set) PED::SET_PED_MOVE_RATE_OVERRIDE(g_mate.ped, 1.0f), g_mate.set = false;
 }
 
@@ -837,6 +841,7 @@ void tierNotice(int s) {
     g_run.tier = t;
     if (first || !on(NOTICES)) return;
     notifyf("Living Large: %s. %s", t == 0 ? "back to normal movement" : kTier[t], t == 0 ? "" : summary(s).c_str());
+    acted("Tier Notices");
 }
 
 // The game's own controls: whatever pad it is. (getPadState sees a PlayStation pad only where the layer reads it through SDL; larp
@@ -983,7 +988,7 @@ bool findWall(const Ped& me, int s, Wall& w, bool tired, bool ground) {
 // The soft body takes a knock: which way it is pushed (world, about 1 long), and how hard (metres a second).
 void shake(float x, float y, float z, float v) {
     v *= 1.5f * g_ripple / 100.f;
-    if (v > 0.01f) cfit::knock(x * v, y * v, z * v);
+    if (v > 0.01f) cfit::knock(x * v, y * v, z * v), acted("Impact Ripple");
 }
 namespace perk { float comaBy(); float resist(); float rateBy(); float breathBy(double t); }
 void startComa(int s, const char* why) {
@@ -1093,7 +1098,7 @@ void tick(const Ped& me, int who, double dtd) {
     const float deb = r.deb, buf = r.buf;
     const int player = PLAYER::GET_PLAYER_INDEX();
 
-    twinsTick(me, dt, on(SWEAT) ? r.sweat : 0.f);
+    twinsTick(me, dt, on(SWEAT) ? std::max(r.sweat, 0.8f * g_soakNow) : 0.f);
     const bool dead = PED::IS_PED_DEAD_OR_DYING(me, TRUE) != FALSE;
     const bool foot = PED::IS_PED_ON_FOOT(me) != FALSE;
     const bool swim = PED::IS_PED_SWIMMING(me) != FALSE;
@@ -1253,7 +1258,7 @@ void tick(const Ped& me, int who, double dtd) {
         n.sit = g_inCover ? 0.f : cfit::g_sitNow.load(std::memory_order_relaxed);
         n.rests = r.sitting || (!foot && !swim) || n.sit > 0.6f || (r.catchState == 2 && r.catchLow);
         n.ride = !foot && !swim;
-        n.hot = r.hot || r.sweat > 40.f;
+        n.hot = r.hot || std::max(r.sweat, g_soakNow) > 40.f;  // (0.72.0: or soaked)
         n.gap = cfit::g_footGap.load(std::memory_order_relaxed), n.gapOk = cfit::clockNow() - double(cfit::g_footAt.load(std::memory_order_relaxed)) * 1e-6 < 0.3;
         {   // (0.50.5) a foot that really came down since the last update
             static int64_t lands = 0;
@@ -1278,6 +1283,22 @@ void tick(const Ped& me, int who, double dtd) {
             }
         }
         slapTick(mv, n.part, foot && !special && !swim, run, sprint);
+        {   // (0.73.0) what of this acted, for the log
+            static int claps = 0;
+            const int now = g_slapsPlayed.load(std::memory_order_relaxed);
+            acted("Skin Sounds", now - claps), claps = now;
+            if (mv.knock > 0 && g_stepKnock > 0 && g_ripple > 0) acted("Heavy Steps");
+            if (mv.pad > 8) acted("Step Rumble");
+            if (mv.sound) acted("Getting Up");
+            if (mv.sound && g_effortSound > 0) acted("Effort Sound");
+            if (mv.carry > 0.01f) actedFor("Full Belly Weight", dt);
+            if (g_momentum > 0 && std::fabs(mv.rockAhead()) + std::fabs(mv.rockSide()) > 0.017f) actedFor("Momentum", dt);
+            if (foot && !swim && speed > 0.3f && deb > 0) {
+                if (g_soreBy > 0 && w.sore > 15.f) actedFor("Sore Feet and Back", dt);
+                if (g_chafeBy > 0 && w.chafe > 15.f && n.part >= 0.15f) actedFor("Chafing", dt);
+            }
+            if (g_stairs > 0 && foot && std::fabs(mv.slope) > 0.08f && speed > 0.3f && deb > 0) actedFor("Stairs and Slopes", dt);
+        }
         if (mv.knock > 0) shake(0, 0, -1.f, mv.knock);
         if (mv.knockUp > 0) shake(0, 0.3f, 1.f, mv.knockUp);
         if (mv.sat && n.part > 0) shake(0, 0, -1.f, 0.8f * (0.35f + 0.65f * n.part) * g_settle / 100.f);
@@ -1286,7 +1307,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (mv.sound && g_effortSound > 0) AUDIO::PLAY_PAIN(me, g_effortSound, 0.f, FALSE, FALSE);
         if (mv.say && on(NOTICES)) notifyf("Living Large: %s", mv.say);
         if (mv.say) logf("effects: %s (feet and back %.0f%%, thighs %.0f%%)", mv.say, w.sore, w.chafe);
-        if (!hic && g_now < mv.hicUntil) logf("effects: ate too much: hiccups for a while");
+        if (!hic && g_now < mv.hicUntil) logf("effects: ate too much: hiccups for a while"), acted("Hiccups");
         static int told = 0;
         if (mv.sound && told++ < 20) logf("effects: a heave: up again, or over something");
         static bool wasSit = false;
@@ -1391,26 +1412,40 @@ void tick(const Ped& me, int who, double dtd) {
                 const float lap = cfit::g_lapMost.exchange(0.f), give = cfit::g_giveMost.exchange(0.f);
                 const float m4[4] = {cfit::g_pressMost[0].exchange(0.f), cfit::g_pressMost[1].exchange(0.f), cfit::g_pressMost[2].exchange(0.f), cfit::g_pressMost[3].exchange(0.f)};
                 static int said2 = 0, saidArm = 0;
-                if (const float ac = cfit::g_armChestMost.exchange(0.f); ac > 0.010f && saidArm++ < 40) logf("press: an arm pressed the chest %.0f mm aside", ac * 1000.f);
+                const float ac = cfit::g_armChestMost.exchange(0.f);
+                if (ac > 0.010f && saidArm++ < 40) logf("press: an arm pressed the chest %.0f mm aside", ac * 1000.f);
                 if (m4[0] + m4[1] + m4[2] + m4[3] > 0.006f && said2++ < 80) logf("press: an arm %.0f mm into the side, breasts lifted %.0f mm, thighs pressed out %.0f mm, something ahead pressed the belly in %.0f mm", m4[0] * 1000.f, m4[1] * 1000.f, m4[2] * 1000.f, m4[3] * 1000.f);
                 float m6[6], all6 = 0;
                 for (int i = 0; i < 6; ++i) m6[i] = 1000.f * cfit::g_pressMore[i].exchange(0.f), all6 += m6[i];
                 static int saidFall = 0;
-                if (const float f0 = cfit::g_fallMost[0].exchange(0.f), f1 = cfit::g_fallMost[1].exchange(0.f); f0 + f1 > 0.012f && saidFall++ < 60) logf("press: gravity took the belly %.0f mm, the breasts %.0f mm%s", f0 * 1000.f, f1 * 1000.f, limpBody ? " (a tumble)" : "");
+                float fallSeen = 0;
+                if (const float f0 = cfit::g_fallMost[0].exchange(0.f), f1 = cfit::g_fallMost[1].exchange(0.f); (fallSeen = f0 + f1) > 0.012f && saidFall++ < 60) logf("press: gravity took the belly %.0f mm, the breasts %.0f mm%s", f0 * 1000.f, f1 * 1000.f, limpBody ? " (a tumble)" : "");
                 const float fGap = cfit::g_frontGap.exchange(9.f);
                 static int said3 = 0, said4 = 0;
                 if (all6 > 6.f && said3++ < 80) logf("press: seat or wall behind %.0f mm, beside %.0f mm, ground under them %.0f mm, steering wheel %.0f mm, people %.0f mm, crease %.0f mm", m6[0], m6[1], m6[2], m6[3], m6[4], m6[5]);
                 if (fGap < 1.f && said4++ < 40) logf("press: something ahead at %.0f mm, the belly reaches %.0f mm, pressed in %.0f mm", fGap * 1000.f, cfit::g_frontReach.load() * 1000.f, m4[3] * 1000.f);
+                {   // (0.73.0) for the activity count: these are known only as the most of each 6 s, so a window with any of it counts as 6 s
+                    auto win = [](const char* row, bool any) { if (any) actedFor(row, 6.f); };
+                    win("Belly on the Lap", lap > 0.002f), win("Soft Touch", give > 0.002f), win("Arms at the Sides", m4[0] > 0.002f), win("Chest on the Belly", m4[1] > 0.002f);
+                    win("Thighs Together", m4[2] > 0.002f), win("Belly Against Things", m4[3] > 0.002f), win("Arms Against the Chest", ac > 0.002f);
+                    win("Seats and Walls Behind", m6[0] + m6[1] > 2.f), win("Lying Down", m6[2] > 2.f), win("Belly on the Wheel", m6[3] > 2.f), win("Brushing Past People", m6[4] > 2.f), win("Belly Folds", m6[5] > 2.f);
+                    win("Falls with Gravity", fallSeen > 0.004f);
+                }
                 if ((lap > 0.002f || give > 0.002f) && said++ < 60) logf("press: belly lifted %.0f mm off the thighs, flesh gave way %.0f mm under a hand", lap * 1000.f, give * 1000.f);
             }
         }
         cfit::g_hangAmt.store(n.part > 0 ? g_softArms / 100.f : 0.f, std::memory_order_relaxed);
+        if (g_byBounce > 0 && cfit::g_swingSeen.exchange(0.f, std::memory_order_relaxed) > 0.004f) actedFor("Bounce", dt);  // (0.73.0: the belly swung 4 mm or more)
+        if (n.part > 0 && g_settle > 0 && cfit::g_sitNow.load(std::memory_order_relaxed) > 0.6f) actedFor("Soft Sitting", dt);
+        if (g_capIs > 0) actedFor("Belly Reaches Walls", dt);
+        if (n.part > 0 && cfit::g_bellyType[who == JASON ? 0 : 1].load(std::memory_order_relaxed) != 0) actedFor(who == JASON ? "Jason: Belly Type" : "Lucia: Belly Type", dt);
         capsuleTick(me, n.part > 0 && foot && !special && !swim && !g_inCover && speed < 2.4f && !inScenario(me) && !PED::IS_PED_IN_MELEE_COMBAT(me), g_byWall / 100.f, dt);
         {
             const bool busy = PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) || TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE), seated = n.sit > 0.4f;
             deskTick(me, here, fw, n.part > 0 && g_byChest > 0 && foot && !special && !swim && speed < 1.8f && !n.aims && !g_inCover && !WEAPON::IS_PED_ARMED(me, 7) && (seated || !busy), seated, busy);
         }
         moodTick(me, who, s, dt, here, foot, special || n.aims, swim, sprint || run, speed);
+        sneakTick(me, here, dt, foot, swim, special, speed, s);
         cfit::g_sitAmt.store(n.part > 0 ? std::min(1.35f, 0.55f * (0.35f + 0.65f * n.part) * g_settle / 100.f) : 0.f, std::memory_order_relaxed), cfit::g_fullFirm.store(std::min(2.f, mv.carry + g_mood.firm), std::memory_order_relaxed);
     }
 
@@ -1450,6 +1485,7 @@ void tick(const Ped& me, int who, double dtd) {
                 if (secs > 0.2f) r.windedUntil = g_now + secs;
             }
             logf("effects: out of breath (game stamina %s): walk %.1f s, then no sprint until %.0f%%", sync ? "with it" : "not used", secs, g_cfg.recoverTo);
+            acted("Stamina and Breath");
         }
         if (r.recovering && g_now >= r.windedUntil && r.breath <= g_cfg.recoverTo) r.recovering = false;
         if (sprint && g_now >= r.nextLog) {
@@ -1479,7 +1515,7 @@ void tick(const Ped& me, int who, double dtd) {
                 if (g_now - r.climbCutAt > 1.0) {
                     TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
                     r.climbCutAt = g_now;
-                    logf("effects: climb given up at %.1f m (limit %.1f m)", z - r.climbFromZ, limit);
+                    logf("effects: climb given up at %.1f m (limit %.1f m)", z - r.climbFromZ, limit), acted("Tall Walls Out of Reach");
                     static double toldAt = -100;
                     if (on(NOTICES) && g_now - toldAt > 30) notifyf("Living Large: too heavy to pull up that high"), toldAt = g_now;
                 } else if (g_now - r.climbCutAt > 0.4) {
@@ -1500,20 +1536,20 @@ void tick(const Ped& me, int who, double dtd) {
             r.exert = 0;
             r.breath = std::min(r.breath, 40.f);
             if (on(NOTICES)) notifyf("Living Large: second wind, %.0f s", g_cfg.windFor);
-            logf("effects: second wind");
+            logf("effects: second wind"), acted("Second Wind");
         }
     }
 
     // heat strain: running in the midday heat adds up (sprinting twice as fast), rest lets it fade; full: a dizzy spell
     if (on(STRAIN) && r.hot && s >= g_cfg.strainFrom && deb > 0) {
-        if (sprint || run) r.heatLoad += dt * (sprint ? 1.f : 0.5f) * std::min(1.5f, deb / std::max(0.01f, partOfMax(s)) * 1.f);
+        if (sprint || run) r.heatLoad += dt * (sprint ? 1.f : 0.5f) * std::min(1.5f, deb / std::max(0.01f, partOfMax(s)) * 1.f) * (1.f + 0.5f * std::min(2.f, g_heatTightNow));  // (0.72.0: tight clothes keep the heat in)
         else r.heatLoad = std::max(0.f, r.heatLoad - dt / (r.sitting ? 1.f : 3.f));
         if (r.heatLoad >= g_cfg.strainAfter && g_cfg.strainSecs > 0) {
             r.heatLoad = 0;
             r.strainUntil = g_now + g_cfg.strainSecs;
             r.breath = std::max(r.breath, 80.f);
             if (on(NOTICES)) notifyf("Living Large: heat strain, slow down");
-            logf("effects: heat strain: walk %.0f s", g_cfg.strainSecs);
+            logf("effects: heat strain: walk %.0f s", g_cfg.strainSecs), acted("Heat Strain");
         }
     } else r.heatLoad = std::max(0.f, r.heatLoad - dt / 3.f);
 
@@ -1536,6 +1572,7 @@ void tick(const Ped& me, int who, double dtd) {
             push.x = dx / d * f, push.y = dy / d * f, push.z = std::min(0.8f, 0.2f * f);
             ENTITY::APPLY_FORCE_TO_ENTITY(e, 1, push, none, 0, FALSE, TRUE, TRUE, FALSE, TRUE);
             r.knocked.push_back({e, g_now});
+            acted("Body Check");
             shake(dx / d, dy / d, 0.1f, 1.3f);
             if (on(STAMINA)) r.breath = std::min(100.f, r.breath + 4.f * deb);
             if (on(CAMERA)) CAM::SHAKE_GAMEPLAY_CAM(shakeId(), 0.05f);
@@ -1593,10 +1630,22 @@ void tick(const Ped& me, int who, double dtd) {
     if (on(SWIM) && swim) rate = 1.f - g_cfg.swimSlow * deb;
     if (g_now < r.comaUntil && foot && !special) rate -= g_cfg.comaSlow;
     if (foot && !special && !swim) rate *= std::max(0.42f, mv.rate * g_mood.rate * perk::rateBy() * g_squeeze.rate * g_crowdRate);
-    if (entering || r.seated == 1) rate *= g_squeeze.rate;  // (a tight seat: in and out)
+    {   // (0.72.0) Tight Fit Holds Back: climbing, vaulting, jumping, a ladder, crouching and the first 1.5 s of a sprint, 12 % at most
+        static bool sprintWas = false;
+        static double sprintFrom = -1e9;
+        if (sprint && !sprintWas) sprintFrom = g_now;
+        sprintWas = sprint;
+        if (foot && !special && !swim && g_fitHoldNow > 0.01f && ((act >= 1 && act <= 4) || g_inCover || (sprint && g_now - sprintFrom < 1.5))) rate *= 1.f - 0.12f * std::min(1.f, g_fitHoldNow), actedFor("Tight Fit Holds Back", dt);
+    }
+    if ((entering || r.seated == 1) && g_seatTightNow > 0.01f) actedFor("Tight Clothes on Seats", dt);
+    if (r.hot && g_heatTightNow > 0.01f && (sprint || run)) actedFor("Tight Clothes in the Heat", dt);
+    if (entering || r.seated == 1) rate *= g_squeeze.rate * (1.f - 0.15f * std::min(1.f, g_seatTightNow));  // (a tight seat: in and out; 0.72.0: and tight clothes)
+    if (foot && !special && !swim && g_now - g_sticky.peelAt < 1.5) rate *= 1.f - 0.25f * float(1.0 - (g_now - g_sticky.peelAt) / 1.5);  // (0.73.1) peeled off a sticky seat: the first steps slower, easing back in 1.5 s
     rate = std::max(0.25f, std::min(1.f, rate));
     rate = 1.f - (1.f - rate) * float(std::min(1.0, std::max(0.0, (g_now - g_sceneOver) / 1.5)));  // after a scene: back in over a moment
     r.rate = rate;
+    if (on(MOVE) && foot && !special && rate < 0.995f) actedFor("Movement", dt);  // (0.73.0: slower than the game's own pace)
+    if (r.hot && on(HEAT) && deb > 0) actedFor("Midday Heat", dt);
     // The limp itself (0.30.2): the game's hurt walk doesn't show on the played character, so the steps are made uneven: off the
     // hurt right leg quickly, slowly while the good one carries. Which leg is down comes from the feet in the pose: the one going
     // back under the body. Without them, by the clock.
@@ -1691,6 +1740,8 @@ void tick(const Ped& me, int who, double dtd) {
             if (alive(r.bike)) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(r.bike, 0.f);
             r.bike = Vehicle{}, r.bikeMod = 0;
         }
+        if (alive(v)) actedFor(drag < 0 ? "Small Cars Under Weight" : motor ? "Motorcycles Under Weight" : "Bicycles", 0.5f);  // (0.73.0)
+        if (on(SWIM) && swim && deb > 0) actedFor("Swimming", 0.5f);
         if (alive(v)) {
             const float want = drag < 0 ? drag : motor ? -15.f * partOf(s) * g_weak / 100.f : -100.f * std::min(0.9f, g_cfg.bikeSlow * deb);
             if (v != r.bike || std::fabs(want - r.bikeMod) > 0.5f) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(v, want);
@@ -1714,6 +1765,7 @@ void tick(const Ped& me, int who, double dtd) {
         const float share = 1.f - (1.f - mine) * (1.f - perk::resist());  // (0.61.0: a hearty meal)
         const int back = int(std::lround((r.lastHp - hp) * share));
         if (back > 0) {
+            acted("Health");
             hp = std::min(hp + back, PED::GET_PED_MAX_HEALTH(me));
             ENTITY::SET_ENTITY_HEALTH(me, hp, Entity{}, FALSE, FALSE);
         }
@@ -1737,6 +1789,7 @@ void tick(const Ped& me, int who, double dtd) {
                     cfit::g_landHard.store(std::min(0.10f, hard), std::memory_order_relaxed), cfit::g_landings.fetch_add(1, std::memory_order_release);
                     static int told = 0;
                     if (told++ < 20) logf("landing: %.1f m/s, squashed by about %.0f mm", r.fallSpeed, hard * 1000.f);
+                    acted("Landing Squash");
                 }
             }
             if (!air && r.inAir && on(CLIMB) && deb > 0 && foot && !ENTITY::IS_ENTITY_IN_WATER(me)) {
@@ -1755,7 +1808,7 @@ void tick(const Ped& me, int who, double dtd) {
                         r.limpShow = r.limpUntil + g_cfg.limpExtra, r.limpHold = g_now, r.limpSteps = 0, r.strides = 0, r.strideSide = 0;
                     }
                     if (on(CAMERA)) CAM::SHAKE_GAMEPLAY_CAM(shakeId(), 0.12f * std::min(1.5f, deb));  // the one knock: the landing
-                    logf("effects: hard landing from about %.1f m (safe %.1f m): -%d health, limping %.1f s", h, safe, dmg, limp);
+                    logf("effects: hard landing from about %.1f m (safe %.1f m): -%d health, limping %.1f s", h, safe, dmg, limp), acted("Climbing and Falls");
                 } else if (h > 1.f) logf("effects: landing from about %.1f m (safe %.1f m)", h, safe);
                 r.fallSpeed = 0;
             }
@@ -1797,6 +1850,7 @@ void tick(const Ped& me, int who, double dtd) {
                 ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(t, me, TRUE, FALSE)) {
                 const int extra = int(std::lround((r.targetHp - thp) * g_cfg.melee * std::min(1.5f, buf)));
                 if (extra > 0) {
+                    acted("Heavy Hits");
                     thp = std::max(0, thp - extra);
                     ENTITY::SET_ENTITY_HEALTH(t, thp, me, FALSE, FALSE);
                 }
@@ -1818,6 +1872,7 @@ void tick(const Ped& me, int who, double dtd) {
         auto ease = [&](float& v, float want) { v += (want - v) * std::min(1.f, dt / (want > v ? 0.5f : 1.0f)); };
         ease(r.swayRun, wantRun), ease(r.swayAim, wantAim), ease(r.swayDizzy, wantDizzy);
         const float amp = r.swayRun + r.swayAim + r.swayDizzy;
+        if (amp > 0.002f) actedFor("Camera Effects", dt);
         if (amp > 0.002f && g_now >= r.nextJolt) {
             r.nextJolt = g_now + g_cfg.camEvery;
             const float wobble = 0.8f + 0.2f * float(std::sin(g_now * 6.2831853 * 1.6));
@@ -1831,12 +1886,17 @@ void tick(const Ped& me, int who, double dtd) {
         if (on(SWEAT) && deb > 0) {  // effort shows at once, used breath adds to it
             const float k = 0.5f + 0.5f * std::min(1.f, deb);
             const float effort = sprint ? 45.f : run ? 30.f : (climb || ladder) ? 25.f : (swim ? 0.f : 0.f);
-            want = g_cfg.sweat * std::min(100.f, (effort + r.breath * 1.2f) * k + (r.hot ? 30.f * std::min(1.f, deb) : 0.f));
+            want = g_cfg.sweat * std::min(100.f, (effort + r.breath * 1.2f) * k + (r.hot ? (30.f + 15.f * std::min(2.f, g_heatTightNow)) * std::min(1.f, deb) : 0.f));
         }
         r.sweat = want > r.sweat ? std::min(want, r.sweat + 35.f * (g_sweatBy / 100.f) * dt) : std::max(want, r.sweat - (r.sitting ? 6.f : 1.f) * dt);
+        {   // (0.72.0) a drink cools them: the heat strain halves, and some of the sweat goes
+            static double cooled = -1e9;
+            if (g_drankAt > cooled) cooled = g_drankAt, r.heatLoad *= 0.5f, r.sweat *= 0.7f;
+        }
         if (g_now >= r.nextSweat) {
             r.nextSweat = g_now + 0.25;
-            if (r.sweat > 0.5f) PED::SET_PED_SWEAT(me, r.sweat), r.sweatSet = true;
+            const float wet = on(SWEAT) ? std::max(r.sweat, 0.8f * g_soakNow) : r.sweat;  // (0.72.0: soaked clothes stay wet after the effort)
+            if (wet > 0.5f) PED::SET_PED_SWEAT(me, wet), r.sweatSet = true, actedFor(on(SWEAT) && r.sweat >= 0.8f * g_soakNow ? "Sweat" : "Soaked Through", 0.25f);
             else if (r.sweatSet) PED::SET_PED_SWEAT(me, 0.f), r.sweatSet = false;
         }
     }
@@ -2002,6 +2062,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.catchState = 0, r.turnAt = -1;
         }
         cfit::g_wayIn.store(r.catchState == 2 && g_now - r.catchSince < 6.0 && g_now >= r.fightUntil);
+        if (r.catchState == 2) actedFor(r.atWall ? (r.leisure && !r.wallTired ? "Lean When Idle" : "Wall Leaning") : r.catchLow ? "Ground Rests" : "Catch Breath", dt);  // (0.73.0)
         // The pose lags a little in the idle and on the way out, and more for a second once the game has let go: whatever it
         // cuts short goes over softly. None in a fight, in the air or knocked over.
         const float most = r.catchLow ? 0.26f : 0.17f;
@@ -2021,6 +2082,7 @@ void tick(const Ped& me, int who, double dtd) {
     // panting: a breath sound now and then while out of breath or catching it (the sound is picked on the page)
     if (g_pant > 0 && deb > 0 && (winded() || (r.catchState == 2 && r.recovering) || (r.recovering && r.breath > 60.f)) && g_now >= r.nextPant && !swim) {
         AUDIO::PLAY_PAIN(me, g_pant, 0.f, FALSE, FALSE);
+        acted("Panting Sound");
         r.nextPant = g_now + g_cfg.pantEvery * (0.8f + 0.4f * rnd01());
     }
 
@@ -2088,6 +2150,7 @@ void tick(const Ped& me, int who, double dtd) {
             if (down && !r.runWas && may && stickPushed() && g_gaitFlagAt < 0 && !PED::GET_PED_CONFIG_FLAG(me, kDefaultGait)) {
                 PED::SET_PED_CONFIG_FLAG(me, kDefaultGait, TRUE), g_gaitFlagAt = g_now;
                 static int told = 0;
+                acted("Run in Walk-Only Places");
                 if (told++ < 40) logf("run key: the game's walk-only gait lifted (flag %d; interior %d)", kDefaultGait, INTERIOR::GET_INTERIOR_FROM_ENTITY(me));
             } else if (down && g_gaitFlagAt >= 0) g_gaitFlagAt = g_now;
             if (g_gaitFlagAt >= 0 && (!may || g_now - g_gaitFlagAt > 20.0)) {
@@ -2126,6 +2189,7 @@ void tick(const Ped& me, int who, double dtd) {
         }
         if (g > 0.01f) {
             PED::_FAKE_SET_PED_LOCO_INJURED(me, TRUE, std::min(1.f, g));
+            actedFor(g_now < r.limpShow ? "Limp Strength" : s >= g_cfg.gaitFrom && g_gait > 0 && !(on(COMA) && g_now < r.comaUntil) ? "Constant Hurt Look" : "Heavy Gait", dt);
             if (!r.gaitSet && g_now >= r.nextGait) r.nextGait = g_now + 10.0, logf("effects: heavy gait %.2f%s", g, g_now < r.limpShow ? " (limping)" : "");
             r.gaitSet = true;
         } else if (r.gaitSet) PED::_FAKE_SET_PED_LOCO_INJURED(me, FALSE, 0.f), r.gaitSet = false;
@@ -2145,6 +2209,8 @@ void tick(const Ped& me, int who, double dtd) {
             const float left = float((r.comaUntil - g_now) / std::max(1.0, r.comaTotal));
             const float wob = g_stagger / 100.f * std::min(1.f, 0.2f + left * 4.f);  // whole until the last fifth, then fades out
             PED::_SET_PED_DRUNKNESS(me, TRUE, wob), r.drunkSet = true;
+            actedFor("Food Coma", dt);
+            if (wob > 0.01f) actedFor("Food Coma Stagger", dt);
             if (g_now >= r.nextComaLog) {
                 r.nextComaLog = g_now + 10.0;
                 logf("effects: food coma: drunkness set %.2f, the game has %.2f", wob, PED::_GET_PED_DRUNKNESS(me));
@@ -2202,6 +2268,7 @@ void tick(const Ped& me, int who, double dtd) {
             const float tired = still && part > 0 && deb > 0 && g_now - fightAt > 10.0 && !inScenario(me) ? float(std::min(1.0, std::max(0.0, (stood - from) / more + 0.25) * (stood >= from ? 1.0 : 0.0))) : 0.f;
             cfit::g_tiredStand.store(g_standBy > 0 ? tired : 0.f, std::memory_order_relaxed), cfit::g_onSpot.store(still && (g_dance > 0 || (g_standBy > 0 && tired > 0)) ? 1.f : 0.f, std::memory_order_relaxed);
             if (tired <= 0 && stood < from * 0.5) said = 0;
+            if (tired > 0 && g_standBy > 0) actedFor("Tired of Standing", dt);
             if (tired > 0 && !said && g_standBy > 0) said = 1, logf("shifting: tired of standing after %.0f s", stood);
             static double sighAt = 0, restSaid = -1e9;
             if (g_standBy > 0 && tired > 0.55f) {
@@ -2217,6 +2284,7 @@ void tick(const Ped& me, int who, double dtd) {
             if (std::fabs(sh) > 0.35f && sh * side <= 0) {  // over to the other leg: the belly comes after
                 const Vector3 f = ENTITY::GET_ENTITY_FORWARD_VECTOR(me);
                 const float way = sh > 0 ? 1.f : -1.f;
+                if (side != 0) acted("Dancing and Shifting");
                 if (side != 0) shake(f.y * way, -f.x * way, -0.25f, (0.10f + 0.16f * part) * std::max(std::min(2.f, g_dance / 100.f), std::min(2.f, by) * (tired > 0 ? 1.f + tired : 0.f)));
                 side = way;
                 if (++shifts <= 12) logf("shifting: over the %s leg (%.2f%s)", sh > 0 ? "right" : "left", sh, tired > 0 ? ", tired of standing" : "");
@@ -2228,6 +2296,9 @@ void tick(const Ped& me, int who, double dtd) {
                           spot ? 0.140f * part * std::max(g_dance / 100.f, cfit::g_tiredStand.load(std::memory_order_relaxed) * (1.f + 1.6f * std::min(2.f, g_standBy / 100.f))) * std::min(1.f, g_waddle / 100.f) : 0.f;
         r.posture += (post - r.posture) * (1.f - std::exp(-dt / 0.7f)), r.waddle += (wad - r.waddle) * (1.f - std::exp(-dt / 0.4f));
         cfit::g_posture.store(r.posture, std::memory_order_relaxed), cfit::g_waddle.store(std::min(0.36f, r.waddle), std::memory_order_relaxed);
+        if (g_waddle > 0 && r.waddle > 0.004f) actedFor("Waddle", dt);  // (0.73.0)
+        if (g_posture > 0 && std::fabs(r.posture) > 0.004f) actedFor("Heavy Posture", dt);
+        if (part > 0 && !swim && !g_scene) { if (g_breathing > 0) actedFor("Belly Breathing", dt); if (g_chestAir > 0) actedFor("Chest Breathing", dt); }
         cfit::g_breathUsed.store(std::max(used, 0.35f * cfit::g_tiredStand.load(std::memory_order_relaxed) * std::min(1.6f, g_standBy / 100.f)), std::memory_order_relaxed), cfit::g_breathAmt.store(swim ? 0.f : g_breathing / 100.f, std::memory_order_relaxed), cfit::g_chestAmt.store(swim || part <= 0 ? 0.f : g_chestAir / 100.f, std::memory_order_relaxed);
     }
     // A vehicle dips once as they sit down in it, and a little as they push themselves out (0.31.1; 0.31.0 pushed all the time, which got into
@@ -2241,7 +2312,7 @@ void tick(const Ped& me, int who, double dtd) {
         auto dip = [&](float part, const char* what) {
             if (!alive(r.ride) || g_dip <= 0 || partOf(s) <= 0 || ENTITY::GET_ENTITY_SPEED(r.ride) >= 2.f) return;
             r.dip = 9.81f * 1.1f * partOf(s) * part * g_dip / 100.f, r.dipAt = 0, r.dipX = 0;
-            logf("effects: vehicle dips as they get %s: %.2f of gravity at most, for half a second", what, r.dip / 9.81f);
+            logf("effects: vehicle dips as they get %s: %.2f of gravity at most, for half a second", what, r.dip / 9.81f), acted("Vehicle Dip");
         };
         // Getting in: so long after they stand at it. The game doesn't always say so (IS_PED_GETTING_INTO_A_VEHICLE stayed false on most entries
         // from right beside it, 0.31.2), so everything that may tell is asked, the button last: with the vehicle they were in before.
@@ -2362,7 +2433,7 @@ void tick(const Ped& me, int who, double dtd) {
             quakeTick(me, who, dt, here, foot, special, swim, speed, part);
             furnitureTick(me, here, who, calm && foot && !swim, part);
             crowdTick(me, dt, here, calm && foot && !swim && !inScenario(me), speed, part);
-            stickTick(dt, r.hot || r.sweat > 40.f, foot, special, part);
+            stickTick(dt, r.hot || std::max(r.sweat, g_soakNow) > 40.f, foot, special, part);
         }
         shelfTick(me, s, dt, here, (!g_inCover && cfit::g_sitNow.load(std::memory_order_relaxed) > 0.6f && (foot || cfit::g_rideKind.load() > 0)) && !special && !swim, r.catchState == 0 && !aims && g_now >= r.fightUntil && PLAYER::GET_PLAYER_WANTED_LEVEL(me) == 0, !foot && cfit::g_rideKind.load() == 2, foot ? speed : alive(r.ride) ? ENTITY::GET_ENTITY_SPEED(r.ride) : speed);
         gazeTick(me, dt, here, g_kept[moodWho(who)], may, partOf(s));
@@ -2567,7 +2638,7 @@ void makePage(void* c, KeroMenu main) {
             {"Stairs and Slopes", "Percent. Up: slow, short of breath, bent into it, heaved over each step, hands on the thighs. Down: careful, leaning back, dropping onto each step. 0: off.", &g_stairs, 200},
             {"Soft Sitting", "Percent. On a seat hips, butt and thighs are pressed flat and wide; they wobble until they settle, and again with every bump, bend and brake in a vehicle. 0: off.", &g_settle, 300},
             {"Belly on the Lap", "Percent. Sitting, the belly rests on the thighs instead of sinking into them: lifted, flattened from below, pushed ahead and wide. The larger it is the more. Needs Body Physics for the belly. 0: off.", &g_lap, 200},
-            {"Soft Touch", "Percent. Belly, hips and butt give way under a hand that lies on them, swell around it and spring back. Softer with every stage. Needs Hands Follow the Body. 0: off.", &g_give, 300},
+            {"Soft Touch", "Percent. Belly, hips and butt give way under a hand that lies on them, swell around it and spring back. Softer with every stage. Needs Hands Follow the Body. Belly Type (Body in Motion) goes on top of this. 0: off.", &g_give, 300},
             {"Arms at the Sides", "Percent. An arm that lies against the waist or the side of the belly presses in, and its own soft part flattens. 0: off.", &g_bySides, 200},
             {"Chest on the Belly", "Percent. Breasts rest on a belly that reaches up to them instead of sinking into it. They also stay out of counters, tables and walls: leaning over one they lie on it. 0: off.", &g_byChest, 200},
             {"Arms Against the Chest", "Percent. Upper arms, forearms and hands press breasts aside and a little flatter instead of going through them: arms crossed, on the phone, holding something, at the wheel. 0: off.", &g_byArms, 200},
@@ -2587,10 +2658,24 @@ void makePage(void* c, KeroMenu main) {
             {"Sore Feet and Back", "Percent. Walking and standing make feet and back sore: a slow hobble, bent, a hand on the back. A seat eases it over some minutes, but only sleep takes all of it. More also builds it up faster. 0: off.", &g_soreBy, 200},
             {"Chafing", "Percent. Walking rubs the thighs, about three times as fast when hot or sweaty: legs apart, a slow waddle. Rest eases it slowly, a swim quickly, sleep all of it. More also builds it up faster. 0: off.", &g_chafeBy, 200},
             {"Hiccups", "Percent. After eating until quite full: hiccups for a minute, and slower steps. Needs Calories and Weight. 0: off.", &g_hiccup, 200},
+            {"Loud Sneaking", "Percent. Crouched and moving, heavy steps and breath give them away: louder skin claps, more panting when winded, and somebody standing near turns to look. More with every stage and the less breath is left. "
+                              "The game has no way to make them louder to its guards, so nobody is alerted by it. 0: off.", &g_sneak, 200},
             {"Full Belly Weight", "Percent. From half full on, a full belly is carried: leaning back, a wider and slower walk, shorter breaths, and the belly itself is firmer until it is digested. Needs Calories and Weight. 0: off.", &g_fullBy, 200},
         };
         for (const Dial& d : kDials)
             saved.push_back(g_api->add_int(c, page, d.label, d.desc, *d.v, 0, d.most, 10, "%d%%", [](void* u, int32_t v) { *static_cast<int*>(u) = std::max(0, std::min(300, v)); }, d.v));
+        for (int w : {LUCIA, JASON}) {  // (0.73.0) Belly Type: its own callback, as it goes below 0
+            char label[48];
+            snprintf(label, sizeof label, "%s: Belly Type", whoName(w));
+            saved.push_back(g_api->add_int(c, page, label, "Percent. Above 0, firm and round: a shorter, quicker swing that stops sooner, less hanging when bent over, a hand sinks in less, and at rest "
+                                           "the lower belly sits a little higher and rounder. Below 0, soft and hanging: a slow, wide swing that rolls on, more hanging, a hand sinks deep, and at rest "
+                                           "the lower belly sits a little lower. Stuffed, it still goes taut. 0: off. On top of the belly sliders in Body Shapes (Belly Under there stays the same). "
+                                           "Needs Body Physics.", 0, -100, 100, 10, "%d%%", [](void* u, int32_t v) {
+                const int w = int(reinterpret_cast<intptr_t>(u)) == JASON ? 0 : 1, to = std::max(-100, std::min(100, int(v)));
+                const float was = cfit::g_bellyWant[w].exchange(to / 100.f, std::memory_order_relaxed);
+                if (was != to / 100.f) logf("belly type: %s %+d%% (the swing at once, eased; the shape at rest over 2.5 s)", whoName(w), to);
+            }, reinterpret_cast<void*>(intptr_t(w))));
+        }
         saved.push_back(g_api->add_int(c, page, "Effort Sound", "A sound as they heave themselves up. Pick it by ear (each value plays when chosen). 0: none.", g_effortSound, 0, 8, 1, "%d", [](void*, int32_t v) {
             g_effortSound = std::max(0, std::min(8, v));
             const Ped me = PLAYER::PLAYER_PED_ID();

@@ -6,7 +6,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.71.15-blue)
+![Version](https://img.shields.io/badge/version-0.73.2-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.14.5-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -67,12 +67,12 @@ Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what
 ## What players ask for
 
 <!-- STATUS START: made by docs/status.py -->
-The mod covers **35 of the 57** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
+The mod covers **37 of the 59** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
 
 <p align="center"><img src="docs/status.svg" alt="Status of what players ask for" width="100%"></p>
 
 <details open>
-<summary><b>🟩 Finished: 35</b></summary>
+<summary><b>🟩 Finished: 37</b></summary>
 
 - Fullness meter with temporary belly growth
 - Belly and body grow with fat level
@@ -109,6 +109,8 @@ The mod covers **35 of the 57** things players most often ask for in a weight mo
 - City people with their own weights
 - More big people in the city
 - Burps
+- Tight clothes in play: seams strain and rip, the fit holds back, heat, seats
+- Sweat that soaks the clothes, and drinks that cool
 
 </details>
 

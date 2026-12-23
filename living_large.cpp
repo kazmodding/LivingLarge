@@ -94,6 +94,68 @@ void notifyf(const char* fmt, ...) {
     if (g_api) g_api->notify(C(), b);
 }
 
+// (0.73.0) What each feature did, for the log, by the label of its menu row: a feature that happens counts its events, one that goes on
+// counts the seconds it was doing something. Every 10 minutes of play one line with what acted since the last one; every hour, and as the
+// plugin unloads, the totals of the session. A fixed table, no allocation; the place of each label is kept by its pointer.
+namespace act {
+constexpr int kRows = 192;
+struct Row { std::atomic<const char*> label{nullptr}; std::atomic<bool> secs{false}; std::atomic<int64_t> n{0}, all{0}; };  // (seconds: in microseconds)
+Row g_row[kRows];
+std::atomic<int> g_used{0};
+std::atomic<int> g_adding{0};
+std::atomic<const char*> g_hint[256];  // the pointer last seen in a slot, and where it is
+std::atomic<int> g_hintAt[256];
+Row* find(const char* label, bool secs) {
+    if (!label || !*label) return nullptr;
+    const uint32_t h = uint32_t((uintptr_t(label) >> 3) * 2654435761u) >> 24;
+    if (g_hint[h].load(std::memory_order_relaxed) == label) return &g_row[g_hintAt[h].load(std::memory_order_relaxed)];
+    const int used = g_used.load(std::memory_order_acquire);
+    for (int i = 0; i < used; ++i) {
+        const char* l = g_row[i].label.load(std::memory_order_relaxed);
+        if (l == label || (l && !strcmp(l, label))) { g_hintAt[h].store(i, std::memory_order_relaxed), g_hint[h].store(label, std::memory_order_relaxed); return &g_row[i]; }
+    }
+    int expect = 0;
+    while (!g_adding.compare_exchange_weak(expect, 1, std::memory_order_acquire)) expect = 0;  // (only the first time a label is seen)
+    Row* r = nullptr;
+    const int now = g_used.load(std::memory_order_relaxed);
+    for (int i = used; i < now && !r; ++i) if (!strcmp(g_row[i].label.load(std::memory_order_relaxed), label)) r = &g_row[i];
+    if (!r && now < kRows) r = &g_row[now], r->secs.store(secs, std::memory_order_relaxed), r->label.store(label, std::memory_order_relaxed), g_used.store(now + 1, std::memory_order_release);
+    g_adding.store(0, std::memory_order_release);
+    return r;
+}
+// A line: what is above zero; since: what since the last line (and starts afresh), or else all of the session. Split where the log's lines end.
+void report(const char* head, bool since) {
+    char b[440];
+    size_t k = 0;
+    int lines = 0, parts = 0;
+    const int used = g_used.load(std::memory_order_acquire);
+    auto out = [&] { if (k) logf("%s%s: %s", head, lines++ ? " (more)" : "", b); k = 0, b[0] = 0; };
+    for (int i = 0; i < used; ++i) {
+        Row& r = g_row[i];
+        const int64_t v = since ? r.n.exchange(0, std::memory_order_relaxed) : r.all.load(std::memory_order_relaxed);
+        if (v <= 0) continue;
+        char one[96];
+        const int m = r.secs.load(std::memory_order_relaxed) ? snprintf(one, sizeof one, "%s %lld s", r.label.load(), (long long)((v + 500000) / 1000000)) : snprintf(one, sizeof one, "%s %lld", r.label.load(), (long long)v);
+        if (m <= 0) continue;
+        if (k && k + size_t(m) + 2 >= sizeof b) out();
+        k += snprintf(b + k, sizeof b - k, "%s%s", k ? ", " : "", one), ++parts;
+    }
+    if (k) out();
+    else if (!parts) logf("%s: nothing", head);
+}
+}  // namespace act
+// A feature acted: n events.
+void acted(const char* row, int n = 1) {
+    if (n <= 0) return;
+    if (act::Row* r = act::find(row, false)) r->n.fetch_add(n, std::memory_order_relaxed), r->all.fetch_add(n, std::memory_order_relaxed);
+}
+// A feature was doing something for this long (seconds).
+void actedFor(const char* row, float seconds) {
+    if (!(seconds > 0) || seconds > 10.f) return;
+    const int64_t us = int64_t(double(seconds) * 1e6 + 0.5);
+    if (act::Row* r = act::find(row, true)) r->n.fetch_add(us, std::memory_order_relaxed), r->all.fetch_add(us, std::memory_order_relaxed);
+}
+
 
 // ============================================================================================
 //  Stages
@@ -3080,6 +3142,7 @@ bool turnFrame(uintptr_t frame, uintptr_t map, int bone, int fore, float side, f
 }
 
 std::atomic<float> g_swung{0.f};  // the belly's furthest swing since the last log line (metres)
+std::atomic<float> g_swingSeen{0.f};  // (0.73.0) the played one's furthest since the script thread last looked: for the activity count
 // The body's clock stands still while the game's does (0.52.0): the photo mode, the pause menu, a frozen world. Everything here goes by it, and the same moment again
 // means "the same frame posed again": the pose stays as it is. g_stopAt: where it stopped (microseconds; 0: it goes), g_stopSum: how long it has stood altogether
 std::atomic<int64_t> g_stopAt{0}, g_stopSum{0}, g_beat{0};  // (beat: the last update, by the real clock)
@@ -3477,6 +3540,10 @@ std::atomic<bool> g_seatPose{false};                  // the game has them in an
 std::atomic<float> g_hipsLow{1.f}, g_sitPose{0.f};    // how high the hips are over the lower foot, in legs (standing about 1); what the thighs alone say: for the log
 std::atomic<float> g_seatWide{0.f};  // for the log: the widest they have spread
 std::atomic<float> g_fullFirm{0.f};  // how full the played one's belly feels: firmer, it swings less far and quicker
+// (0.73.0) Belly Type, per character (Jason 0, Lucia 1): -1 soft and hanging, 1 firm and round, 0 off. g_bellyWant: the row's; g_bellyType: eased to it on the
+// script thread (bellyTypeTick), read by the pose; g_bellyShape: the share of it in the shape at rest, stepped and bound again a few times over 2.5 s.
+std::atomic<float> g_bellyWant[2]{}, g_bellyType[2]{}, g_bellyShape[2]{};
+inline float bellyTypeOf(bool npc, int whom) { return npc ? 0.f : g_bellyType[whom ? 1 : 0].load(std::memory_order_relaxed); }
 // How high the hips are over the lower foot, as a share of the legs' length: about 1 standing, half on a chair. (0.49.3)
 float hipsOver(const float* const hip[2], const float* const knee[2], const float* const foot[2]) {
     float legs = 0, high = 0, low = 1e9f;
@@ -4487,7 +4554,9 @@ template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uint
                     const float p[3] = {arms::dot(v, f.right), arms::dot(v, f.ahead), arms::dot(v, f.up)}, out[3] = {arms::dot(got.out, f.right), arms::dot(got.out, f.ahead), arms::dot(got.out, f.up)};
                     const float in = std::min(1.f, std::max(0.f, (m.w - 0.80f) / 0.20f)), hit = m.what == arms::PAT ? std::min(1.f, std::max(0.f, 1.f - meant.off / 0.030f)) : 1.f;
                     pressed = kDeep[m.what & 7] > 0 && std::isfinite(p[0] + p[1] + p[2] + out[0] + out[1] + out[2]);
-                    if (pressed) L.press.touch(i, p, out, std::min(0.075f, kDeep[m.what & 7] * g_giveAmt.load(std::memory_order_relaxed)) * in * in * (3.f - 2.f * in) * hit, m.what == arms::UNDER ? 0.5f : 0.f, dt);
+                    // (0.73.0) Belly Type: only where the hand is on the belly
+                    const float bt = m.what == arms::REST || m.what == arms::PAT || m.what == arms::UNDER || m.what == arms::HOLD ? bellyTypeOf(k.npc, k.whom) : 0.f;
+                    if (pressed) L.press.touch(i, p, out, std::min(0.075f, kDeep[m.what & 7] * g_giveAmt.load(std::memory_order_relaxed) * Press::byType(bt, 0.55f, 1.40f)) * in * in * (3.f - 2.f * in) * hit, m.what == arms::UNDER ? 0.5f : 0.f, dt, bt);
                 }
                 for (int a = 0; a < 3; ++a) m.bend[a] += ((m.what == arms::PAT ? 0.6f : 1.f) * fit.bend[a] - m.bend[a]) * ease;
                 m.fits = m.what != arms::TUG, m.fitWhat = m.what;
@@ -5084,7 +5153,7 @@ void pose(uintptr_t skel) {
                         pr.lean(3, dn, reach, gap2, byLie, 0.065f, dt), note(2, pr.flat[3].w);
                         const float byFall = k->belly > 0 ? g_fallAmt.load(std::memory_order_relaxed) : 0.f;
                         pr.settle += (0.038f * part * byLie * (1.f + 0.6f * std::min(2.f, byFall)) - pr.settle) * g3;
-                        pr.fall(U, byFall, part, dt, g_fallFeet.load(std::memory_order_relaxed));
+                        pr.fall(U, byFall, part, dt, g_fallFeet.load(std::memory_order_relaxed), bellyTypeOf(k->npc, k->whom));
                         if (byFall > 0) {
                             const float m[2] = {std::sqrt(arms::dot(pr.spill, pr.spill)), std::sqrt(std::max(arms::dot(pr.bust[0], pr.bust[0]), arms::dot(pr.bust[1], pr.bust[1])))};
                             for (int q = 0; q < 2; ++q) if (m[q] > g_fallMost[q].load(std::memory_order_relaxed)) g_fallMost[q].store(m[q], std::memory_order_relaxed);
@@ -5199,8 +5268,14 @@ void pose(uintptr_t skel) {
         Swing& w = *k->swing;
         Feel own = feel;
         own.mom = k->bellyMom, own.grav = k->bellyGrav;
-        const float firm = k->played ? g_fullFirm.load(std::memory_order_relaxed) : 0.f;
-        swingStep(w, to, has, bounced(k->belly) * (1.f - 0.2f * firm), k->hz * (1.f + 0.25f * firm), k->zeta * (1.f + 0.4f * firm), own, k->heavy);
+        const float firm = k->played ? g_fullFirm.load(std::memory_order_relaxed) : 0.f, bt = bellyTypeOf(k->npc, k->whom);
+        if (bt == 0) swingStep(w, to, has, bounced(k->belly) * (1.f - 0.2f * firm), k->hz * (1.f + 0.25f * firm), k->zeta * (1.f + 0.4f * firm), own, k->heavy);
+        else {  // (0.73.0) Belly Type on top of the firmness of a full belly, within limits, whatever the mix
+            own.grav *= Press::byType(bt, 0.70f, 0.85f);
+            const float amt = std::min(1.35f, std::max(0.5f, (1.f - 0.2f * firm) * Press::byType(bt, 0.80f, 1.10f))), hz = std::min(1.8f, std::max(0.7f, (1.f + 0.25f * firm) * Press::byType(bt, 1.30f, 0.82f))),
+                        ze = std::min(2.2f, std::max(0.6f, (1.f + 0.4f * firm) * Press::byType(bt, 1.55f, 0.70f)));
+            swingStep(w, to, has, bounced(k->belly) * amt, k->hz * hz, k->zeta * ze, own, k->heavy * Press::byType(bt, 0.75f, 1.20f));
+        }
         float gave[kWobs][3];
         const float swingFollow = g_followSwing.load(std::memory_order_relaxed);
         float ahead[3] = {-feel.up[1] * feel.up[0], 1.f - feel.up[1] * feel.up[1], -feel.up[1] * feel.up[2]};  // the belly's way out, as a breath's
@@ -5241,6 +5316,7 @@ void pose(uintptr_t skel) {
         for (const float* o : {w.off[0], w.off[1]}) far2 = std::max(far2, o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
         const float now = std::sqrt(far2);
         if (now > g_swung.load(std::memory_order_relaxed)) g_swung.store(now, std::memory_order_relaxed);
+        if (k->played && now > g_swingSeen.load(std::memory_order_relaxed)) g_swingSeen.store(now, std::memory_order_relaxed);
     }
     if (k->nb && k->swing) {
         // breasts and butt: where the animation has each (their parents aren't moved here), the springs, then every bone that
@@ -5935,6 +6011,14 @@ shape::Vals stageShape(int who, int stage) {
     if (stage <= kVanillaMax || !g_body[who].s.ok) return v;
     const float part = partFor(who, stage) + 0.5f * pastFor(who, stage);
     for (int i = 0; i < shape::EXS; ++i) v[i] = g_body[who].s.ex[i] * (i < shape::C_SIZE ? part : 1.f);
+    if (const float t = who == JASON || who == LUCIA ? g_bellyShape[who].load(std::memory_order_relaxed) : 0.f; t != 0 && std::isfinite(t)) {
+        // (0.73.0) Belly Type at rest, through Belly Under's bones: soft sits a little lower, firm a little higher and rounder. Never past the rows' own limits
+        float& under = v[shape::BL_UNDER];
+        float& round = v[shape::BL_ROUND];
+        // (only what Belly Type adds is limited: past Max, Belly Under can already be above 2 and must not be cut back)
+        if (t < 0) under = std::max(under, std::min(2.f, under + 0.35f * -t * part));
+        else under = std::min(under, std::max(-0.5f, under - 0.20f * t * part)), round = std::max(round, std::min(2.f, round + 0.30f * t * part));
+    }
     shape::stronger(v, part, g_body[who].s.chestFat);
     return v;
 }
@@ -5974,8 +6058,37 @@ std::map<std::string, Fit> g_fits;                    // by garment ("dressmini_
 std::map<uint32_t, std::string> g_items;              // item -> its model's name
 bool g_fitsDirty = false;
 int g_version = 0;                                    // counts changes of any size
+// (0.73.0) Belly Type, on the script thread: the swing eased to the row's value in about half a second; the shape at rest in five steps half a
+// second apart (2.5 s, never in one frame), each step a binding again (12-14 ms each, as for a change of stage).
+void bellyTypeTick(float dt) {
+    static float aim[2] = {}, per[2] = {};
+    static float wait = 0;
+    const float g = 1.f - std::exp(-std::max(0.f, dt) / 0.15f);
+    for (int w = 0; w < 2; ++w) {
+        const float want = g_bellyWant[w].load(std::memory_order_relaxed);
+        float t = g_bellyType[w].load(std::memory_order_relaxed);
+        t += (want - t) * g;
+        if (std::fabs(want - t) < 0.002f || !std::isfinite(t)) t = std::isfinite(want) ? want : 0.f;
+        g_bellyType[w].store(t, std::memory_order_relaxed);
+    }
+    if ((wait -= dt) > 0) return;
+    wait = 0.5f;
+    bool moved = false;
+    for (int w = 0; w < 2; ++w) {
+        const float want = g_bellyWant[w].load(std::memory_order_relaxed), s = g_bellyShape[w].load(std::memory_order_relaxed);
+        if (want != aim[w]) aim[w] = want, per[w] = std::max(0.2f, std::fabs(want - s) / 5.f);
+        if (s == want) continue;
+        const float d = want - s, next = std::fabs(d) <= per[w] ? want : s + (d > 0 ? per[w] : -per[w]);
+        g_bellyShape[w].store(next, std::memory_order_relaxed), moved = true;
+        if (next == want) logf("belly type: %s's shape at rest now %+.0f%%", whoName(w), want * 100.f);
+    }
+    if (moved) ++g_version;
+}
 constexpr float kUnderDefault = 5.f, kUnderMost = 50.f;
 constexpr float kDressButt = 10.f, kDressHips = 15.f;
+// (0.73.1) robes and towels: long, over the butt, but made like a jacket (no bones of their own at the butt, so Room in Clothes can't move them
+// out there): the skin goes in under them instead. The butt's own limit is higher than the others', for the biggest stages.
+constexpr float kRobeButt = 35.f, kRobeHips = 15.f, kButtMost = 80.f;
 enum Zone { BELLY = 0, CHEST = 1, BUTT = 2, ARMS = 3, ZONES = 4 };
 // The skin of the belly's front and of the breasts hangs on these bones of the body (ambient_femalebody / malebody), each
 // with its share of Belly Under / Chest Under: what the shape does to them is taken back by that much. Dresses have no
@@ -6018,6 +6131,7 @@ bool starts(const std::string& s, const char* p) { return s.compare(0, strlen(p)
 Fit defaultFit(const std::string& name) {
     const std::string k = kindOf(name);
     if (starts(k, "dress") || starts(k, "shirtdress")) return {0.f, 0.f, kUnderDefault, kUnderDefault, kDressButt, kDressHips, 0.f, 0.f};
+    if (k.find("robe") != std::string::npos || starts(k, "towel")) return {0.f, 0.f, kUnderDefault, kUnderDefault, kRobeButt, kRobeHips, 0.f, 0.f};  // (0.73.1: "jacketrobe" was a jacket)
     for (const char* p : {"pants", "shorts", "skirt"})
         if (starts(k, p)) return {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
     return {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
@@ -6065,7 +6179,7 @@ void loadFits() {
         else if (starts(e.first, "belly.")) g_fits[e.first.substr(6)].belly = ok;
         else if (starts(e.first, "under.")) g_fits[e.first.substr(6)].under = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "chest.")) g_fits[e.first.substr(6)].chest = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
-        else if (starts(e.first, "butt.")) g_fits[e.first.substr(5)].butt = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
+        else if (starts(e.first, "butt.")) g_fits[e.first.substr(5)].butt = std::isfinite(v) ? std::min(kButtMost, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "hips.")) g_fits[e.first.substr(5)].hips = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "love.")) g_fits[e.first.substr(5)].love = std::isfinite(v) ? std::min(100.f, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "arms.")) g_fits[e.first.substr(5)].arms = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
@@ -7682,7 +7796,7 @@ void tick(std::vector<Want> peds) {
             addFront(s, k, wornBy(pk.ped));
             bool loose = false;
             for (int l : {int(TOP), int(BOTTOM)})
-                for (const char* p : {"dress", "shirtdress", "skirt", "towel"}) loose = loose || starts(kindOf(d.owner[l]), p);
+                for (const char* p : {"dress", "shirtdress", "skirt", "towel", "jacketrobe", "robe"}) loose = loose || starts(kindOf(d.owner[l]), p);  // (0.73.1: robes too)
             k.whom = pk.who == JASON ? 0 : 1;
             lap(kSpan);
             addBobs(s, k, stagePhys(pk.who, pk.stage, &ShapeFile::chest), stagePhys(pk.who, pk.stage, &ShapeFile::butt), stageLimbs(pk.who, pk.stage), swingOf(s.obj, skels), loose, partOf(pk.stage));
@@ -8233,11 +8347,157 @@ void tick(void* u, double dt) {
     w = Win{};
 }
 
+// (0.73.0) Tools > Test Game Subtitles: ViceHook's own subtitle function (hudSubtitle, hudSubtitleClear, hudSubtitleCount; ViceHook 0.14.0 on),
+// looked up at run time so that an older ViceHook still loads the mod. A test only: speech lines still go through sayOver and drawSaid. The button
+// only asks; the steps run here, on the script thread, about 3 s apart, each written to the log with its handle and the count before and after.
+namespace subtest {
+using Sub = uint32_t (*)(const char*, int);
+using Clear = BOOL (*)(uint32_t);
+using Count = int (*)();
+std::atomic<bool> g_ask{false};
+Sub g_sub = nullptr;
+Clear g_clear = nullptr;
+Count g_count = nullptr;
+int g_step = -1;
+double g_at = 0;
+uint32_t g_last = 0;
+void onAsk(void*) { g_ask.store(true); }
+void tick() {
+    if (g_ask.exchange(false)) {
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        g_sub = vh ? reinterpret_cast<Sub>(GetProcAddress(vh, "hudSubtitle")) : nullptr;
+        g_clear = vh ? reinterpret_cast<Clear>(GetProcAddress(vh, "hudSubtitleClear")) : nullptr;
+        g_count = vh ? reinterpret_cast<Count>(GetProcAddress(vh, "hudSubtitleCount")) : nullptr;
+        if (!g_sub || !g_clear || !g_count) {
+            logf("subtitles: not in this ViceHook (%s%s%s%s): no test", vh ? "" : "ViceHook.dll not found; ", g_sub ? "" : "hudSubtitle missing ", g_clear ? "" : "hudSubtitleClear missing ", g_count ? "" : "hudSubtitleCount missing");
+            notifyf("Living Large: this ViceHook has no subtitle function: nothing to test");
+            g_step = -1;
+            return;
+        }
+        notifyf("Living Large: subtitle test: watch the bottom of the screen for about 15 s");
+        logf("subtitles: test asked for; the renderer has given out %d so far", g_count());
+        g_step = 0, g_at = g_now + 1.5;
+    }
+    if (g_step < 0 || g_now < g_at) return;
+    const int before = g_count();
+    switch (g_step) {
+        case 0: {
+            const uint32_t h = g_sub("Stranger: Test one. A plain line.", 3000);
+            logf("subtitles: A (plain, 3000 ms): handle %u, count %d -> %d", h, before, g_count());
+            g_step = 1, g_at = g_now + 3.0;
+            break;
+        }
+        case 1: {
+            const uint32_t h1 = g_sub("Stranger: Test two, the first.", 3000);
+            const int mid = g_count();
+            const uint32_t h2 = g_sub("Passer-by: Test two, the second.", 3000);
+            logf("subtitles: B (two straight after each other, 3000 ms each): handles %u and %u, count %d -> %d -> %d: look whether they stack, replace or queue", h1, h2, before, mid, g_count());
+            g_step = 2, g_at = g_now + 3.5;
+            break;
+        }
+        case 2: {
+            const uint32_t h = g_sub("Stranger: ~y~Test three~s~ with colour, and accents: a\xC3\xA7\xC3\xA3o, caf\xC3\xA9.", 3000);
+            logf("subtitles: C (~y~ colour code and accents, 3000 ms): handle %u, count %d -> %d", h, before, g_count());
+            g_step = 3, g_at = g_now + 3.0;
+            break;
+        }
+        case 3: {
+            g_last = g_sub("Stranger: Test four, cleared after one second.", 5000);
+            logf("subtitles: D (5000 ms, to be cleared after 1 s): handle %u, count %d -> %d", g_last, before, g_count());
+            g_step = 4, g_at = g_now + 1.0;
+            break;
+        }
+        default: {
+            const BOOL ok = g_last ? g_clear(g_last) : FALSE;
+            logf("subtitles: D cleared after 1 s: hudSubtitleClear(%u) says %d, count %d -> %d. Test over", g_last, int(ok), before, g_count());
+            g_step = -1, g_last = 0;
+            break;
+        }
+    }
+}
+}  // namespace subtest
+// (0.73.1) Tools > Test Game Notices: the game's own tip, toast and hint boxes (ViceHook's hudNotice and hudHint, looked up at run time), and the
+// colour codes this game's text knows (found in the game: its own "~HC_0x%08x~%s:~s~ %s" for a speaker's name), on subtitles, a hint and a toast.
+// Each step is lettered on screen and in the log ("notices:"); about 4 s apart, some 50 s in all. Only while the game is in play.
+namespace notest {
+using Notice = int (*)(int, const char*, float);
+using Hint = int (*)(const char*, const char*, float);
+using Status = int (*)(int);
+using HintClear = void (*)(int);
+std::atomic<bool> g_ask{false};
+Notice g_notice = nullptr;
+Hint g_hint = nullptr;
+Status g_status = nullptr;
+HintClear g_hintClear = nullptr;
+int g_step = -1, g_hintId = 0;
+double g_at = 0;
+void onAsk(void*) { g_ask.store(true); }
+void tick() {
+    if (g_ask.exchange(false)) {
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        g_notice = vh ? reinterpret_cast<Notice>(GetProcAddress(vh, "hudNotice")) : nullptr, g_hint = vh ? reinterpret_cast<Hint>(GetProcAddress(vh, "hudHint")) : nullptr;
+        g_status = vh ? reinterpret_cast<Status>(GetProcAddress(vh, "hudMessageStatus")) : nullptr, g_hintClear = vh ? reinterpret_cast<HintClear>(GetProcAddress(vh, "hudHintClear")) : nullptr;
+        if (!subtest::g_sub) subtest::g_sub = vh ? reinterpret_cast<subtest::Sub>(GetProcAddress(vh, "hudSubtitle")) : nullptr;
+        if (!g_notice || !g_hint || !g_status || !g_hintClear || !subtest::g_sub) {
+            logf("notices: not all in this ViceHook (notice %d, hint %d, status %d, hint clear %d, subtitle %d): no test", int(!!g_notice), int(!!g_hint), int(!!g_status), int(!!g_hintClear), int(!!subtest::g_sub));
+            notifyf("Living Large: this ViceHook lacks the game's notice functions: nothing to test");
+            g_step = -1;
+            return;
+        }
+        notifyf("Living Large: notice test: about 50 s. Each one is lettered; note which letters show, where, and in colour");
+        logf("notices: test asked for");
+        g_step = 0, g_at = g_now + 2.0;
+    }
+    if (g_step < 0 || g_now < g_at) return;
+    double next = 4.0;
+    switch (g_step) {
+        case 0: logf("notices: 1 (a tip, 6 s): id %d", g_notice(4, "Test 1: a tip from Living Large", 6.f)); break;
+        case 1: logf("notices: 2 (a toast, 5 s): id %d", g_notice(11, "Test 2: a toast from Living Large", 5.f)); break;
+        case 2: {
+            const int a = g_notice(11, "Test 3a: the first of two toasts", 5.f), b = g_notice(11, "Test 3b: the second of two toasts", 5.f);
+            logf("notices: 3 (two toasts straight after each other): ids %d and %d: look whether they stack, replace or queue", a, b);
+            next = 6.0;
+            break;
+        }
+        case 3:
+            g_hintId = g_hint("Living Large", "Test 4: a hint box with a title. A ripped outfit is mended once you change clothes.", 8.f);
+            logf("notices: 4 (a hint with a title, 8 s): id %d, status %d", g_hintId, g_hintId ? g_status(g_hintId) : -1);
+            next = 3.0;
+            break;
+        case 4: logf("notices: 4 after 3 s: status %d", g_hintId ? g_status(g_hintId) : -1), next = 6.0; break;
+        case 5: {
+            const int id = g_hint("Living Large", "Test 5: this hint goes away after one second.", 8.f);
+            logf("notices: 5 (a hint, cleared after 1 s): id %d", id);
+            g_hintId = id, next = 1.0;
+            break;
+        }
+        case 6: if (g_hintId) g_hintClear(g_hintId); logf("notices: 5 cleared"); next = 3.0; break;
+        case 7: logf("subtitles: colour A (~HC_0x96085f9c~ = COLOR_YELLOW's hash, the game's own form): handle %u", subtest::g_sub("~HC_0x96085f9c~Stranger:~s~ Colour test A, the game's own form.", 3500)); break;
+        case 8: logf("subtitles: colour B (~COLOR_YELLOW~): handle %u", subtest::g_sub("~COLOR_YELLOW~Stranger:~s~ Colour test B, by name.", 3500)); break;
+        case 9: logf("subtitles: colour C (~COLOR_ORANGE~): handle %u", subtest::g_sub("~COLOR_ORANGE~Stranger:~s~ Colour test C, orange by name.", 3500)); break;
+        case 10: logf("subtitles: colour D (<font color>): handle %u", subtest::g_sub("<font color='#FFD464'>Stranger:</font> Colour test D, a font tag.", 3500)); break;
+        case 11: logf("subtitles: E (~strike~, ~n~: does the box read codes at all?): handle %u", subtest::g_sub("Stranger: Test E, ~strike~struck through~strike~ and~n~a second line.", 3500)); break;
+        case 12:
+            logf("notices: 6 (colour A and B in a hint): id %d", g_hint("~HC_0x96085f9c~Living Large~s~", "Test 6: ~COLOR_YELLOW~a yellow word~s~ in a hint.", 7.f));
+            next = 5.0;
+            break;
+        case 13: logf("notices: 7 (colour A in a toast): id %d", g_notice(11, "~HC_0x96085f9c~Test 7:~s~ a toast with a yellow start.", 5.f)); break;
+        default: logf("notices: test over"); notifyf("Living Large: notice test over. Which letters showed, and which in colour?"); g_step = -1; return;
+    }
+    ++g_step, g_at = g_now + next;
+}
+}  // namespace notest
 void tickBody(void*, double dt) {
     g_tickThread = GetCurrentThreadId();
     menuTickOver();
     g_now += dt;
     const bool stands = stillTick();
+    cfit::bellyTypeTick(float(dt));  // (0.73.0)
+    {   // (0.73.0) what each feature did: every 10 minutes of play since the last line, every hour the session's totals
+        static double tenAt = 600.0, hourAt = 3600.0;
+        if (g_now >= tenAt) tenAt = g_now + 600.0, act::report("activity (10 min)", true);
+        if (g_now >= hourAt) hourAt = g_now + 3600.0, act::report("activity (session so far)", false);
+    }
     static double saveAt = 0;
     if (g_dirty && g_now >= saveAt) {
         saveState();
@@ -8248,8 +8508,12 @@ void tickBody(void*, double dt) {
         // speed above all) is let go once, first, instead of staying until Insert or a restart
         static bool offDone = false;
         if (g_fault && !offDone) offDone = true, fxOffGuarded();
+        if (subtest::g_step >= 0) subtest::g_step = -1, logf("subtitles: test stopped (the game is loading, or the mod is off)");
+        if (notest::g_step >= 0) notest::g_step = -1, logf("notices: test stopped (the game is loading, or the mod is off)");
         return;
     }
+    subtest::tick();  // (0.73.0) Tools > Test Game Subtitles: only while the game is in play
+    notest::tick();  // (0.73.1) Tools > Test Game Notices
     if (g_evLockInit) takeSaveEvents();
     if (!g_hookTried) {
         g_hookTried = true;
@@ -8570,7 +8834,7 @@ void onGarmentSize(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::size, 10
 void onGarmentBelly(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::belly, 15.f); }
 void onGarmentUnder(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::under, cfit::kUnderMost); }
 void onGarmentChest(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::chest, cfit::kUnderMost); }
-void onGarmentButt(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::butt, cfit::kUnderMost); }
+void onGarmentButt(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::butt, cfit::kButtMost); }
 void onGarmentHips(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::hips, cfit::kUnderMost); }
 void onGarmentLove(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::love, 100.f); }
 void onGarmentArms(void* u, float v) { setFit(slotIn(u), v, &cfit::Fit::arms, cfit::kUnderMost); }
@@ -8903,8 +9167,8 @@ void makeParts(int who) {
     whole(7, "fit.arm_gap", "Arm Gap With Muscle", "Room kept between an arm and the hip, butt and thigh, at Muscle Medium or higher. 0: they touch. Below 0: it may sink in. -11: never pushed.", int(kGapOff), 15, 1, "%d cm");
     whole(7, "fit.arm_gap_no_muscle", "Arm Gap Without Muscle", "The same at Muscle Low. -11: never pushed. Both need Arms Avoid Hips on.", int(kGapOff), 15, 1, "%d cm");
     whole(7, "physics.belly", "Belly Swing", "How far the belly swings. Needs Clothes Fit and Belly Physics on.", 0, int(kBellyMax), 1, "%d%%");
-    whole(7, "physics.belly_soft", "Belly Softness", "Higher: slower and softer.", 0, 100, 1, "%d%%");
-    whole(7, "physics.belly_rest", "Belly Settling", "Higher: it swings on for longer.", 0, 100, 1, "%d%%");
+    whole(7, "physics.belly_soft", "Belly Softness", "Higher: slower and softer. Belly Type (Body in Motion) goes on top of this.", 0, 100, 1, "%d%%");
+    whole(7, "physics.belly_rest", "Belly Settling", "Higher: it swings on for longer. Belly Type (Body in Motion) goes on top of this.", 0, 100, 1, "%d%%");
     whole(7, "physics.belly_weight", "Belly Weight", "How heavy the belly is: higher swings slower, further and for longer, more with every stage. 0: as light as before 0.31. Needs Belly Swing.", 0, 200, 5, "%d%%");
     whole(7, "physics.belly_momentum", "Belly Momentum", "How much the body's own movement throws it: setting off, stopping, turning, landing. 0: only the animation's bounce. Needs Belly Swing.", 0, 200, 5, "%d%%");
     whole(7, "physics.belly_gravity", "Belly Gravity", "How much it hangs towards the ground as the body bends or leans. 0: none. Needs Belly Swing.", 0, 200, 5, "%d%%");
@@ -9042,6 +9306,7 @@ DWORD cleanUp() {
     fx::saveMood();
     if (cfit::g_fitsDirty) cfit::saveFits();
     saveNow();
+    act::report("activity (session)", false);  // (0.73.0; written only while Kerosene is there: on Insert the log is gone already)
     g_hookTried = g_attrTried = false;
     return GetTickCount() - t0;
 }
@@ -9115,7 +9380,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.71.15");
+    snprintf(out->version, sizeof out->version, "0.73.2");
     return KEROSENE_OK;
 }
 
@@ -9228,7 +9493,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
         static const char* const kButt[] = {"Butt Under Top", "Butt Under Bottoms"};
         static const char* const kHips[] = {"Top Hips", "Bottoms Hips"};
         if (l != cfit::BRA) {
-            s.butt = api->add_float(c, clothes, kButt[l], "The same for the butt: its skin goes in while this is worn.", 0.f, 0.f, cfit::kUnderMost, 1.f, "-%.0f%%",
+            s.butt = api->add_float(c, clothes, kButt[l], "The same for the butt: its skin goes in while this is worn.", 0.f, 0.f, cfit::kButtMost, 1.f, "-%.0f%%",
                                     onGarmentButt, u);
             s.hips = api->add_float(c, clothes, kHips[l], "The garment itself smaller at the hips and butt: many dresses and pants puff out there at high stages.", 0.f, 0.f,
                                     cfit::kUnderMost, 1.f, "-%.0f%%", onGarmentHips, u);
@@ -9262,6 +9527,10 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                   kPast, 4, 0, onPast, nullptr);
     api->add_info(c, tools, "Past Max Now", "What Preview Past Max shows, and how many sliders reached the most the mod allows.", txtPast, nullptr);
     api->add_action(c, tools, "List What Is Drawn", "Writes every model on your body's skeleton and every piece worn to the log (ViceHook.log), to see how the game builds the body under these clothes.", onListDrawn, nullptr);
+    api->add_action(c, tools, "Test Game Subtitles", "A test of the game's own subtitles, through ViceHook: four short lines at the bottom of the screen over about 15 s, each written to the log. "
+                    "Not saved.", subtest::onAsk, nullptr);  // (0.73.0)
+    api->add_action(c, tools, "Test Game Notices", "A test of the game's own tip, toast and hint boxes, and of colour codes in subtitles, hints and toasts: 13 lettered steps over about 50 s, "
+                    "each written to the log. Note which ones show, where, and which in colour. Not saved.", notest::onAsk, nullptr);  // (0.73.1)
     api->add_action(c, tools, "Reload Settings Files", "Reads garments.ini, rooms.ini, effects.ini, foods.ini and the bodies (the folders presets and defaults) again, after a change by hand.", onReload, nullptr);
     life::makeTools(c, tools);
     menu::finish(c);
@@ -9272,7 +9541,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.71.15 started (data: %s)", dir);
+    logf("Living Large 0.73.2 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

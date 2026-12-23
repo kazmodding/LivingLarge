@@ -72,7 +72,6 @@ inline void llNativeInit(uint64_t id) { callcount::note(id); nativeInit(id); }
 #include <vector>
 #include <array>
 #include <atomic>
-#include <bitset>
 
 namespace {
 
@@ -5510,7 +5509,7 @@ void pose(uintptr_t skel) {
     }
     if (k->front.n) {
         float most = 0;
-        wrote = frontPose(k->front, k->join, joinWas, joinSeen, objectOf, localOf, g_frontMuch.load(std::memory_order_relaxed), k->played ? g_frontTest.load(std::memory_order_relaxed) : -1, &most) || wrote;
+        wrote = frontPose(k->front, k->join, joinWas, joinSeen, objectOf, localOf, g_frontMuch.load(std::memory_order_relaxed), -1, &most) || wrote;
         if (k->played && most > g_frontGo.load(std::memory_order_relaxed)) g_frontGo.store(most, std::memory_order_relaxed);
     }
     if (!quiet && L && k->played) {  // (0.71.0) arms and legs: gameplay only
@@ -8084,22 +8083,7 @@ bool fitDetails(int who, char* o, size_t n) {
 void editTick(int who);
 namespace cfit {
 // The played body's movement for the chest (Motion).
-// Tools > Find the Jacket's Edges: the five groups in turn.
-void edgesTick(bool there) {
-    static double from = 0;
-    static int at = -1;
-    static const char* const kWhat[cfit::kFrontTests] = {"between the breasts", "beside the middle, upper chest", "under the breasts", "upper belly", "the breasts"};
-    if (cfit::g_frontTestGo.exchange(false) && there) {
-        if (partFor(LUCIA, bodyStage(LUCIA)) <= 0) notifyf("Works from Chubby 1 on, as Lucia.");
-        else from = g_now, at = -1;
-    }
-    if (from <= 0) return;
-    const int now = there ? int((g_now - from) / 3.0) : cfit::kFrontTests;
-    if (now >= cfit::kFrontTests || now < 0) { from = 0, at = -1, cfit::g_frontTest = -1, notifyf("Done: which one took the edges along?"); return; }
-    if (now != at) at = now, cfit::g_frontTest = now, notifyf("%d of %d: %s", now + 1, cfit::kFrontTests, kWhat[now]), logf("jacket edges test: %d, %s", now + 1, kWhat[now]);
-}
 void motionTick(const Ped& me, bool there, float dt) {
-    edgesTick(there);
     static MotionSum sum;
     static Ped last;
     static double logAt = 0;
@@ -8189,6 +8173,7 @@ double g_frameMs[6] = {};
 uint64_t g_frameCalls[6] = {};
 bool g_frameParts = false;
 void tickBody(void*, double dt);
+bool fxOffGuarded();
 void tick(void* u, double dt) {
     struct Win { int frames = 0, parted = 0; double ms = 0, msMax = 0, partMs[6] = {}, partMax[6] = {}, at = -1; uint64_t calls = 0, callsMax = 0, partCalls[6] = {}, outside = 0; };
     static Win w;
@@ -8208,7 +8193,7 @@ void tick(void* u, double dt) {
         ++w.parted;
         for (int i = 0; i < 6; ++i) w.partMs[i] += g_frameMs[i], w.partMax[i] = std::max(w.partMax[i], g_frameMs[i]), w.partCalls[i] += g_frameCalls[i];
     }
-    const double span = g_now - w.at, every = reports < 30 ? 10.0 : 60.0;
+    const double span = g_now - w.at, every = reports < 30 ? 10.0 : reports < 60 ? 60.0 : 300.0;  // (0.71.13) after the first hour: every 5 minutes
     if (span < every || w.frames < 2) return;
     ++reports;
     const double f = double(w.frames);
@@ -8258,7 +8243,13 @@ void tickBody(void*, double dt) {
         saveState();
         saveAt = g_now + 2.0;
     }
-    if (!gameOk()) return;
+    if (!gameOk()) {
+        // (0.71.13) a fault switches the mod off for the session: what the effects hold on the character (a slowdown's top
+        // speed above all) is let go once, first, instead of staying until Insert or a restart
+        static bool offDone = false;
+        if (g_fault && !offDone) offDone = true, fxOffGuarded();
+        return;
+    }
     if (g_evLockInit) takeSaveEvents();
     if (!g_hookTried) {
         g_hookTried = true;
@@ -8492,7 +8483,7 @@ void txtStage(void*, char* o, uint32_t n) {
 }
 void txtDetail(void*, char* o, uint32_t n) {
     const State& s = g_st[menuWho()];
-    snprintf(o, n, "vanilla %s, extra %+d", s.vanilla < 0 ? "?" : kVanillaName[s.vanilla], s.extra);
+    snprintf(o, n, "the game's %s, %+d stage%s added", s.vanilla < 0 ? "?" : kVanillaName[s.vanilla], s.extra, std::abs(s.extra) == 1 ? "" : "s");
 }
 void txtSlot(void*, char* o, uint32_t n) {
     if (g_loadedSlot < 0) snprintf(o, n, "none loaded yet");
@@ -8502,12 +8493,14 @@ void txtSlot(void*, char* o, uint32_t n) {
 void onGain(void*) {
     State& s = g_st[menuWho()];
     if (s.vanilla < 0) return notifyf("The game's fat level isn't known yet");
-    if (stageOf(menuWho()) < kStages - 1) ++s.extra, g_dirty = true;
+    if (stageOf(menuWho()) >= kStages - 1) return notifyf("Living Large: already at Max");
+    ++s.extra, g_dirty = true;
 }
 void onLose(void*) {
     State& s = g_st[menuWho()];
     if (s.vanilla < 0) return notifyf("The game's fat level isn't known yet");
-    if (stageOf(menuWho()) > 0) --s.extra, g_dirty = true;
+    if (stageOf(menuWho()) <= 0) return notifyf("Living Large: already at the lightest stage");
+    --s.extra, g_dirty = true;
 }
 void onResetExtra(void*) { g_st[menuWho()].extra = 0, g_dirty = true; }
 void onEnabled(void*, int32_t v) { g_enabled = v != 0; }
@@ -8528,6 +8521,7 @@ void onNames(void*, int32_t v) {
     if (v && !g_namesOn && g_namesMissing) g_namesMissing = 0, g_txt.state = 0, g_dirty = true;  // turned on by hand: search again
     g_namesOn = v != 0;
 }
+KeroItem g_previewRow{};  // (0.71.13) so Turn Everything Off can show it off
 void onPreview(void*, int32_t v) { g_preview = v != 0; }
 void onListDrawn(void*) { cfit::g_listAsk = true, ++cfit::g_version, cfit::g_refreshAt = 0; notifyf("Living Large: what is drawn goes to the log"); }
 void onPast(void*, int32_t v) {
@@ -8991,16 +8985,26 @@ void onReload(void*) {
 void onEffectsOff(void*, const KeroEventV1*) {
     g_enabled = false;
     g_preview = false;
+    if (g_previewRow) g_api->item_set_toggle(C(), g_previewRow, 0);  // (0.71.13) the row said On meanwhile
 }
 
 // Everything of ours out of the game: no thread, hook or pointer of it leads here afterwards. Done once per run; how long
 // it took.
 bool g_running = false;
 // (0.50.6) the effects taken off in a guard of their own: a fault in them never skips the rest of the clean-up (hooks, saving)
-bool effectsOffGuarded() {
+bool fxOffGuarded() {  // (0.71.13) the effects' let-go in a guard of its own: a fault in the face can't skip it
     __try {
-        face::tick(true), fx::off();
+        fx::off();
         return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool effectsOffGuarded() {
+    const bool fx = fxOffGuarded();
+    __try {
+        face::tick(true);
+        return fx;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -9111,7 +9115,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.71.12");
+    snprintf(out->version, sizeof out->version, "0.71.13");
     return KEROSENE_OK;
 }
 
@@ -9138,11 +9142,11 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_info(c, page, "Character", "Whose body is shaped now.", txtWho, nullptr);
     api->add_info(c, page, "Fat", "The weight stage now (14 stages: Low, Medium 1-3, Chubby 1-4, High 1-5, Max).",
                   txtStage, nullptr);
-    api->add_info(c, page, "Levels", "The game's own fat level and the stages added on top of it.", txtDetail, nullptr);
+    api->add_info(c, page, "Levels", "The game's own fat level (Low, Medium, High or Max: the game's four, not the mod's stages) and how many stages the mod added on top.", txtDetail, nullptr);
     api->add_info(c, page, "Other Character", "The one you aren't playing: shown at its own stage when it is around.", txtOther, nullptr);
     api->add_info(c, page, "Save", "The save slot loaded: stages are kept per slot when the game saves.", txtSlot, nullptr);
-    api->add_info(c, page, "Game Record", "The fitness script's own record of each character (found in the background): its fat level and the "
-                  "change it will make tonight. From High on, a gain is taken as a stage and the game stays at High.", txtLive, nullptr);
+    api->add_info(c, page, "Game Record", "What the game's fitness script has on record for each character: its own level (Low, Medium, High or Max, the game's four, not the mod's "
+                  "stages) and the change it will make tonight. From the game's High on, tonight's gain becomes one more stage of the mod and the game stays at High. \"looking\": still being found.", txtLive, nullptr);
     const KeroItem en = api->add_toggle(c, page, "Enabled", "Off: the game's own body.", 1, onEnabled, nullptr);
     static const char* const kProfiles[] = {"Full", "Visual Only", "Static Body"};
     const KeroItem pr = api->add_list(c, page, "Mod Profile", "Full: everything on. Visual Only: the body still gains and loses with the weight, but none of the "
@@ -9203,7 +9207,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     fx::makeMood(c, page);
     fx::makeStatus(c, page);
     makePages(c, page);
-    api->add_info(c, page, "Clothes Fit Now", "How far clothes are moved off the body now (the furthest point), and the shoulder width added.", txtFit, nullptr);
+    api->add_info(c, page, "Clothes Fit Now", "What Clothes Fit does now: how far clothes stand off the body at the furthest point, how far the skin goes in under them, the shoulder width added and how far the arms are held out.", txtFit, nullptr);
     const KeroMenu clothes = api->menu_create(c, "Living Large Clothes");
     api->add_link(c, page, "Clothes Now Worn", "A size for each garment, remembered for it.", clothes);
     static const char* const kSlot[cfit::LAYERS] = {"Top, Dress or Skirt", "Bottoms", "Bra"};
@@ -9243,24 +9247,22 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_action(c, clothes, "Back to Defaults", "Forgets the sizes of what is worn now.", onGarmentReset, nullptr);
     api->add_link(c, page, "Tools", "Change the stage by hand, preview stages, reload settings files.", tools);
 
-    api->add_action(c, tools, "Tire Feet and Thighs", "To see Sore Feet and Back and Chafing without the long walk: both at 90 %.", [](void*) { for (auto& w : fx::g_tired) w.sore = w.chafe = 90.f; }, nullptr);
-    api->add_action(c, tools, "Rest Feet and Thighs", "Both back to nothing.", [](void*) { for (auto& w : fx::g_tired) w = fx::Tired{}; }, nullptr);
-    api->add_action(c, tools, "Find the Jacket's Edges", "Stand still in a jacket and look at its front: five parts of the chest move out in turn, 3 seconds each, named on screen. Tell which one takes the edges along.",
-                    [](void*) { cfit::g_frontTestGo = true; }, nullptr);
-    api->add_action(c, tools, "Gain One Stage", "One stage up now.", onGain, nullptr);
-    api->add_action(c, tools, "Lose One Stage", "One stage down now.", onLose, nullptr);
-    api->add_action(c, tools, "Back to the Game's Level", "Drops every added stage.", onResetExtra, nullptr);
-    api->add_toggle(c, tools, "Preview", "Show the stage below instead of the real one (nothing is saved).", 0, onPreview, nullptr);
+    api->add_action(c, tools, "Tire Feet and Thighs", "Sore feet and back, and chafed thighs, at 90 % at once, for both characters: to see Sore Feet and Back and Chafing without the long walk.", [](void*) { for (auto& w : fx::g_tired) w.sore = w.chafe = 90.f; }, nullptr);
+    api->add_action(c, tools, "Rest Feet and Thighs", "Sore feet and back, and chafed thighs, back to none at once, for both characters.", [](void*) { for (auto& w : fx::g_tired) w = fx::Tired{}; }, nullptr);
+    api->add_action(c, tools, "Gain One Stage", "The played character one stage heavier now, kept like a real gain. With Calories and Weight on, the scale goes to that stage's weight. Works with Hold This Size too.", onGain, nullptr);
+    api->add_action(c, tools, "Lose One Stage", "The played character one stage lighter now, kept. With Calories and Weight on, the scale goes with it.", onLose, nullptr);
+    api->add_action(c, tools, "Back to the Game's Level", "Takes off every stage the mod added: the played character goes back to the game's own level (Levels shows both). Kept. With Calories and Weight on, the scale goes back with it.", onResetExtra, nullptr);
+    g_previewRow = api->add_toggle(c, tools, "Preview", "The body shows the stage picked in Preview Stage instead of the real one. Only the look: the stage, the weight and the effects stay as they are, and nothing is saved. Preview Past Max goes over it. Off: the real body.", 0, onPreview, nullptr);
     static const char* names[kStages];
     for (int i = 0; i < kStages; ++i) names[i] = kStageName[i];
     api->add_list(c, tools, "Preview Stage", "The stage shown while Preview is on.", names, kStages, 0, onPreviewStage, nullptr);
     static const char* const kPast[] = {"Off", "+50%", "+100%", "+150%"};
-    api->add_list(c, tools, "Preview Past Max", "A test for Morbidly Obese: the body at Max and this much past it, nothing saved. Fat keeps growing the way the body at Max "
-                  "and Where Weight Goes send it; shapes grow at half the rate; where things sit and muscle stay; the face grows up to 30%, the swing 25%. Off: back.",
+    api->add_list(c, tools, "Preview Past Max", "The body at Max and this much bigger again, to see where more weight would go. Only the look, nothing saved; it goes over Preview. "
+                  "Fat grows the way Body Shapes and Where Weight Goes send it, the face up to 30 % more, the swing up to 25 %. Off: the real body.",
                   kPast, 4, 0, onPast, nullptr);
     api->add_info(c, tools, "Past Max Now", "What Preview Past Max shows, and how many sliders reached the most the mod allows.", txtPast, nullptr);
     api->add_action(c, tools, "List What Is Drawn", "Writes every model on your body's skeleton and every piece worn to the log (ViceHook.log), to see how the game builds the body under these clothes.", onListDrawn, nullptr);
-    api->add_action(c, tools, "Reload Settings Files", "Reads garments.ini, effects.ini and the bodies (the folders presets and defaults) again, after a change by hand.", onReload, nullptr);
+    api->add_action(c, tools, "Reload Settings Files", "Reads garments.ini, rooms.ini, effects.ini, foods.ini and the bodies (the folders presets and defaults) again, after a change by hand.", onReload, nullptr);
     life::makeTools(c, tools);
     menu::finish(c);
 
@@ -9270,7 +9272,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.71.12 started (data: %s)", dir);
+    logf("Living Large 0.71.13 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

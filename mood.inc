@@ -27,7 +27,7 @@ struct Kept {  // (kept in mood.ini, per character)
 struct Feels {
     double t = 0;
     float dt = 0, part = 0, deb = 0, full = 0.5f, breath = 0, sore = 0, tight = 0;  // breath: used, 0-100; tight: the clothes, 0-1
-    bool counts = false;                   // Weight and Calories is on: full is known
+    bool counts = false;                   // Calories and Weight is on: full is known
     bool burst = false;                    // this outfit has already lost a button or a seam (0.50.1): only once
     bool runs = false, winded = false, comfy = false, foot = false, special = false;
     bool home = false;                     // (0.67.0) at a home they slept in

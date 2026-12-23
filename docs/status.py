@@ -48,6 +48,7 @@ ITEMS = [  # (what players ask for, status)
     ("Phone hub", C),
     ("Tiring from standing", C),
     ("Restaurant food and a regulars' perk", C),
+    ("Belly type: firm and round, or soft and hanging", P),
     ("Actions in the game's own prompts", P),
     ("Photo mode poses", P),
     ("Shaping the body's own mesh", P),

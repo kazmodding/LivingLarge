@@ -534,7 +534,7 @@ void txtLastFood(void*, char* o, uint32_t n) {
 void txtCrave(void*, char* o, uint32_t n) {
     const Mood& m = g_mood;
     if (g_crave <= 0) snprintf(o, n, "off");
-    else if (!life::weighs()) snprintf(o, n, "needs Weight and Calories");
+    else if (!life::weighs()) snprintf(o, n, "needs Calories and Weight");
     else if (partOf(g_run.stage) <= 0) snprintf(o, n, "from Chubby 1 on");
     else if (m.craves(g_now)) snprintf(o, n, "%s, for %.0f minutes more", craving(keptNow()).c_str(), std::max(1.0, (m.craveUntil - g_now) / 60.0));
     else if (m.craveNext > g_now) snprintf(o, n, "the next in about %.0f minutes", std::max(1.0, std::ceil((m.craveNext - g_now) / 60.0)));
@@ -592,7 +592,7 @@ void makeMood(void* c, KeroMenu main) {
     }
     saved.push_back(g_api->add_int(c, page, "Food Prices", "All food and drink, in shops, at counters, machines and tables. 100%: the game's own prices, untouched.", food::g_price, 50, 1000, 25, "%d%%", [](void*, int32_t v) { food::g_price = std::max(50, std::min(1000, v)); }, nullptr));
     g_api->add_info(c, page, "Prices Now", "What stands in the game's price list at this moment.", food::txtPrices, nullptr);
-    saved.push_back(g_api->add_toggle(c, page, "Calories by Item", "Every food and drink has its own calories (foods.ini in the mod's folder: change them there). Off: by the game's own points, as before. Needs Weight and Calories.", 1, [](void*, int32_t v) { food::g_byItem = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Calories by Item", "Every food and drink has its own calories (foods.ini in the mod's folder: change them there). Off: by the game's own points, as before. Needs Calories and Weight.", 1, [](void*, int32_t v) { food::g_byItem = v != 0; }, nullptr));
     struct Dial { const char *label, *desc; int* v; int most; };
     auto dial = [&](const Dial& d) {
         saved.push_back(g_api->add_int(c, page, d.label, d.desc, *d.v, 0, d.most, 10, "%d%%", [](void* u, int32_t v) { *static_cast<int*>(u) = std::max(0, std::min(300, v)); }, d.v));
@@ -621,12 +621,12 @@ void makeMood(void* c, KeroMenu main) {
     for (int p = 0; p < 7; ++p) g_api->add_info(c, page, kPerk[p][0], kPerk[p][1], [](void* u, char* o, uint32_t n) { perk::txt(int(reinterpret_cast<intptr_t>(u)), o, n); }, reinterpret_cast<void*>(intptr_t(p + 1)));
     static const Dial kFeel[] = {
         {"Mood Shows", "Low: slumped, a little slower, breath comes back slower. High: upright, breath comes back faster. 0: off.", &g_moodBy, 200},
-        {"Cravings", "How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Weight and Calories. 0: off.", &g_crave, 200},
-        {"Crash Diet", "Far too little food for a day or more: weak, low and hungry; weight comes off slower and comes back faster. Needs Weight and Calories. 0: off.", &g_diet, 100},
+        {"Cravings", "How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Calories and Weight. 0: off.", &g_crave, 200},
+        {"Crash Diet", "Far too little food for a day or more: weak, low and hungry; weight comes off slower and comes back faster. Needs Calories and Weight. 0: off.", &g_diet, 100},
         {"Health Over Time", "Strain makes breath run out sooner and, after hard effort, the heart race. 0: off.", &g_health, 200},
         {"Bad Nights", "How much sleep matters: each night gets a quality (see Last Night). A good one helps the next day, a bad one drags it; both fade by evening. 0: off.", &g_sleepBy, 200},
         {"Stumbles", "Running on with hardly any breath left, they may miss a step. They never fall. 0: off.", &g_stumble, 200},
-        {"Tight Clothes", "Each outfit remembers the weight it was new at. Outgrown: less breath, a lower mood, and a button may pop. Needs Weight and Calories. 0: off.", &g_snug, 200},
+        {"Tight Clothes", "Each outfit remembers the weight it was new at. Outgrown: less breath, a lower mood, and a button may pop. Needs Calories and Weight. 0: off.", &g_snug, 200},
         {"Comfort Spots", "Sitting down on foot (benches, sofas, chairs) eases sore feet faster and lifts the mood. 0: off.", &g_comfort, 200},
         {"Body Sounds", "How loud: a growling stomach, hiccups, a burp, a sigh after a good meal, a button. 0: none.", &g_sounds, 100},
         {"Tight Seats", "Small, low cars pinch: a slower way in and out with a few heaves, creaking seats, hardly any rest while sitting in one. They get used to a model after some rides. Never in a fight or a chase. 0: off.", &g_tightBy, 200},
@@ -638,7 +638,7 @@ void makeMood(void* c, KeroMenu main) {
         {"Furniture Complains", "Benches, chairs and stools creak as they shift about, and sometimes one gives way: flimsy ones most, benches least. At home seats make no sound and never break. They can get up at any moment. 0: off.", &g_furnBy, 300},
         {"Pushing Through Crowds", "Whoever stands or walks in the way is pushed aside, and says so; a little slower for a moment. Never in a fight. 0: off.", &g_crowdBy, 200},
         {"Sticky Seats", "In the heat, after some time on a seat: the skin stays on it a moment longer as they get up, and peels off. 0: off.", &g_stickBy, 200},
-        {"Small Cars Under Weight", "Small cars lose some speed under a heavy driver, more uphill. 0: off.", &g_smallCars, 200},
+        {"Small Cars Under Weight", "Small cars lose some speed under a heavy driver, more uphill. Needs Movement on. 0: off.", &g_smallCars, 200},
         {"Gestures", "Standing still with empty hands: a hand on the belly, a pat after a meal, tugging the top down, a stretch. 100: about every half minute. 0: off.", &g_gest, 300},
         {"Arm Carriage", "Walking with wide hips: elbows a little bent, wrists lifted, the backs of the hands to the front. 0: the game's own arms.", &g_armCarry, 200},
         {"Gaze", "They look down when low, away from mean people, and at kind ones. 0: off.", &g_gaze, 200},
@@ -654,7 +654,7 @@ void makeMood(void* c, KeroMenu main) {
     };
     g_api->add_header(c, page, "How They Feel");
     for (const Dial& d : kFeel) dial(d);
-    saved.push_back(g_api->add_toggle(c, page, "Shade Cools", "In the shade or indoors the midday heat doesn't count.", 1, [](void*, int32_t v) { g_shadeOn = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Shade Cools", "In the shade or indoors the midday heat doesn't count. Needs Midday Heat on.", 1, [](void*, int32_t v) { g_shadeOn = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Hands Follow the Body", "Hands find the belly, hips, butt and back as they are now, whatever the size: palm, fingers and arm are laid on them.", 1, [](void*, int32_t v) { cfit::g_handsFit = v != 0; }, nullptr));
     g_api->add_info(c, page, "This Vehicle", "How little room it has, and how much of that they feel now.", txtSeat, nullptr);
     g_api->add_header(c, page, "Strangers");
@@ -664,19 +664,19 @@ void makeMood(void* c, KeroMenu main) {
     for (int w : {LUCIA, JASON}) {
         char label[48];
         snprintf(label, sizeof label, "%s: Where Weight Goes", whoName(w));
-        g_api->add_list(c, page, label, "From now on, what they gain shows there most: all of it after 20 kg, on top of Body Shapes. Evenly: as Body Shapes has it. Needs Weight and Calories.",
+        g_api->add_list(c, page, label, "From now on, what they gain shows there most: all of it after 20 kg, on top of Body Shapes. Evenly: as Body Shapes has it. Needs Calories and Weight.",
                         kWhere, 5, g_fig[moodWho(w)], onFigure, reinterpret_cast<void*>(intptr_t(w)));
     }
     dial({"Figure Strength", "How much of it. 0: off.", &g_figPct, 200});
     saved.push_back(g_api->add_toggle(c, page, "Gradual Change", "From Chubby 1 on the body grows and shrinks with the scale a little at a time, also between two sizes. Off: in steps, one size to the next. "
-                                      "Needs Weight and Calories.", 1, [](void*, int32_t v) { g_gradual = v != 0; }, nullptr));
+                                      "Needs Calories and Weight.", 1, [](void*, int32_t v) { g_gradual = v != 0; }, nullptr));
     {
         static const char* const kOn[] = {"Anything", "Drinks", "Snacks", "The Phone"};
         saved.push_back(g_api->add_list(c, page, "On the Belly", "What Belly as a Shelf puts there.", kOn, 4, g_shelfWhat, [](void*, int32_t v) { g_shelfWhat = std::max(0, std::min(3, v)); }, nullptr));
     }
     saved.push_back(g_api->add_int(c, page, "Shelf: Least Lean Back", "Belly as a Shelf only happens leaning back at least this far; sitting up, the hand takes it away. Turn on Show Lean Angle to find the number for a seat.", g_shelfLean, 0, 45, 1, "%d deg", [](void*, int32_t v) { g_shelfLean = std::max(0, std::min(45, v)); }, nullptr));
     g_api->add_toggle(c, page, "Show Lean Angle", "For finding the right angle: how far they lean back now, at the top of the screen. Not saved.", 0, [](void*, int32_t v) { g_leanShown = v != 0; }, nullptr);
-    saved.push_back(g_api->add_toggle(c, page, "Burps", "One after eating a lot; the next only after the stomach has emptied a good part and they eat a lot again. How loud: Body Sounds. Needs Weight and Calories.", 1, [](void*, int32_t v) { g_burps = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Burps", "One after eating a lot; the next only after the stomach has emptied a good part and they eat a lot again. How loud: Body Sounds. Needs Calories and Weight.", 1, [](void*, int32_t v) { g_burps = v != 0; }, nullptr));
     saved.push_back(g_api->add_list(c, page, "Seats That Break", "Which seats Furniture Complains may break, outside the home. Never anything else.", kBreakable, 3, g_breaks, [](void*, int32_t v) { g_breaks = std::max(0, std::min(2, v)); }, nullptr));
     g_api->add_info(c, page, "Home", "Seats at home make no sound and never break. A home is learnt when they sleep there. Until one is known, that goes for every seat indoors.", txtHome, nullptr);
     g_api->add_action(c, page, "This Is Home", "Stand in their home: from now on no seat within 25 metres breaks.", [](void*) { g_homeAsk = true; }, nullptr);
@@ -685,19 +685,25 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_action(c, page, "Burp Now", "The sound and the mouth.", [](void*) { burpNow(); }, nullptr);
     g_api->add_action(c, page, "Good News", "Mood up by 20.", [](void*) { Mood::add(keptNow(), 20.f); }, nullptr);
     g_api->add_action(c, page, "Bad News", "Mood down by 20.", [](void*) { Mood::add(keptNow(), -20.f); }, nullptr);
-    g_api->add_action(c, page, "Hear the Sounds", "Each press the next one.", [](void*) { static int i = 0; hear(Noise(i++ % NOISES)); }, nullptr);
-    g_api->add_action(c, page, "Somebody Speaks Now", "The nearest person within 15 metres says something: a joke, the next time something kind.", [](void*) { g_speakNow = g_now; }, nullptr);
+    g_api->add_action(c, page, "Hear the Sounds", "One of the mod's body sounds each press, in turn. How loud: Body Sounds (0: none).", [](void*) { static int i = 0; hear(Noise(i++ % NOISES)); }, nullptr);
+    g_api->add_action(c, page, "Somebody Speaks Now", "The nearest person within 15 metres says something: a joke, the next time something kind.", [](void*) { if (tryable()) g_speakNow = g_now; }, nullptr);
     static const char* const kTry[5] = {"Hand on the Belly", "Pat the Belly", "Tug the Top Down", "Stretch", "Both Hands on the Belly"};
+    static const char* const kTryHelp[5] = {  // (0.71.13) what each one does
+        "A hand comes to rest on the belly. Close the menu and stand still with empty hands.",
+        "A pat on the belly, as after a meal. Close the menu and stand still with empty hands.",
+        "Both hands tug the top down. Close the menu and stand still with empty hands.",
+        "Hands to the back and a stretch. Close the menu and stand still with empty hands.",
+        "One hand under the belly and one over it. Close the menu and stand still with empty hands."};
     for (int i = 0; i < 5; ++i)
-        g_api->add_action(c, page, kTry[i], "Stand still with empty hands.", [](void* u) { g_pickWhat = int(reinterpret_cast<intptr_t>(u)), g_pickNow = g_now; }, reinterpret_cast<void*>(intptr_t(i < 4 ? i + 1 : int(arms::UNDER))));
-    g_api->add_action(c, page, "Something on the Belly", "Sit down first, with empty hands: a bench, a chair, or a car (its driver: standing still).", [](void*) { g_shelfNow = g_now; }, nullptr);
+        g_api->add_action(c, page, kTry[i], kTryHelp[i], [](void* u) { if (tryable()) g_pickWhat = int(reinterpret_cast<intptr_t>(u)), g_pickNow = g_now; }, reinterpret_cast<void*>(intptr_t(i < 4 ? i + 1 : int(arms::UNDER))));
+    g_api->add_action(c, page, "Something on the Belly", "A drink, a snack or the phone comes to stand on the belly, as Belly as a Shelf does. Sit first with empty hands: on a bench or a chair, or in a car (at the wheel: only while it stands still).", [](void*) { if (tryable()) g_shelfNow = g_now; }, nullptr);
     static const char* const kQuakes[3] = {"Laugh", "Cough", "A Fright"};
-    for (int i = 0; i < 3; ++i) g_api->add_action(c, page, kQuakes[i], "The belly shakes with it.", [](void* u) { g_quakeWhat = int(reinterpret_cast<intptr_t>(u)), g_quakeAsk = g_now; }, reinterpret_cast<void*>(intptr_t(i + 1)));
-    g_api->add_action(c, page, "The Chair Gives Way", "Sit down first (on foot: a bench, a chair). They end up on the ground; a step and they get up.", [](void*) { g_chairAsk = g_now; }, nullptr);
-    g_api->add_action(c, page, "Crave Now", "The next craving, at once.", [](void*) { g_mood.craveUntil = -1, g_mood.craveNext = g_now; }, nullptr);
-    g_api->add_action(c, page, "Hiccup Now", "One hiccup: the sound, the head and the jaw (0.50.3).", [](void*) { hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6)); }, nullptr);
+    for (int i = 0; i < 3; ++i) g_api->add_action(c, page, kQuakes[i], "The belly shakes as it does with one; no sound. From Chubby 1, not in the water. How much: Laughs and Coughs (0: nothing).", [](void* u) { if (tryable()) g_quakeWhat = int(reinterpret_cast<intptr_t>(u)), g_quakeAsk = g_now; }, reinterpret_cast<void*>(intptr_t(i + 1)));
+    g_api->add_action(c, page, "The Chair Gives Way", "Sit down first (on foot: a bench, a chair). They end up on the ground; a step and they get up.", [](void*) { if (tryable()) g_chairAsk = g_now; }, nullptr);
+    g_api->add_action(c, page, "Crave Now", "A craving starts at once. Needs Cravings above 0 and Calories and Weight on, from Chubby 1, with the stomach under 70 % full.", [](void*) { if (tryable()) g_mood.craveUntil = -1, g_mood.craveNext = g_now; }, nullptr);
+    g_api->add_action(c, page, "Hiccup Now", "One hiccup: the sound, the head and the jaw. How loud: Body Sounds (0: no sound).", [](void*) { hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6)); }, nullptr);
     g_api->add_action(c, page, "Pop a Button", "What a burst seam or button does to the clothes worn now; other clothes are whole again.", [](void*) { hear(RIP), gape(); }, nullptr);
-    g_api->add_action(c, page, "Stumble Now", "While walking.", [](void*) { g_mood.tripAt = g_now; }, nullptr);
+    g_api->add_action(c, page, "Stumble Now", "A missed step: the body pitches forward for a moment; they never fall. On foot, from Chubby 1. Close the menu and walk.", [](void*) { if (tryable()) g_mood.tripAt = g_now; }, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }
 

@@ -119,7 +119,7 @@ void writeDefaultCfg() {
     if (!f) return;
     f << "# Living Large effects: how the weight changes the way the character moves. Each number is the effect at Max;\n"
          "# from Chubby 1 on every stage adds a tenth of it (the game's own four levels change nothing). Switches: the\n"
-         "# addon's Effects page. After a change by hand: Tools > Reload Settings Files. Delete this file for the defaults.\n"
+         "# addon's Movement and Strength page. After a change by hand: Tools > Reload Settings Files. Delete this file for the defaults.\n"
          "# Stages, where a row takes one: 4 Chubby 1, 5 Chubby 2, 6 Chubby 3, 7 Chubby 4, 8 High 1 .. 12 High 5, 13 Max.\n"
          "version=" HW_TEXT(HW_CFG_VERSION) "\n"
          "\n# -- Movement --\n"
@@ -371,6 +371,11 @@ float strengthK(int who) {
     return g_strength / 100.f * g_charStrength[w] / 100.f * g_cfg.diff[std::max(0, std::min(2, g_diff[w]))];
 }
 int g_testStage = -1;      // -1: the real stage
+bool tryable() {  // (0.71.13) Tools > Try: done by the effects' tick, so say why nothing happens
+    if (g_on && g_enabled && !g_profile) return true;
+    notifyf("Living Large: needs Effects on (Movement and Strength) and Mod Profile Full");
+    return false;
+}
 
 // ---- state ----------------------------------------------------------------------------------------------------------
 struct Run {
@@ -405,6 +410,7 @@ struct Run {
     float sweat = 0;
     bool sweatSet = false, rateSet = false, blendSet = false, staminaSet = false, regenSet = false, underSet = false;
     float blendCap = 3.f;  // (0.71.11) the top speed we hold while blendSet
+    float blendTheirs = 0.f;  // (0.71.13) a limit someone else held as ours started (given back as ours ends); 0: none
     int ragdoll = 0;
     int lastHp = -1;
     bool inAir = false, haveZ = false;
@@ -607,47 +613,81 @@ bool g_runAnywhere = true;
 using cfit::topSpeedOf;
 using cfit::topSpeedText;
 bool g_topSaid = false;  // the game's own limit over ours already logged for this hold
+double g_topOffAt = -1;  // (0.71.13) since when the game's limit has read off ours during a hold; -1: it hasn't
 void holdTop(Run& r, const Ped& me, float cap) {
+    if (r.blendTheirs > 0) cap = std::min(cap, r.blendTheirs);  // (0.71.13) never above a limit someone else holds
     if (r.blendSet && std::fabs(r.blendCap - cap) < 0.001f) {
-        // held already: nothing to call. Only say if the game wrote a limit of its own over ours meanwhile (read only, twice a second)
+        // held already. Twice a second (read only): if the game wrote a limit of its own over ours, or took our mark off,
+        // for more than about a second, ours goes in again (0.71.13: while our mark is on, the game's reset that would
+        // clear its own 1.25 waits, so that 1.25 stayed until the spell ended: no running for up to 2 minutes)
         static double look = 0;
-        if (!g_topSaid && g_now >= look) {
+        if (g_now >= look) {
             look = g_now + 0.5;
             float lim = 0;
             bool held = false;
-            if (topSpeedOf(me, lim, held) && std::fabs(lim - cap) > 0.01f) {
-                g_topSaid = true;
-                static int told = 0;
-                if (told++ < 40) logf("top speed: the game wrote %.2f over ours (%.1f) while we hold it (mark %s)", lim, cap, held ? "on" : "OFF");
-            }
+            if (topSpeedOf(me, lim, held) && (std::fabs(lim - cap) > 0.01f || !held)) {
+                if (!g_topSaid) {
+                    g_topSaid = true;
+                    static int told = 0;
+                    if (told++ < 40) logf("top speed: the game wrote %.2f over ours (%.1f) while we hold it (mark %s)", lim, cap, held ? "on" : "OFF");
+                }
+                if (g_topOffAt < 0) g_topOffAt = g_now;
+                else if (g_now - g_topOffAt > 1.0) {
+                    PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, cap);
+                    g_topOffAt = -1, g_topSaid = false;
+                    static int told = 0;
+                    if (told++ < 40) logf("top speed: ours (%.1f) put back over the game's %.2f", cap, lim);
+                }
+            } else g_topOffAt = -1;
         }
         return;
     }
     const bool had = r.blendSet;
+    if (!had) {  // (0.71.13) a limit a game script already holds as ours starts: kept, and given back as ours ends
+        float lim = 0;
+        bool held = false;
+        r.blendTheirs = topSpeedOf(me, lim, held) && held && lim > 0.f && lim < 2.999f ? lim : 0.f;
+        if (r.blendTheirs > 0) {
+            cap = std::min(cap, r.blendTheirs);
+            static int told = 0;
+            if (told++ < 20) logf("top speed: the game already holds %.2f: kept, ours goes no higher", lim);
+        }
+    }
+    g_topOffAt = -1;
     PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, cap);
     r.blendSet = true, r.blendCap = cap, g_topSaid = false;
     static int told = 0;
     if (told++ < 60) logf("top speed: ours held at %.1f%s", cap, had ? " (changed)" : "");
 }
 void letGoTop(Run& r, const Ped& me, const char* why) {
-    PED::_0x213B0A1D34B279B2(me);
+    char was[40];
+    topSpeedText(me, was, sizeof was);  // (0.71.13) read before: whose limit it was shows in the log
+    const bool theirs = r.blendSet && r.blendTheirs > 0;
+    if (theirs) PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, r.blendTheirs);  // (0.71.13) theirs back, held as they had it
+    else PED::_0x213B0A1D34B279B2(me);
     static int told = 0;
     if (told++ < 60) {
-        char now[40], ours[16];
+        char ours[16];
         if (r.blendSet) snprintf(ours, sizeof ours, "%.1f", r.blendCap);
         else snprintf(ours, sizeof ours, "not held");
-        logf("top speed: let go (%s; ours was %s); the game's limit %s, its own from the next frame", why, ours, topSpeedText(me, now, sizeof now));
+        if (theirs) logf("top speed: let go (%s; ours was %s); the game's limit was %s: its own %.2f held again", why, ours, was, r.blendTheirs);
+        else logf("top speed: let go (%s; ours was %s); the game's limit was %s, its own from the next frame", why, ours, was);
     }
-    r.blendSet = false, r.blendCap = 3.f, g_topSaid = false;
+    r.blendSet = false, r.blendCap = 3.f, r.blendTheirs = 0.f, g_topSaid = false, g_topOffAt = -1;
 }
 // Once for each character after the mod starts, switched on or off: a mark left by 0.71.10 or older is taken off, so the
 // game's own reset works again without closing the game. (A game script holding a limit at that moment would lose it.)
 void repairTop(const Ped& me) {
-    static Ped seen[4];
+    // (0.71.13) the last 8 seen, in turn: up to 0.71.12 only the first 4 were kept, and from a 5th character handle (save
+    // loads, deaths) this ran every frame: a log line a frame, and our own slowdown let go the frame after it was set
+    static Ped seen[8];
     static int n = 0;
-    for (int i = 0; i < n; ++i)
+    for (int i = 0; i < std::min(n, 8); ++i)
         if (seen[i] == me) return;
-    if (n < 4) seen[n++] = me;
+    seen[n++ % 8] = me;
+    if (g_run.blendSet && g_run.ped == me) return;  // ours: never undone here
+    static int told = 0;
+    if (told++ >= 20) return;  // the log and the repair: at most 20 characters a run
     float lim = 0;
     bool held = false;
     const bool read = topSpeedOf(me, lim, held);
@@ -661,6 +701,7 @@ void repairTop(const Ped& me) {
     else logf("top speed: can't be read here; let go anyway");
 }
 void release(Run& r) {
+    if (r.blendSet && alive(r.ped)) letGoTop(r, r.ped, "the mod let go of the character");  // (0.71.13) first: nothing before it can skip it
     moveOver();
     cfit::g_leanSide.store(0.f), cfit::g_leanFwd.store(0.f), cfit::g_easeLag.store(0.f);
     cfit::g_breathAmt.store(0.f), cfit::g_chestAmt.store(0.f), cfit::g_waddle.store(0.f), cfit::g_posture.store(0.f), cfit::g_onSpot.store(0.f), cfit::g_tiredStand.store(0.f);
@@ -668,7 +709,6 @@ void release(Run& r) {
     cfit::g_hangAmt.store(0.f), cfit::g_deskAt.store(9.f), capsuleOff(r.ped);
     if (here) {
         if (r.rateSet) PED::SET_PED_MOVE_RATE_OVERRIDE(r.ped, 1.0f);
-        if (r.blendSet) letGoTop(r, r.ped, "the mod let go of the character");
         if (r.staminaSet) PED::_SET_STAMINA_DEPLETION_MULTIPLIER(r.ped, 1.0f), PED::_SET_STAMINA_RECHARGE_MULTIPLIER(r.ped, 1.0f);
         if (r.underSet) PED::SET_PED_MAX_TIME_UNDERWATER(r.ped, g_cfg.underBase);
         if (r.sweatSet) PED::SET_PED_SWEAT(r.ped, 0.f);
@@ -991,63 +1031,6 @@ void drawBar() {
 #include "people.inc"
 #include "body.inc"
 void moveOver() { g_move = Move{}, g_mood.ahead = 0, g_line[0] = g_line[1] = Said{}, g_squeeze = Squeeze{}, handsOff(), cfit::g_sitAmt.store(0.f), cfit::g_lapAmt.store(0.f), cfit::g_giveAmt.store(0.f), cfit::g_sideAmt.store(0.f), cfit::g_chestOn.store(0.f), cfit::g_armChest.store(0.f), cfit::g_legsAmt.store(0.f), cfit::g_wallAmt.store(0.f), cfit::g_backAmt.store(0.f), cfit::g_lieAmt.store(0.f), cfit::g_wheelAmt.store(0.f), cfit::g_peopleAmt.store(0.f), cfit::g_foldAmt.store(0.f), cfit::g_fullFirm.store(0.f), cfit::g_rockSide.store(0.f), cfit::g_rockFwd.store(0.f), cfit::g_stance.store(0.f); }
-// (0.69.2) Why running stops with a gun out: read-only, and on whether the mod is on or off. Each press of the run key on foot takes
-// the game's ped flags (0-499) and active tasks (0-599); 1.5 s later it says whether they run. A press that runs is kept; a press that
-// doesn't lists what differs from the last one that did. Nothing here changes anything in the game.
-void runProbe(const Ped& me) {
-    struct Snap { std::bitset<500> flag; std::bitset<600> task; double at = -1; int no = 0; uint32_t weapon = 0; bool armed = false, aim = false, act = false, duck = false, strafe = false, on = false, padOk = false, sprintCtl = false; float stick = 0, pad = 0; };
-    static Snap good, now;
-    static bool had = false, was = false, told = false;
-    static int no = 0, lines = 0;
-    if (!alive(me) || lines >= 250) return;
-    const bool down = runPressed(), foot = !PED::IS_PED_IN_ANY_VEHICLE(me, TRUE, FALSE, FALSE);
-    const bool runs = TASK::IS_PED_RUNNING(me) != FALSE || TASK::IS_PED_SPRINTING(me) != FALSE;
-    if (down && !was && foot && !runs && now.at < 0) {
-        if (!told) told = true, logf("run probe: reading the game's flags and tasks on each run press (0.69.5)");
-        now = Snap{};
-        now.at = g_now, now.no = ++no, now.on = g_enabled;
-        for (int i = 0; i < 500; ++i) now.flag[i] = PED::GET_PED_CONFIG_FLAG(me, i) != FALSE;
-        for (int i = 0; i < 600; ++i) now.task[i] = TASK::GET_IS_TASK_ACTIVE(me, i) != FALSE;
-        alignas(16) uint64_t w[2] = {};
-        WEAPON::GET_CURRENT_PED_WEAPON(me, reinterpret_cast<Any>(w), 0, TRUE);
-        now.weapon = uint32_t(w[0]);
-        now.armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, now.aim = PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) != FALSE;
-        now.act = PED::IS_PED_USING_ACTION_MODE(me) != FALSE, now.duck = PED::IS_PED_DUCKING(me) != FALSE, now.strafe = TASK::IS_PED_STRAFING(me) != FALSE;
-    }
-    was = down;
-    if (now.at < 0) return;
-    {   // (0.69.5) how far the stick is pushed: as the game reads it, and as the pad itself is (if it can be read)
-        const float lr = ctl("INPUT_MOVE_LR"), ud = ctl("INPUT_MOVE_UD");
-        now.stick = std::max(now.stick, std::sqrt(lr * lr + ud * ud));
-        VhPad pad;
-        if (getPadState(&pad)) {
-            const float x = pad.thumbLX / 32767.f, y = pad.thumbLY / 32767.f, m = std::sqrt(x * x + y * y);
-            if (m > 0.02f) now.padOk = true;
-            now.pad = std::max(now.pad, m);
-        }
-        now.sprintCtl = now.sprintCtl || pressed("INPUT_SPRINT");
-    }
-    if (!(runs || g_now - now.at > 1.5)) return;
-    auto list = [](const auto& a, const auto& b, char* o, size_t n) {  // set in a, not in b
-        size_t k = 0; o[0] = 0;
-        for (size_t i = 0; i < a.size() && k + 8 < n; ++i) if (a[i] && !b[i]) k += snprintf(o + k, n - k, " %d", int(i));
-        if (!k) snprintf(o, n, " -");
-    };
-    char fOn[400], fOff[400], tOn[400], tOff[400], padTxt[48];
-    if (now.padOk) snprintf(padTxt, sizeof padTxt, "%.2f on the pad", now.pad);
-    else snprintf(padTxt, sizeof padTxt, "the pad not readable");
-    if (had) list(now.flag, good.flag, fOn, sizeof fOn), list(good.flag, now.flag, fOff, sizeof fOff), list(now.task, good.task, tOn, sizeof tOn), list(good.task, now.task, tOff, sizeof tOff);
-    else snprintf(fOn, 4, " ?"), snprintf(fOff, 4, " ?"), snprintf(tOn, 4, " ?"), snprintf(tOff, 4, " ?");
-    char top[40];  // (0.71.11) the game's top-speed limit and its held mark
-    topSpeedText(me, top, sizeof top);
-    ++lines, logf("run probe %d (mod %s): %s after %.1f s; top speed %s; weapon %08X, armed %d, aiming %d, action mode %d, ducking %d, strafing %d, walking %d, stick %s, "
-                  "wanted %.1f; stick %.2f as the game reads it, %s; the game's sprint control %s; against press %d that ran: flags on%s, off%s; tasks on%s, off%s", now.no, now.on ? "on" : "off", runs ? "runs" : "STILL WALKS",
-                  g_now - now.at, top, now.weapon, now.armed, now.aim, now.act, now.duck, now.strafe, int(TASK::IS_PED_WALKING(me) != FALSE), stickPushed() ? "pushed" : "not pushed",
-                  TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO(me), now.stick, padTxt, now.sprintCtl ? "seen" : "not seen", had ? good.no : 0, fOn, fOff, tOn, tOff);
-    if (runs) good = now, had = true;
-    now.at = -1;
-}
-
 // (0.69.3) Square (the pad's X) with someone within 3 m: whether a hit came of it, and how things were. Read-only, mod on or off.
 void meleeProbe(const Ped& me) {
     struct Hit { double at = -1; int no = 0; float dist = 9; bool foe = false, armed = false, aim = false, act = false, on = false, inMelee = false; int catchSt = 0; float st = 0, stMax = 0; uint32_t weapon = 0; };
@@ -1088,7 +1071,7 @@ void meleeProbe(const Ped& me) {
 }
 
 void tick(const Ped& me, int who, double dtd) {
-    if (!g_profile && who >= 0) runProbe(me), meleeProbe(me);
+    if (!g_profile && who >= 0) meleeProbe(me);  // (0.71.13) the run probe is retired: the cause was found in 0.71.11
     if (who >= 0 && alive(me)) repairTop(me);  // (0.71.11) mod on or off: it only undoes what older versions left
     if (!g_on || !g_enabled || g_profile || who < 0 || !alive(me)) return off();
     const int s = g_testStage >= 0 ? g_testStage : stageOf(who);
@@ -1684,7 +1667,7 @@ void tick(const Ped& me, int who, double dtd) {
             PED::_SET_STAMINA_DEPLETION_MULTIPLIER(me, 1.0f), PED::_SET_STAMINA_RECHARGE_MULTIPLIER(me, 1.0f);
             r.staminaSet = false;
         }
-        if (on(HEALTH) && deb > 0) PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(player, std::max(0.f, 1.f - g_cfg.regenLoss * deb)), r.regenSet = true;
+        if (on(HEALTH) && deb > 0) PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(player, std::max(0.1f, 1.f - g_cfg.regenLoss * deb)  /* (0.71.13) a floor: at 0 health never came back */), r.regenSet = true;
         else if (r.regenSet) PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(player, 1.0f), r.regenSet = false;
         if (on(SWIM) && deb > 0) PED::SET_PED_MAX_TIME_UNDERWATER(me, g_cfg.underBase * std::max(0.1f, 1.f - g_cfg.underLoss * deb)), r.underSet = true;
         else if (r.underSet) PED::SET_PED_MAX_TIME_UNDERWATER(me, g_cfg.underBase), r.underSet = false;
@@ -2413,7 +2396,7 @@ std::string summary(int s) {
     if (deb <= 0 && buf <= 0) return "No effects at this stage.";
     std::string t;
     char b[96];
-    if (on(MOVE)) snprintf(b, sizeof b, "Run -%s. ", pctText(g_cfg.sprintSlow * deb).c_str()), t += b;
+    if (on(MOVE)) snprintf(b, sizeof b, "Run -%s. ", pctText(std::min(0.75f, g_cfg.sprintSlow * deb)).c_str()), t += b;
     if (on(STAMINA)) {
         const float sprintFor = g_cfg.sprintChubby / (1.f + deb * (g_cfg.sprintChubby / g_cfg.sprintMax - 1.f));
         snprintf(b, sizeof b, "Stamina x%.1f, %.0f s of sprint. ", 1.f + g_cfg.drain * deb, sprintFor), t += b;
@@ -2493,11 +2476,11 @@ void makePage(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Game Stamina", "The game's own stamina, kept as one meter with Breath: whichever runs out first empties the other.", txtStamina, nullptr);
     g_api->add_info(c, page, "At This Stage", "The main numbers at the stage now.", txtSummary, nullptr);
     std::vector<KeroItem> saved;
-    saved.push_back(g_api->add_toggle(c, page, "Effects", "Off: the character moves as in the game at every stage.", g_on ? 1 : 0, onOn, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Strength", "All effects, percent of what effects.ini gives.", g_strength, 0, 200, 10, "%d%%", onStrength, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Run in Walk-Only Places", "The game only walks in some places (inside buildings, shops, restricted zones). On: pressing run lifts that until 20 s after the last press, as Kerosene 0.14's Sprint Indoors does (without its indoor speed).",
+    saved.push_back(g_api->add_toggle(c, page, "Effects", "Off: none of this page, and none of the moving body the weight brings elsewhere either: belly and chest breathing, waddle and posture, gestures and gaze, skin sounds, catching breath, mood and strangers, furniture, crowds and vehicle dips, the belly as a shelf. The body's size and the clothes fit stay. Only with Mod Profile Full.", g_on ? 1 : 0, onOn, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Strength", "Percent, for both characters, of the slowdowns and buffs effects.ini gives. Each character's Difficulty and Strength below are multiplied with it. Not for Small Cars and Motorcycles Under Weight, which have their own.", g_strength, 0, 200, 10, "%d%%", onStrength, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Run in Walk-Only Places", "Some places only let them walk: inside buildings, shops, some closed-off areas. On: pressing run there lets them run, until 20 s after the last press. Off: the game decides. Kerosene's Sprint Indoors (0.14 and later) does much the same: one of the two is enough. Needs Effects on.",
                                       g_runAnywhere ? 1 : 0, [](void*, int32_t v) { g_runAnywhere = v != 0; }, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Conditioning Eases Debuffs", "The fitter (Lifestyle > Conditioning, 0-100), the smaller the debuffs and the larger "
+    saved.push_back(g_api->add_toggle(c, page, "Conditioning Eases Debuffs", "The fitter (Goals and Journal > Conditioning, 0-100), the smaller the debuffs and the larger "
                                       "the buffs: at 100, debuffs -40 % and buffs +25 %.", g_condOn ? 1 : 0, onCond, nullptr));
     g_api->add_header(c, page, "Profiles");
     static const char* const kDiff[] = {"Casual", "Realistic", "Hardcore"};
@@ -2518,17 +2501,17 @@ void makePage(void* c, KeroMenu main) {
         {STAMINA, "Stamina and Breath", "Stamina drains faster and refills slower; out of breath sooner, then no sprinting for a while (a walk first from High 1)."},
         {CLIMB, "Climbing and Falls", "Jumps, climbs, vaults and ladders slower, down to a crawl at Max, and they cost breath; tall walls out of reach from High 1 (fences and ledges still work); hard landings hurt from lower and leave you limping."},
         {SWIM, "Swimming", "Slower in the water, and a shorter breath underwater."},
-        {HEALTH, "Health", "Health refills slower. Buff: damage resistance, part of each hit taken back (30 % at Max)."},
+        {HEALTH, "Health", "Two sides in one switch. Harder: health refills slower, half as fast at Max (never under a tenth). Stronger: part of each hit taken back, 30 % at Max. Off: neither."},
         {CAMERA, "Camera Effects", "A gentle camera sway while running or walking out of breath (from Chubby 3), aim sway after running, dizzy when winded."},
         {SWEAT, "Sweat", "Visible sweat after effort and in the midday heat."},
         {BIKES, "Bicycles", "Bicycles slower (which: bike.models in effects.ini)."},
         {HEAT, "Midday Heat", "Breath and stamina go faster in the middle of the day."},
-        {STRAIN, "Heat Strain", "From High 1, running long in the midday heat brings a short dizzy spell (walk only)."},
+        {STRAIN, "Heat Strain", "From High 1, running long in the midday heat brings a short dizzy spell: a few seconds of walking only. Needs Midday Heat on."},
     };
     static const Row kBuffs[] = {
         {FOOTING, "Steady Footing", "Not knocked down by bumps (Chubby 1), objects (High 1) and punches (High 3)."},
         {MELEE, "Heavy Hits", "Punches and melee hits do more damage."},
-        {WIND, "Second Wind", "After a long effort, the debuffs ease for a minute."},
+        {WIND, "Second Wind", "After about 30 s of sprinting (or swimming), breath comes back to 40 % used and the debuffs are halved for a minute; the next one 5 minutes after that at the earliest. Off: never."},
         {BODYCHECK, "Body Check", "From High 1, sprinting into people knocks them over."},
         {REST, "Rest Spots", "Sitting on a bench or chair brings breath back three times faster and dries the sweat."},
     };
@@ -2576,7 +2559,7 @@ void makePage(void* c, KeroMenu main) {
             {"Step Timing", "Milliseconds. How long before the foot lands the clap is asked for, as Windows needs a moment to start it. Claps late: higher. Claps early: lower.", &g_stepEarly, 200},
             {"Step Rumble", "Percent. The controller feels the steps while running and on stairs. 0: off.", &g_rumble, 100},
             {"Dancing and Shifting", "Percent. Dancing, or going from one leg to the other on the spot: hips, back and belly go with it. Needs Waddle above 0. 0: off.", &g_dance, 300},
-            {"Sweat Buildup", "Percent. How fast sweat comes with effort and heat; how much there can be stays the same. 100: as before, all of it in about three seconds. 10: about half a minute of steady effort. 0: no new sweat. Needs Sweat on.", &g_sweatBy, 300},
+            {"Sweat Buildup", "Percent. How fast sweat comes with effort and heat; how much there can be stays the same. 100: all of it in about 3 seconds. 10: about half a minute of steady effort. 0: no new sweat. Needs Sweat on.", &g_sweatBy, 300},
             {"Tired of Standing", "Percent. After a minute or two on the spot (sooner the heavier) they shift from leg to leg further and further, sink forward, breathe harder, put hands to the back and sigh, and the feet get sore, until they sit or lean. The movement needs Waddle above 0. 0: off.", &g_standBy, 300},
             {"Stairs and Slopes", "Percent. Up: slow, short of breath, bent into it, heaved over each step, hands on the thighs. Down: careful, leaning back, dropping onto each step. 0: off.", &g_stairs, 200},
             {"Soft Sitting", "Percent. On a seat hips, butt and thighs are pressed flat and wide; they wobble until they settle, and again with every bump, bend and brake in a vehicle. 0: off.", &g_settle, 300},
@@ -2600,8 +2583,8 @@ void makePage(void* c, KeroMenu main) {
             {"Getting Up", "Percent. Getting up from a seat or the ground, and after a climb: a heave, a slow first step, a few heavy breaths. 0: off.", &g_effort, 200},
             {"Sore Feet and Back", "Percent. Walking and standing make feet and back sore: a slow hobble, bent, a hand on the back. A seat eases it over some minutes, but only sleep takes all of it. More also builds it up faster. 0: off.", &g_soreBy, 200},
             {"Chafing", "Percent. Walking rubs the thighs, about three times as fast when hot or sweaty: legs apart, a slow waddle. Rest eases it slowly, a swim quickly, sleep all of it. More also builds it up faster. 0: off.", &g_chafeBy, 200},
-            {"Hiccups", "Percent. After eating until quite full: hiccups for a minute, and slower steps. Needs Weight and Calories. 0: off.", &g_hiccup, 200},
-            {"Full Belly Weight", "Percent. From half full on, a full belly is carried: leaning back, a wider and slower walk, shorter breaths, and the belly itself is firmer until it is digested. Needs Weight and Calories. 0: off.", &g_fullBy, 200},
+            {"Hiccups", "Percent. After eating until quite full: hiccups for a minute, and slower steps. Needs Calories and Weight. 0: off.", &g_hiccup, 200},
+            {"Full Belly Weight", "Percent. From half full on, a full belly is carried: leaning back, a wider and slower walk, shorter breaths, and the belly itself is firmer until it is digested. Needs Calories and Weight. 0: off.", &g_fullBy, 200},
         };
         for (const Dial& d : kDials)
             saved.push_back(g_api->add_int(c, page, d.label, d.desc, *d.v, 0, d.most, 10, "%d%%", [](void* u, int32_t v) { *static_cast<int*>(u) = std::max(0, std::min(300, v)); }, d.v));
@@ -2634,7 +2617,7 @@ void makePage(void* c, KeroMenu main) {
     static const char* names[kStages + 1];
     names[0] = "Real Stage";
     for (int i = 0; i < kStages; ++i) names[i + 1] = kStageName[i];
-    g_api->add_list(c, page, "Test Stage", "Try the effects of another stage (the body stays as it is; not saved).", names, kStages + 1, 0, onTest, nullptr);
+    g_api->add_list(c, page, "Test Stage", "The debuffs and buffs of the stage picked here, with the body and the weight as they are. Not saved; Real Stage: back to the real one. Needs Effects on (Movement and Strength).", names, kStages + 1, 0, onTest, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }
 

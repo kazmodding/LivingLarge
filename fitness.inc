@@ -52,7 +52,7 @@ void workTick(int w) {  // once a second
 // ---- the rows
 void txtCalories(void*, char* o, uint32_t n) {
     const int w = pageWho();
-    if (!g_kcalOn) return (void)snprintf(o, n, "Weight and Calories is off (Weight and Measurements)");
+    if (!g_kcalOn) return (void)snprintf(o, n, "Calories and Weight is off (Weight and Measurements)");
     const Today& t = g_today[w];
     const float active = 3.f * t.burn, body = std::max(0.f, t.used - active), over = t.eaten - t.used;
     const float kg = over > 0 ? over * kcal::kGain * g_gainPct / 100.f : over * kcal::kLose * g_losePct / 100.f;

@@ -6,9 +6,9 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.63.4-blue)
+![Version](https://img.shields.io/badge/version-0.71.13-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
-![Kerosene](https://img.shields.io/badge/Kerosene-0.10.0%2B-orange)
+![Kerosene](https://img.shields.io/badge/Kerosene-0.12.1%2B-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
 </div>
@@ -67,7 +67,7 @@ Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what
 ## What players ask for
 
 <!-- STATUS START: made by docs/status.py -->
-The mod covers **35 of the 56** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
+The mod covers **35 of the 57** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
 
 <p align="center"><img src="docs/status.svg" alt="Status of what players ask for" width="100%"></p>
 
@@ -128,8 +128,9 @@ The mod covers **35 of the 56** things players most often ask for in a weight mo
 </details>
 
 <details>
-<summary><b>⬜ Pending: 5</b></summary>
+<summary><b>⬜ Pending: 6</b></summary>
 
+- Belly type: firm and round, or soft and hanging
 - Actions in the game's own prompts
 - Photo mode poses
 - Shaping the body's own mesh

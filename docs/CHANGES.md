@@ -1,4 +1,4 @@
-# Heavy Weight: every feature and idea so far (2026-12-21, up to 0.52.0)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-22, up to 0.71.13)
 
 | Mark | Meaning |
 |---|---|
@@ -8,7 +8,24 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
-## 0.71.12 (built 2026-12-22, not installed yet)
+## 0.71.13 (built 2026-12-22, not installed yet)
+- 🔵 Hunger comes sooner: new row Hunger Speed (Weight and Measurements, 50 to 300 %, 150 by default). At 100 a full stomach empties in 12 hours of the game's clock as before; at 150 in 8, at 200 in 6. What is eaten counts the same, it is only digested sooner. Needs Calories and Weight on.
+- 🔵 The top-speed fix made safer (from the code review of 0.71.11):
+  - The one-time repair remembers the last 8 characters, not the first 4. From a 5th character handle (save loads, deaths) it ran every frame: a log line a frame, and a slowdown let go the frame after it was set. It also never undoes the mod's own limit now, and logs at most 20 times a run.
+  - While a slowdown holds, a limit the game writes over ours (its own 1.25), or our mark gone, for more than about a second puts ours back. Before, that 1.25 stayed until the spell ended: no running for up to 2 minutes after a food coma or a limp.
+  - A limit a game script already holds when a slowdown starts is kept, and given back as ours ends, instead of being cleared. The "let go" lines now show the limit as it was before.
+  - If the mod faults and switches itself off for the session, it lets go of what the effects hold first (a slowdown stayed until Insert). Unloading lets go of the top speed first, in a guard of its own.
+- 🔵 Health can't stop refilling: Health's slower refill now has a floor of a tenth (at Max with Strength 200, or Hardcore, it reached 0). At This Stage no longer shows a run slowdown past the real 75 %.
+- 🔵 Menus (from the menu review; base kept in ModDev\menu-review\REVIEW.md):
+  - Tools in 9 headings, none over 7 rows; Movement and Strength in 5 (Run in Walk-Only Places sat under Stronger by accident, Companion moves to Each Character). No saved value moves or is renamed.
+  - The Try buttons that only work with Effects on and Mod Profile Full now say so instead of doing nothing. Gain and Lose One Stage say when already at Max or the lightest stage; Empty and Unstretch the Stomach when Calories and Weight is off.
+  - Clearer help on about 35 rows (what each one does, what it needs, what 0 does); "Weight and Calories" in 17 texts is now the switch's real name, Calories and Weight; Big Meal's notice points to the Food page.
+  - Preview reads Off again after Kerosene's Turn Everything Off.
+  - Tools > Find the Jacket's Edges is gone: its question was answered in 0.59.1.
+- The run probe is retired (about 1,100 calls into the game on each run press, for the cause found in 0.71.11). The melee probe and the run-key line stay.
+- The performance report: every 10 s for the first 30, every minute up to an hour, then every 5 minutes (was every minute for good).
+
+## 0.71.12 (installed 2026-12-22)
 - Dead code out, nothing changes in the game (about 70 lines): six functions nothing called, the value Hand Distance still sent (always 0 since its row went in 0.67.0), bodycheck.force (read from effects.ini, unused since 0.67.0; the line in effects.ini is now skipped), a test clock nothing set, and values that were written but never read.
 
 ## 0.71.11 (installed 2026-12-22)
@@ -358,7 +375,7 @@
 - ⬜ Friends and crew comments (B19) with Jason's teasing (W11): on hold (your decision, 2026-12-21)
 - 🟡 Picked 2026-12-21, in this order: food that matters, menu cleanup, measurements page (W1), belly and breasts falling with gravity, also in a ragdoll (G3)
 - ⬜ Mirror and photo poses (6), friends and crew (B19), Stretch and Settle (N4), the beach (10)
-- ⬜ Running in combat with L3: cause unknown, you are testing it
+- 🔵 Running with L3: cause found and fixed in 0.71.11 (the held top-speed mark); waiting for your confirmation in play
 
 ## Suggested but not picked
 Admirers, Jason and Lucia's reactions, dates, a partner who remembers, more big people in the city, Jason's own journey, milestones, stairs costing breath, slower crouch-walking.

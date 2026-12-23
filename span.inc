@@ -155,10 +155,8 @@ template <class Local> void joinBack(Join& s, Local D) {
 std::atomic<float> g_frontMuch{1.f};   // the menu's; below 0: the other way
 // (0.59.1: seen in game, the cloth goes the other way than these bones: moved ahead, the edges went in. So they go back for the edges to come out.)
 constexpr float kFrontOut = 0.18f, kFrontIn = 0.12f;  // the furthest ahead, and back into the chest
-std::atomic<int> g_frontTest{-1};      // Tools: the group moved alone, to see what hangs on it
-std::atomic<bool> g_frontTestGo{false};
 std::atomic<float> g_frontGo{0.f};     // for the log
-constexpr int kFronts = 8, kFrontTests = 5;
+constexpr int kFronts = 8;
 struct FrontBone { SpanBone b; float side = 0; int group = -1; float ahead[3] = {}; };  // side: -1..1, how much of the right or left breast's share; group: the test's
 struct Front {
     int n = 0, from[3] = {-1, -1, -1};  // from: the tops' middle, left and right at the breasts, as they are numbered in Join

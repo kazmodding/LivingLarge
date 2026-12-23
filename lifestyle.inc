@@ -367,7 +367,7 @@ void onBigMeal(void*) {
         return;
     }
     if (s <= kVanillaMax) return notifyf("Living Large: no food coma below Chubby 1");
-    if (!fx::on(fx::COMA)) return notifyf("Living Large: Food Coma is switched off (Effects)");
+    if (!fx::on(fx::COMA)) return notifyf("Living Large: Food Coma is switched off (Food page)");
     fx::startComa(s, "Tools > Big Meal");
 }
 void onScooterAway(void*) {
@@ -439,9 +439,9 @@ void makePage(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Today", "This in-game day's activity. A new day starts at midnight.", txtToday, nullptr);
     g_api->add_info(c, page, "Activity Burn", "Walking, running, sprinting, swimming, climbing and cycling burn; heavier stages burn more. Enough cancels the "
                     "game's weight gain tonight; much more takes off an added stage at the end of the day. Eating can't be seen: the game decides "
-                    "the gains, the burn offsets them. With Weight and Calories on: kilocalories, taken off what was eaten.", txtBurn, nullptr);
+                    "the gains, the burn offsets them. With Calories and Weight on: kilocalories, taken off what was eaten.", txtBurn, nullptr);
     g_api->add_info(c, page, "Calories Today", "What was eaten, what the body used at rest (a fitter body uses up to a tenth more) and by effort, and what that does to the scale "
-                    "once it is digested. Only with Weight and Calories on.", txtCalories, nullptr);
+                    "once it is digested. Only with Calories and Weight on.", txtCalories, nullptr);
     g_api->add_info(c, page, "Workouts Today", "Five minutes of effort with no break longer than a minute make a workout: a little conditioning, a better mood, and "
                     "a sixth more burned over the next half hour; but hungry sooner for that half hour. Workouts on days in a row make a streak; "
                     "from three days on conditioning builds 15% faster.", txtWork, nullptr);
@@ -452,7 +452,7 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Mirror Check at Home", "Once a game day, at home and standing still for a while, from Chubby 1: a look in the mirror by itself.", 1,
                                       [](void*, int32_t v) { g_mirrorHome = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Build Conditioning", "Off: conditioning stays where it is.", g_track ? 1 : 0, onTrack, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Only with Weight and Calories off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Only with Calories and Weight off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));
     g_api->add_action(c, page, "Reset Conditioning", "Back to where the game's muscle level puts it.", onConditionReset, nullptr);
     g_api->add_header(c, page, "Goal");
     static const char* const kGoals[GOALS] = {"Off", "Reach a Stage", "Distance Today", "Sprint Today", "Conditioning"};
@@ -477,9 +477,9 @@ void makeTools(void* c, KeroMenu tools) {
     g_api->add_action(c, tools, "Mobility Scooter", "The game's mobility scooter, with you in it (another press: a new one in its place).", onScooter, nullptr);
     g_api->add_action(c, tools, "Put Away Scooter", "Removes the scooter.", onScooterAway, nullptr);
     g_api->add_header(c, tools, "Try It");
-    g_api->add_action(c, tools, "Lean on Wall", "Close the menu and stand still within a step or two of a flat wall. From Chubby 1. Tired, one press standing, the next on the ground.",
-                      [](void*) { fx::g_wallAsk = g_now; }, nullptr);
-    g_api->add_action(c, tools, "Big Meal", "Fills 60% of the stomach now (with Weight and Calories off: a food coma).", onBigMeal, nullptr);
+    g_api->add_action(c, tools, "Lean on Wall", "They lean on a flat wall a step or two away, tired: standing the first time, sitting against it the next, and so on. Close the menu within 15 s and stand still. From Chubby 1; needs Wall Leaning on (Steps, Rest and Aches).",
+                      [](void*) { if (fx::tryable()) fx::g_wallAsk = g_now; }, nullptr);
+    g_api->add_action(c, tools, "Big Meal", "60 % of the stomach filled at once. With Calories and Weight off: a food coma instead (needs Food Coma on).", onBigMeal, nullptr);
 }
 
 }  // namespace life

@@ -479,7 +479,7 @@ void onFigure(void* u, int32_t v) {
     v = std::max(0, std::min(4, v));
     if (v == g_fig[i]) return;
     g_fig[i] = v, g_figFrom[i] = v ? life::kgOf(w) : -1.f;
-    if (v && g_figFrom[i] <= 0) g_fig[i] = 0, notifyf("Living Large: the weight isn't known yet: switch Weight and Calories on and try again");
+    if (v && g_figFrom[i] <= 0) g_fig[i] = 0, notifyf("Living Large: the weight isn't known yet: switch Calories and Weight on and try again");
     logf("figure: %s's weight goes to %d from %.1f kg on", whoName(w), g_fig[i], g_figFrom[i]);
     saveMood();
 }

@@ -9,6 +9,7 @@ namespace kcal {
 constexpr float kPoint = 25.f;            // kilocalories a point of the game's balance stands for (its 100: 2500)
 constexpr float kGain = 1.f / 300.f, kLose = 1.f / 1000.f;  // kilograms a kilocalorie over, or short, is worth (much more than in life)
 constexpr float kDigest = 720.f;          // (0.32.1; 300 was two minutes of play for a sandwich) minutes of the game's clock a full stomach takes
+int g_hungerPct = 150;                   // (0.71.13) Hunger Speed: percent of the pace above (the user asked for hunger to come sooner)
 constexpr float kOver = 0.70f;            // how much of the way to the next size has to be gone for it
 
 // How much fits: more the heavier they are.
@@ -52,7 +53,7 @@ inline float eat(Body& b, float kc, float fill, int stage) {
 // Some minutes of the game's clock and the effort in them (kilocalories); returns what was used up.
 inline float live(Body& b, float minutes, float effort, int stage, float gain, float lose) {
     if (b.energy < 0) b.energy = b.stomach;
-    const float got = std::min(b.stomach, holds(b, stage) * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
+    const float got = std::min(b.stomach, holds(b, stage) * b.pace * float(g_hungerPct) / 100.f * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
     const float rel = b.stomach - got < 1.f ? b.energy : b.stomach > 0 ? b.energy * got / b.stomach : 0.f, over = rel - used;  // (the calories go with the room they took)
     b.stomach -= got, b.energy = std::max(0.f, b.energy - rel);
     b.kg += over > 0 ? over * kGain * gain : over * kLose * lose;
@@ -325,7 +326,7 @@ void moreKg(float kg) {
 int pct300(int32_t v) { return std::max(0, std::min(300, v)); }
 void makeScale(void* c, KeroMenu main) {
     const KeroMenu page = g_api->menu_create(c, "Living Large Scale");
-    g_api->add_link(c, main, "Weight and Calories", "The scale in kilograms, calories, and how full they are.", page);
+    g_api->add_link(c, main, "Calories and Weight", "The scale in kilograms, calories, and how full they are.", page);
     g_api->add_info(c, page, "Weight", "The scale. The size follows it.", txtKg, nullptr);
     measureRows(c, page);
     g_api->add_info(c, page, "Next Sizes", "The way back is further than the way there, so a size doesn't come and go.", txtNext, nullptr);
@@ -336,6 +337,9 @@ void makeScale(void* c, KeroMenu main) {
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_toggle(c, page, "Calories and Weight", "On: what they eat and do changes their weight and size as the day goes on. Off: one stage a night at most, by the game's rule, as before 0.32.",
                                       g_kcalOn ? 1 : 0, [](void*, int32_t v) { g_kcalOn = v != 0; }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Hunger Speed", "Percent. How fast the stomach empties, so how soon they are hungry again: 100: a full stomach takes 12 hours of the game's clock, 150: 8 hours, 200: 6. "
+                                   "What they eat counts the same; it is only digested sooner. Needs Calories and Weight on.", kcal::g_hungerPct, 50, 300, 10, "%d%%",
+                                   [](void*, int32_t v) { kcal::g_hungerPct = std::max(50, std::min(300, int(v))); }, nullptr));  // (0.71.13)
     saved.push_back(g_api->add_int(c, page, "Gain Speed", "Percent. 100: 300 kcal too many are 1 kg. 0: no gain.", g_gainPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_gainPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Loss Speed", "Percent. 100: 1000 kcal too few are 1 kg. 0: no loss.", g_losePct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_losePct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Meal Size", "Percent. How many calories food and drink have.", g_mealPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_mealPct = pct300(v); }, nullptr));
@@ -347,9 +351,9 @@ void makeScale(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Game's Own Weight Off", "On: only the mod's weight counts. The game's calorie balance is kept in the middle (60 to 90 of its 100), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).",
                                       g_noGame ? 1 : 0, [](void*, int32_t v) { g_noGame = v != 0; }, nullptr));
     g_api->add_header(c, page, "Try It");
-    g_api->add_action(c, page, "Gain 1 kg", "Now.", [](void*) { moreKg(1.f); }, nullptr);
-    g_api->add_action(c, page, "Lose 1 kg", "Now.", [](void*) { moreKg(-1.f); }, nullptr);
-    g_api->add_action(c, page, "Empty Stomach", "Nothing left to digest; it doesn't change the weight.", [](void*) { g_bodyOf[pageWho()].stomach = 0, g_bodyOf[pageWho()].energy = 0, g_lifeDirty = true; }, nullptr);
-    g_api->add_action(c, page, "Unstretch the Stomach", "Back to 100, and nothing counted.", [](void*) { kcal::Body& b = g_bodyOf[pageWho()]; b.grown = b.times = 0, b.was = false, b.stomach = std::min(b.stomach, kcal::room(stageOf(pageWho())) * (1.f + kcal::kStuffed)), g_lifeDirty = true; }, nullptr);
+    g_api->add_action(c, page, "Gain 1 kg", "1 kg more on the scale at once; the size follows once a stage's weight is passed. Needs Calories and Weight on.", [](void*) { moreKg(1.f); }, nullptr);
+    g_api->add_action(c, page, "Lose 1 kg", "1 kg off the scale at once; the size follows once a stage's weight is passed. Needs Calories and Weight on.", [](void*) { moreKg(-1.f); }, nullptr);
+    g_api->add_action(c, page, "Empty Stomach", "Nothing left in the stomach or to digest, at once; the weight stays. Needs Calories and Weight on.", [](void*) { if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off"); g_bodyOf[pageWho()].stomach = 0, g_bodyOf[pageWho()].energy = 0, g_lifeDirty = true; }, nullptr);
+    g_api->add_action(c, page, "Unstretch the Stomach", "The stomach back to its first size (Stretched: +0), and the times stuffed count from 0 again. Needs Calories and Weight on.", [](void*) { if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off"); kcal::Body& b = g_bodyOf[pageWho()]; b.grown = b.times = 0, b.was = false, b.stomach = std::min(b.stomach, kcal::room(stageOf(pageWho())) * (1.f + kcal::kStuffed)), g_lifeDirty = true; }, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }

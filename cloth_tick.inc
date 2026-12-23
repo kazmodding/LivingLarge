@@ -53,6 +53,23 @@ void followList(const Skel& s, SkelSet& k) {
         for (int i = 0; i < k.nx; ++i)
             if (const Shp& e = k.x[i]; e.bt > 0 && e.nf) add(e.bone, i, 0, nameOf(e.bone));
         for (int j = 0; j < k.nbf; ++j) add(k.bf[j].bone, -2 - j, 0, nameOf(k.bf[j].bone));  // (0.73.18) Cloth Follows Belly's
+        {   // (0.73.24) Room in Clothes' Lower Sternum in the copies: the worn clothes' lower-sternum bones at the front (GM_*_C_Spine3_CF, LF, RF) that
+            // have that row's room; nothing while it is 0 (then no x[] has rsUp). After the belly's: a bone already listed stays what it was.
+            int nst = 0;
+            std::string said;
+            for (int i = 0; i < k.nx; ++i) {
+                const Shp& e = k.x[i];
+                if (e.rsUp < 0) continue;
+                const char* nm = nameOf(e.bone);
+                const size_t ln = strlen(nm);
+                if (!cloth::hasI(nm, "_c_spine3_") || ln < 3 || !(_stricmp(nm + ln - 3, "_cf") == 0 || _stricmp(nm + ln - 3, "_lf") == 0 || _stricmp(nm + ln - 3, "_rf") == 0)) continue;
+                const int was = f.n;
+                add(e.bone, cloth::kSternShp - i, 0, nm);
+                if (f.n > was) ++nst, said += (said.empty() ? "" : " ") + std::string(nm);
+            }
+            static std::string saidSt = "-";
+            if (said != saidSt) saidSt = said, logf("cloth follows belly: Lower Sternum: %d garment bones of the lower sternum in the copies (its room alone)%s%s", nst, nst ? ": " : "", said.c_str());
+        }
         return;
     }
     eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) {
@@ -490,6 +507,15 @@ void tick(const Ped& me, bool enabled) {
         float k = g_folK.load(), kB = g_bellyK.load();
         k = k < target ? std::min(target, k + 2.f * dt) : std::max(target, k - 2.f * dt);
         kB = kB < targetB ? std::min(targetB, kB + 2.f * dt) : std::max(targetB, kB - 2.f * dt);  // (0.73.18) Cloth Follows Belly, eased the same way
+        // (0.73.22) Cloth Room From Belly / Butt: eased by kRoomRate (1 cm in a quarter of a second); out with the rest
+        const float rawRB = g_roomBelly.load(), rawRT = g_roomButt.load();
+        const float sRB = std::isfinite(rawRB) ? std::max(0.f, std::min(kRoomMost, rawRB)) : 0.f, sRT = std::isfinite(rawRT) ? std::max(0.f, std::min(kRoomMost, rawRT)) : 0.f;  // (the sliders)
+        const float tRB = can && !quiet ? sRB : 0.f, tRT = can && !quiet ? sRT : 0.f;
+        float rB = g_roomBellyK.load(), rT = g_roomButtK.load();
+        if (!std::isfinite(rB)) rB = 0.f;
+        if (!std::isfinite(rT)) rT = 0.f;
+        rB = rB < tRB ? std::min(tRB, rB + kRoomRate * dt) : std::max(tRB, rB - kRoomRate * dt);
+        rT = rT < tRT ? std::min(tRT, rT + kRoomRate * dt) : std::max(tRT, rT - kRoomRate * dt);
         const bool want = !g_fault.load() && ((can && (pct > 0 || pctB > 0)) || k > 0 || kB > 0);
         if (want != g_follow.load()) {
             if (want) {
@@ -499,21 +525,25 @@ void tick(const Ped& me, bool enabled) {
                 g_folCopies.store(0), g_folBack.store(0);
                 g_seedExact.store(0), g_seedNear.store(0), g_seedNaN.store(0), g_seedOther.store(0);
                 for (auto& x : g_ref) x.store(0);
-                g_loose.store(0);
+                g_loose.store(0), g_layKept.store(0);
+                for (int j = 0; j < kBellyF; ++j) g_bfHeld[j].store(0), g_bfClamped[j].store(0);  // (0.73.22)
+                for (int j = 0; j < kBellyF; ++j) g_bfLiveMost[j].store(0.f), g_bfMarginMost[j].store(0.f), g_bfFrontMost[j].store(0.f);  // (0.73.19; front 0.73.20)
                 g_draining.store(false), g_follow.store(true), from = g_now, told = false;
                 ++g_version, g_refreshAt = 0;  // (bound again: the list is made while it is on)
                 logf("cloth follows body: on (butt slider %.0f %%, belly slider %.0f %%, eased in over %.1f s)", pct * 100.f, pctB * 100.f, std::max(pct, pctB) * 0.5f);
-                { std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::trunc); if (f) f << "# Living Large 0.73.18: Clothes > Cloth Follows Body and Cloth Follows Belly. What it writes, and every 5 s each buffer her copies go into: how often it got the push.\n"; }
-                { OwnLock lk; for (Role& x : g_roles) x = Role{}; }
+                { std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::trunc); if (f) f << "# Living Large 0.73.24: Clothes > Cloth Follows Body and Cloth Follows Belly. What it writes, and every 5 s each buffer her copies go into: how often it got the push,\n"
+                                                                                   "# and each belly bone's push: out of the belly's rest shape, and the belly's live swing on top of it (mm, in its parent's frame: times the parent's size\n"
+                                                                                   "# for real mm), and how far the belly's front swings there (the skeleton's space, real mm): the live swing follows that point.\n"; }
+                { OwnLock lk; for (Role& x : g_roles) x = Role{}; layForget(); }  // (layForget: 0.73.22 review)
             } else {
-                g_folLive.store(false), g_follow.store(false), k = 0, kB = 0;
+                g_folLive.store(false), g_follow.store(false), k = 0, kB = 0, rB = 0, rT = 0;
                 g_draining.store(true), g_drainFrom = g_now;  // (copies of what it wrote get the game's values back until none can hold ours)
                 logf("cloth follows body: off; it wrote %llu places, %llu turns and %llu sizes into %llu copies, put back %llu", static_cast<unsigned long long>(g_folW[0].load()),
                      static_cast<unsigned long long>(g_folW[1].load()), static_cast<unsigned long long>(g_folW[2].load()), static_cast<unsigned long long>(g_folCopies.load()),
                      static_cast<unsigned long long>(g_folBack.load()));
             }
         }
-        g_folK.store(k), g_bellyK.store(kB);
+        g_folK.store(k), g_bellyK.store(kB), g_roomBellyK.store(rB), g_roomButtK.store(rT);
         if (draining() && !g_follow.load() && (g_dirtyN.load() == 0 || g_now - g_drainFrom > 3.0 || g_fault.load())) {
             g_draining.store(false);
             logf("cloth follows body: nothing of it left in the game's copies%s (put back %llu in all)", g_dirtyN.load() ? " (3 s passed; buffers not copied again since)" : "",
@@ -523,6 +553,15 @@ void tick(const Ped& me, bool enabled) {
         if (pct != saidPct) {
             if (saidPct >= 0) logf("cloth follows body: slider %.0f %%", pct * 100.f), told = false, from = g_now;  // (0.73.18: each bone's push again 3 s later)
             saidPct = pct;
+        }
+        static float saidRB = -1, saidRT = -1;  // (0.73.22)
+        if (sRB != saidRB) {
+            if (saidRB >= 0) logf("cloth room from belly: %.1f cm", sRB * 100.f), told = false, from = g_now;
+            saidRB = sRB;
+        }
+        if (sRT != saidRT) {
+            if (saidRT >= 0) logf("cloth room from butt: %.1f cm", sRT * 100.f), told = false, from = g_now;
+            saidRT = sRT;
         }
         static float saidPctB = -1;
         if (pctB != saidPctB) {
@@ -549,9 +588,10 @@ void tick(const Ped& me, bool enabled) {
                 const char* nm = size_t(i) < g_folNames.size() ? g_folNames[size_t(i)].c_str() : "?";
                 const float mm = e ? std::sqrt(e->dt[0] * e->dt[0] + e->dt[1] * e->dt[1] + e->dt[2] * e->dt[2]) * 1000.f : 0.f;
                 const int sh = p->follow.shp[i];
-                if (!e) snprintf(b, sizeof b, "  %-26s %s: not written now", nm, sh >= 0 ? "garment" : sh <= -2 ? "belly garment" : "the butt's skin (off: kFollowSkin)");
-                else if (sh <= -2) snprintf(b, sizeof b, "  %-26s belly garment: pushed out %.1f mm in the copies (the belly's skin under it out %.1f mm)", nm, mm, e->skin * 1000.f);
-                else if (p->follow.shp[i] >= 0) snprintf(b, sizeof b, "  %-26s garment: pushed back %.1f mm in the copies (the skin under it out %.1f mm)", nm, mm, e->skin * 1000.f);
+                if (!e) snprintf(b, sizeof b, "  %-26s %s: not written now", nm, sh >= 0 ? "garment" : sh <= kSternShp ? "lower sternum garment" : sh <= -2 ? "belly garment" : "the butt's skin (off: kFollowSkin)");
+                else if (sh <= kSternShp) snprintf(b, sizeof b, "  %-26s lower sternum garment: pushed %.1f mm in the copies (Room in Clothes' Lower Sternum alone)", nm, mm);  // (0.73.24)
+                else if (sh <= -2) snprintf(b, sizeof b, "  %-26s belly garment: pushed %.1f mm in the copies: %.1f mm out of the rest shape (the belly's skin under it out %.1f mm), the belly's live swing %.1f mm and room %.1f mm on top", nm, mm, e->base * 1000.f, e->skin * 1000.f, e->live * 1000.f, e->room * 1000.f);
+                else if (p->follow.shp[i] >= 0) snprintf(b, sizeof b, "  %-26s garment: pushed back %.1f mm in the copies (the skin under it out %.1f mm, room %.1f mm)", nm, mm, e->skin * 1000.f, e->room * 1000.f);
                 else snprintf(b, sizeof b, "  %-26s the butt's skin: place %.1f mm%s", nm, (e->ch & 1) ? mm : 0.f, (e->ch & 4) ? ", and its size" : "");
                 folPut(b);
             }
@@ -577,6 +617,25 @@ void tick(const Ped& me, bool enabled) {
                      static_cast<unsigned long long>(g_ref[0].load()), static_cast<unsigned long long>(g_ref[1].load()), static_cast<unsigned long long>(g_ref[2].load()),
                      static_cast<unsigned long long>(g_ref[3].load()), static_cast<unsigned long long>(g_ref[4].load()), static_cast<unsigned long long>(g_loose.load()));
             folPut(b);
+            snprintf(b, sizeof b, "  (0.73.22) places written by a layout confirmed lately with the same map (kLayoutKeep %s) %llu; room now: from the belly %.1f mm, from the butt %.1f mm",
+                     kLayoutKeep ? "on" : "off", static_cast<unsigned long long>(g_layKept.load()), g_roomBellyK.load() * 1000.f, g_roomButtK.load() * 1000.f);
+            folPut(b);
+            if (const SkelSet* ps = playedSet(); ps && g_bellyK.load() > 0) {  // (0.73.19) each belly bone: its push out of the rest shape, and the belly's live swing on top
+                static const char* const kFrom[4] = {"no swing (belly physics off?)", "its own swing in the skeleton", "the skin's swing near it", "the belly's front"};
+                for (int i = 0; i < ps->follow.n && i < kFollow; ++i) {
+                    const int j = -2 - ps->follow.shp[i];
+                    if (ps->follow.shp[i] > -2 || j >= kBellyF) continue;
+                    const int fr = g_bfFrom[j].load();
+                    const float mx = g_bfMix[j].load(), sh = g_bfShare[j].load();
+                    char src[160];
+                    if (fr == 3) snprintf(src, sizeof src, "the belly's front: upper spring %.0f %%, lower %.0f %%, full share; to the sides and swinging in the skin near it, share %.0f %%", (1.f - (sh > 0 ? mx : 1.f)) * 100.f, (sh > 0 ? mx : 1.f) * 100.f, sh * 100.f);
+                    else snprintf(src, sizeof src, "%s", kFrom[fr >= 0 && fr < 4 ? fr : 0]);
+                    snprintf(b, sizeof b, "  belly %-26s base push %.1f mm, live swing now %.1f mm, most in the last 5 s %.1f mm (parent's size %.2f), the belly's front there now %.1f mm, most %.1f mm, margin while moving most %.1f mm; in 5 s held %u poses, step cut %u poses (swing from %s)",
+                             size_t(i) < g_folNames.size() ? g_folNames[size_t(i)].c_str() : "?", g_bfBase[j].load() * 1000.f, g_bfLive[j].load() * 1000.f, g_bfLiveMost[j].exchange(0.f) * 1000.f,
+                             g_bfScale[j].load(), g_bfFront[j].load() * 1000.f, g_bfFrontMost[j].exchange(0.f) * 1000.f, g_bfMarginMost[j].exchange(0.f) * 1000.f, g_bfHeld[j].exchange(0), g_bfClamped[j].exchange(0), src);
+                    folPut(b);
+                }
+            }
             static const char* const kKind[6] = {"?", "a copy of a pose frame", "a copy of one of ours (back into a pose frame)", "into a pose frame", "other", "into one we push, from elsewhere"};
             for (const Role& x : r) {
                 if (!x.a || !x.n) continue;
@@ -608,7 +667,7 @@ void tick(const Ped& me, bool enabled) {
         {
             std::ofstream f(wpath(path()), std::ios::trunc);
             if (!f) { notifyf("Probe Cloth Copies: can't write cloth_probe.txt"); return; }
-            f << "# Living Large 0.73.18: Tools > Probe Cloth Copies. Reads only; what it shows written is Clothes > Cloth Follows Body's. Where the skeleton has each bone after the mod,\n"
+            f << "# Living Large 0.73.24: Tools > Probe Cloth Copies. Reads only; what it shows written is Clothes > Cloth Follows Body's. Where the skeleton has each bone after the mod,\n"
                  "# and where the animation frame and its copies (which the game's cloth and hair are worked out from) have it. Local places, millimetres.\n"
                  "# 'our push': where the skeleton has the bone after the mod, less where the game had it this frame. A copy showing G for a bone we moved\n"
                  "# means the copy never got our change; M means it did (at 100 %; at another slider value a number). Ten samples a second apart: standing for five, walking for five.\n"
@@ -658,8 +717,9 @@ void tick(const Ped& me, bool enabled) {
 // keeps its value (the follow comes back, eased in, when the mod is Enabled again). Safe to call more than once.
 void off(const char* why) {
     const bool was = g_follow.load() || g_probing.load() || draining();
-    g_folLive.store(false), g_follow.store(false), g_folK.store(0.f), g_bellyK.store(0.f), g_probing.store(false), g_cap.state.store(0);
+    g_folLive.store(false), g_follow.store(false), g_folK.store(0.f), g_bellyK.store(0.f), g_roomBellyK.store(0.f), g_roomButtK.store(0.f), g_probing.store(false), g_cap.state.store(0);  // (room: 0.73.22)
     const int scrubbed = scrub();  // (after g_folLive went false, under the owners' lock: ours out of every buffer that may hold it)
+    { OwnLock lk; layForget(); }  // (0.73.22 review) no layout kept across an off
     g_draining.store(g_dirtyN.load() > 0), g_drainFrom = g_now;  // (and copies of them still put back, should one have been missed)
     if (scrubbed) logf("cloth follows body: %d values of ours taken out of the game's buffers (%s)", scrubbed, why);
     if (was) logf("cloth: probe and Cloth Follows Body off (%s); the follow wrote %llu places, %llu turns and %llu sizes in all", why, static_cast<unsigned long long>(g_folW[0].load()),

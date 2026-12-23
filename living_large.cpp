@@ -2976,7 +2976,8 @@ struct Swing {
 #include "touch.inc"
 #include "press.inc"
 constexpr int kWobs = 192, kFingers = 15;  // a hand: thumb, index to little finger, three joints each
-struct Wob { int bone = -1, parent = -1; float share = 0, mix = 0; Keep t; float mid[3] = {}; int over = -1; arms::TouchNear skin; float press = 0; bool cloth = false; float lag = 1; };  // (cloth, lag: a garment's, and how much of its share it takes as the belly swings back in)  // (press: its share of what presses, a bone of the skin; mid: where its skin lies, as the bone sees it; over: the bone here it hangs on)
+struct Wob { int bone = -1, parent = -1; float share = 0, mix = 0; Keep t; float mid[3] = {}; int over = -1; arms::TouchNear skin; float press = 0; bool cloth = false; float lag = 1;
+    float now[3] = {}; bool nowOk = false; };  // (0.73.19) the change of place it got in this pose (local), for Cloth Follows Belly  // (cloth, lag: a garment's, and how much of its share it takes as the belly swings back in)  // (press: its share of what presses, a bone of the skin; mid: where its skin lies, as the bone sees it; over: the bone here it hangs on)
 struct Bob { int bone = -1, parent = -1, spring = 0; float share = 0; int also = -1; float alsoShare = 0; float air[3] = {}; float room = 0, less[3] = {1, 1, 1}; float seat = 0; Keep t, s; float mid[3] = {}; arms::TouchNear skin; };  // (seat: its share of the spread on a seat)  // (air: what a breath moves it by: ahead, up, to the left) a bone that takes a breast's or the butt's swing
 // Room between the butt and the clothes over it (0.33.8): metres, the menu's; each bone takes its Bob::room of it, and a part of how far the
 // butt swings now on top: the skin's own bone isn't the only one its points hang on, so cloth that goes just as far still gets poked through.
@@ -3009,14 +3010,22 @@ struct Shp { int bone = -1; float T[3] = {}, back[4] = {0, 0, 0, 1}, ds[3] = {},
     int nf = 0; int8_t fr[4] = {}, fc[4] = {}; float fw[4] = {}, nOut[3] = {}, loc0[3] = {}, cov = 0;  // (0.71.9) a garment over the belly: the skin's points below it, its way out, its place at rest
     int pn = -1; float pv[3] = {};  // (0.73.11) Test Butt Bones: its number in the test, and the way straight back from where it rests
     float bt = 0, bf = 0;  // (0.73.8) Butt Follow instead (the points are the skin's behind it): its garment's strength (1: 100 %), and how much of it here (fades at the edge)
-    Keep t, s; float qb[4] = {}, ql[4] = {}; bool qseen = false; float skin = 0; };  // (skin, 0.73.14: how far the skin under a Butt Follow bone has come out, metres)
+    Keep t, s; float qb[4] = {}, ql[4] = {}; bool qseen = false; float skin = 0;  // (skin, 0.73.14: how far the skin under a Butt Follow bone has come out, metres)
+    // (0.73.24) Room in Clothes' Lower Sternum, kept apart from R: its push in the parent's frame at rest (metres) and the parent's size now, turned
+    // round (rsK, the pose's: metres into the parent's own units); rsUp: that parent (-1: no Lower Sternum here)
+    float Rs[3] = {}, rsK[3] = {1.f, 1.f, 1.f}; int rsUp = -1; };
 constexpr int kShps = 320, kChain = 48;
 struct Rest { int bone = -1, up = -1, ring = -1; float l[12] = {}; };  // a bone the hip's skin hangs on, at rest: rotation, place, scale; up: its parent among them
 // (0.73.18) Cloth Follows Belly: a worn garment's bone in front of the belly (where Clothes Cover Belly looks, whatever its name), the skin's points
 // under it (as Cover Belly weighs them) and the skin's way out there, in its parent's frame (the copies hold its place there)
-struct BellyF { int bone = -1, nf = 0; int8_t fr[4] = {}, fc[4] = {}; float fw[4] = {}, nOut[3] = {}; };
+struct BellyF { int bone = -1, nf = 0; int8_t fr[4] = {}, fc[4] = {}; float fw[4] = {}, nOut[3] = {};
+    // (0.73.19) the belly's live swing at it: its parent; the skin's share of the springs' swing there and the lower spring's part of it (from the
+    // belly's own skin bones, for a bone the belly physics doesn't move itself); each pose (the pose thread's): its change of place now, local, and from
+    // where (1: the skeleton's own swing of this very bone, 2: the skin's near it)
+    int up = -1; float share = 0, mix = 0; float live[3] = {}; bool liveOn = false; int8_t from = 0;
+    float front = 0, scale = 1; };  // (0.73.20) how far the belly's front swings there now (the skeleton's space, metres; from 3), its parent's size (for the log)
 constexpr int kBellyF = 64;
-struct OwnShape { int nx = 0, nr = 0; Shp x[kShps]; Rest r[kChain]; BellyF bf[kBellyF]; int nbf = 0; bool folWanted = false; float round = 0, bround = 0; bool cover = false, butt = false; const shape::Rounder* rounder = nullptr; const shape::BellyRounder* brounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
+struct OwnShape { int nx = 0, nr = 0, nRs = 0; Shp x[kShps];  /* (nRs, 0.73.24: how many of x have Lower Sternum room) */ Rest r[kChain]; BellyF bf[kBellyF]; int nbf = 0; bool folWanted = false; float round = 0, bround = 0; bool cover = false, butt = false; const shape::Rounder* rounder = nullptr; const shape::BellyRounder* brounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
 struct Life;
 #include "span.inc"
 // (0.73.12) the bones Tools > Probe Cloth Copies looks at (cloth.inc, cloth_tick.inc): the played body's alone. fol: its place in FollowBones (-1: none)
@@ -3030,7 +3039,7 @@ constexpr bool kFollowWholeBody = false;
 // (0.73.15) the stutter: only the garments' push is written by default. kFollowSkin: the butt's own skin bones' change of place too (0.73.14); kFollowSizes:
 // BM_L/R_Butt's size too (0.73.14; the game's size and ours fought). Both off.
 constexpr bool kFollowSkin = false, kFollowSizes = false;
-struct FollowBones { int n = 0; int16_t bone[kFollow] = {}, shp[kFollow] = {}; int8_t size[kFollow] = {}; };  // shp: Butt Follow's entry in x (-1: a skin bone; -2 - j: bf[j], the belly's, 0.73.18); size: 1, 2 the butt's two skin bones (their size may be written)
+struct FollowBones { int n = 0; int16_t bone[kFollow] = {}, shp[kFollow] = {}; int8_t size[kFollow] = {}; };  // shp: Butt Follow's entry in x (-1: a skin bone; -2 - j: bf[j], the belly's, 0.73.18; cloth::kSternShp - i: x[i]'s Lower Sternum room, 0.73.24); size: 1, 2 the butt's two skin bones (their size may be written)
 struct SkelSet : OwnShape { Span span; Join join; Front front; uint32_t rig = 0; Life* life = nullptr; float shoulder = 0, turn = 0, belly = 0, hz = 3, zeta = 0.3f; Swing* swing = nullptr; int anchor[2] = {-1, -1}, above[2] = {-1, -1}, nw = 0; Wob w[kWobs];
     float bAmt[kGroups] = {}, bHz[kGroups] = {4.f, 4.f, 3.2f, 3.6f}, bZeta[kGroups] = {0.3f, 0.3f, 0.14f, 0.14f};  // breasts, butt: how far, how fast, how soon at rest
     float part = 0;                            // how far along the stages (0-1)
@@ -3252,6 +3261,7 @@ void holdIn(float* o, float from) {
     for (int a = 0; a < 3; ++a) o[a] = std::isfinite(k) ? o[a] * k : 0.f;
 }
 constexpr float kBellyFar = 0.22f;    // metres the belly's spring may stretch
+constexpr float kFrontShare = 1.f;   // (0.73.20) Cloth Follows Belly: the share of the springs' swing the belly's front takes (BM_Stomach_low's)
 constexpr float kSwingMost = 0.06f;  // metres the belly may leave its place at 100 %; nearing it, it gives less and less
 // One step of a belly's springs. to: where the animation has the upper and the lower belly; hz, zeta: how fast it swings, how soon it rests.
 // heavy (0-2): the belly is a mass of its own (0.31.0): slower, further, on for longer; it lags behind as the body sets off, stops and turns,
@@ -4086,6 +4096,7 @@ template <class F> bool shapeBones(SkelSet& k, uintptr_t buf, F slotNow) {
         float* d = reinterpret_cast<float*>(buf + size_t(slot) * 48);
         const float much = e.own ? 1.f : follow[e.chest];
         float v[3] = {d[4] + e.T[0] * much + e.R[0], d[5] + e.T[1] * much + e.R[1], d[6] + e.T[2] * much + e.R[2]};
+        if (e.rsUp >= 0) for (int a = 0; a < 3; ++a) v[a] += e.Rs[a] * e.rsK[a];  // (0.73.24) Lower Sternum, in the parent's own units (pose())
         for (int p = 0; p < e.np; ++p)
             for (int b = 0; b < 3; ++b)
                 for (int a = 0; a < 3; ++a) v[a] += (e.pull[p].by[b][a] * press[i][p][b] + e.pull[p].raw[b][a] * (press[i][p][b] - 1.f)) * size[i][p][b] * much;
@@ -5009,6 +5020,19 @@ void pose(uintptr_t skel) {
         if (ok) e.s.put(d + 8, sc);
         wrote = true;
     }
+    if (k->nRs)  // (0.73.24) Room in Clothes' Lower Sternum is metres: the parent's size now turns it into the parent's own units (its place is
+        // multiplied by that size), as the belly's live swing is. Kept as it was when the parent isn't had in this pose.
+        for (int i = 0; i < k->nx; ++i) {
+            Shp& e = k->x[i];
+            if (e.rsUp < 0) continue;
+            const int up = slotNow(e.rsUp);
+            if (up < 0) continue;
+            const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + up) * 48);
+            for (int a = 0; a < 3; ++a) {
+                const float s = P[8 + a], m = std::isfinite(s) ? std::min(2.5f, std::max(0.4f, std::fabs(s))) : 1.f;
+                e.rsK[a] = 1.f / m;  // (review: magnitude only, as the belly swing and 0.73.22 room do)
+            }
+        }
     if (k->nx) wrote = shapeBones(*k, buf, slotNow) || wrote;
     arms::Frame pf;
     arms::Surface pressSkin;
@@ -5326,6 +5350,7 @@ void pose(uintptr_t skel) {
     }
     auto pressUnder = [&](const arms::TouchNear& s, float* o) { o[0] = o[1] = o[2] = 0; for (int j = 0; j < s.n; ++j) for (int a = 0; a < 3; ++a) o[a] += 0.95f * s.share[j] * went[s.row[j]][s.col[j]][a]; };
     auto bounced = [&](float amt0) { const float amt = amt0 * curveBy(k->part), by = k->played ? g_bounce.load(std::memory_order_relaxed) : 1.f; return by > 1.f ? std::max(amt, std::min(2.f, amt * by)) : amt * by; };
+    if (k->played) for (int j = 0; j < k->nbf; ++j) k->bf[j].liveOn = false, k->bf[j].from = 0;  // (0.73.19) until the belly's springs say otherwise
     if (k->belly > 0 && k->swing && k->nw) {
         // The bones above the belly's aren't moved here, so their object-space places, just made by the routine, hold.
         float to[2][3] = {};
@@ -5361,6 +5386,7 @@ void pose(uintptr_t skel) {
         if (pelvisNow) memset(gave, 0, sizeof(float) * 3 * size_t(k->nw));
         for (int i = 0; i < k->nw; ++i) {
             Wob& b = k->w[i];
+            b.nowOk = false;
             const int slot = slotNow(b.bone), up = slotNow(b.parent);
             if (slot < 0 || up < 0) continue;
             const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + up) * 48);
@@ -5383,9 +5409,51 @@ void pose(uintptr_t skel) {
             bool ok = true;
             for (int a = 0; a < 3; ++a) v[a] = d[a] + (std::fabs(P[8 + a]) > 0.05f ? in[a] / P[8 + a] : 0.f), ok = ok && std::isfinite(v[a]) && std::fabs(v[a] - d[a]) < 0.45f;
             if (!ok) continue;
+            for (int a = 0; a < 3; ++a) b.now[a] = v[a] - d[a];
+            b.nowOk = true;
             memcpy(b.t.b, d, 12);
             b.t.put(d, v);
             wrote = true;
+        }
+        // (0.73.19) Cloth Follows Belly: the belly's swing at each of its bones, now, local. The game's cloth is worked out from its copies of the
+        // animation, which never get this: the hem's anchors stood still while the belly bobbed with every step. A bone the belly physics moves
+        // itself (a garment's GM_*_C_Spine0/Pelvis_*) takes exactly what it got just now, so its skinned and its simulated cloth go together; any
+        // other one the skin's swing near it (the belly's skin bones' shares, as at rest around it), turned into its parent's frame.
+        // (0.73.20) Not the garment bone's own swing any more: those bones lie at the belly's sides and edges and took a fifth of the swing (at most
+        // ~19 mm while the belly swung 75 mm and more), so the hem lagged and the belly came through it on every step. Now each takes the belly's
+        // front: the springs at full share (as the front skin, BM_Stomach_low, takes them; the point "belly swung by up to" measures), mixed upper
+        // and lower as the skin near it is (its nearest skin bones, weighed by how near), and at least that in the two ways the hem has to clear:
+        // forward, as it swings out (swinging back in, only the skin near it: the cloth may stand off a little), and up and down, the bob. To the
+        // sides, the skin near it. The breath (airBelly) is in both.
+        if (k->played && k->nbf) {
+            float upU[3] = {feel.up[0], feel.up[1], feel.up[2]};
+            {
+                const float l = std::sqrt(upU[0] * upU[0] + upU[1] * upU[1] + upU[2] * upU[2]);
+                if (l > 0.1f && std::isfinite(l)) for (float& q : upU) q /= l;
+                else upU[0] = upU[1] = 0, upU[2] = 1;
+            }
+            for (int j = 0; j < k->nbf; ++j) {
+                BellyF& e = k->bf[j];
+                const int up = slotNow(e.up);
+                if (up < 0) continue;
+                const float* P = reinterpret_cast<const float*>(buf + size_t(n + 1 + up) * 48);
+                const float mix = e.share > 0 ? e.mix : 1.f, share = std::max(0.f, std::min(kFrontShare, e.share));  // (no skin bone near it known: the lower belly, as a hem's)
+                float F[3], o[3], in[3];
+                for (int a = 0; a < 3; ++a) F[a] = (w.off[0][a] * (1.f - mix) + w.off[1][a] * mix + airBelly[a]) * kFrontShare, o[a] = F[a] * share / kFrontShare;
+                const float fF = F[0] * ahead[0] + F[1] * ahead[1] + F[2] * ahead[2], fN = o[0] * ahead[0] + o[1] * ahead[1] + o[2] * ahead[2];
+                const float vF = F[0] * upU[0] + F[1] * upU[1] + F[2] * upU[2], vN = o[0] * upU[0] + o[1] * upU[1] + o[2] * upU[2];
+                const float fwd = std::max(fF, fN), vert = std::fabs(vF) >= std::fabs(vN) ? vF : vN;  // (ahead is square to the torso's up: the two add up cleanly)
+                for (int a = 0; a < 3; ++a) o[a] += (fwd - fN) * ahead[a] + (vert - vN) * upU[a];
+                const float back[4] = {-P[0], -P[1], -P[2], P[3]};
+                rotate(back, o, in);
+                for (int a = 0; a < 3; ++a) e.live[a] = std::fabs(P[8 + a]) > 0.05f ? in[a] / P[8 + a] : 0.f;
+                e.front = std::sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]), e.scale = (std::fabs(P[8]) + std::fabs(P[9]) + std::fabs(P[10])) / 3.f;
+                e.from = 3;
+                bool fine = true;
+                for (int a = 0; a < 3; ++a) fine = fine && std::isfinite(e.live[a]) && std::fabs(e.live[a]) < 0.3f;
+                e.liveOn = fine;
+                if (!fine) e.live[0] = e.live[1] = e.live[2] = 0, e.from = 0, e.front = 0;
+            }
         }
         float far2 = 0;
         for (const float* o : {w.off[0], w.off[1]}) far2 = std::max(far2, o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
@@ -6876,7 +6944,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     for (const Known& c : known)
         if (c.obj == s.obj && c.sig == s.sig && c.count == s.count && c.who == who && c.swing == (swing != nullptr) && c.shell == g_shell.load(std::memory_order_relaxed) && c.v == v && c.more == more && c.feet == feet && c.is.cover == (g_cover.load(std::memory_order_relaxed) > 0) && c.is.folWanted == cloth::wanted()) { static_cast<OwnShape&>(k) = c.is; if (k.played) g_longTop.store(c.longTop); return; }
     const double from = clockNow();
-    k.nx = k.nr = 0, k.nbf = 0, k.folWanted = cloth::wanted(), k.butt = false, k.cover = g_cover.load(std::memory_order_relaxed) > 0, k.round = v[shape::H_ROUND], k.bround = v[shape::BL_ROUND], k.rounder = nullptr, k.brounder = nullptr, k.skin = kRing[who];
+    k.nx = k.nr = 0, k.nRs = 0, k.nbf = 0, k.folWanted = cloth::wanted(), k.butt = false, k.cover = g_cover.load(std::memory_order_relaxed) > 0, k.round = v[shape::H_ROUND], k.bround = v[shape::BL_ROUND], k.rounder = nullptr, k.brounder = nullptr, k.skin = kRing[who];
     static shape::Rounder rounders[2];
     static shape::BellyRounder brounders[2];
     if (!rounders[who].ok) rounders[who].make(kRing[who]);
@@ -7220,7 +7288,19 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                 const float far3 = std::sqrt(l[5] * l[5] + l[6] * l[6]), away[3] = {0, far3 > 0.005f ? l[5] / far3 : 0.f, far3 > 0.005f ? l[6] / far3 : 0.f};  // (x runs along what it hangs on)
                 float out[3], go[3];
                 rotate(p, away, out);
-                if (!room::move(t, o + 4, out, more[size_t(layerOf(t))], go)) continue;
+                const room::Vals& mv = more[size_t(layerOf(t))];
+                if (!room::move(t, o + 4, out, mv, go)) continue;
+                // (0.73.24) Lower Sternum's part kept apart (Rs): the rest of the rows exactly as before (R), Lower Sternum's own share of the same
+                // move on top. Its room is metres; the pose turns it into the parent's own units by the parent's size (as the belly's live swing).
+                // At 0 for this garment nothing of this runs: R is what it always was.
+                const int st = room::sternumRow();
+                const bool stern = st >= 0 && std::isfinite(mv[size_t(st)]) && mv[size_t(st)] != 0;
+                float gr[3] = {go[0], go[1], go[2]};
+                if (stern) {
+                    room::Vals others = mv;
+                    others[size_t(st)] = 0;
+                    if (!room::move(t, o + 4, out, others, gr)) gr[0] = gr[1] = gr[2] = 0;
+                }
                 int at = 0;
                 while (at < k.nx && k.x[at].bone != bone) ++at;
                 if (at == k.nx) {
@@ -7228,7 +7308,17 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                     k.x[k.nx] = Shp{}, k.x[k.nx].bone = bone, ++k.nx;
                 }
                 const float back[4] = {-p[0], -p[1], -p[2], p[3]};
-                rotate(back, go, k.x[at].R), ++roomed;
+                rotate(back, gr, k.x[at].R), ++roomed;
+                if (stern) {
+                    const float gs[3] = {go[0] - gr[0], go[1] - gr[1], go[2] - gr[2]};
+                    float rs[3];
+                    rotate(back, gs, rs);
+                    Shp& e = k.x[at];
+                    if (std::isfinite(rs[0] + rs[1] + rs[2]) && rs[0] * rs[0] + rs[1] * rs[1] + rs[2] * rs[2] > 1e-10f) {
+                        if (e.rsUp < 0) ++k.nRs;
+                        memcpy(e.Rs, rs, sizeof rs), e.rsUp = up, e.rsK[0] = e.rsK[1] = e.rsK[2] = 1.f;
+                    }
+                }
             }
         });
     // (0.73.8) Butt Follow: the garment's bones behind the butt and the tops of the backs of the thighs, picked by where they rest (most at the
@@ -7320,6 +7410,15 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     // skin's way out there; cloth.inc pushes it that way in the copies, as far as that skin has come out, times the slider.
     if (k.played && k.folWanted && k.rounder) {
         bool many = false;
+        // (0.73.19) the belly's skin bones at rest: a bone the belly physics doesn't move itself takes the skin's swing near it
+        constexpr int kSkinWobs = int(sizeof kWobSkin / sizeof kWobSkin[0]);
+        float wobAt[kSkinWobs][3] = {};
+        bool wobHas[kSkinWobs] = {};
+        for (int i = 0; i < kSkinWobs; ++i) {
+            float r[7];
+            const int b = boneIndex(s.obj, kWobSkin[i].name);
+            if (b >= 0 && restOf(s, b, r) && std::isfinite(r[4] + r[5] + r[6])) memcpy(wobAt[i], r + 4, 12), wobHas[i] = true;
+        }
         eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) {
             char t[32];
             if (!boneName(list, t, sizeof t) || !garmentName(t)) return;
@@ -7358,6 +7457,16 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                 const float nl = std::sqrt(e.nOut[0] * e.nOut[0] + e.nOut[1] * e.nOut[1] + e.nOut[2] * e.nOut[2]);
                 if (!(nl > 0.1f) || !e.nf) continue;
                 for (float& q : e.nOut) q /= nl;
+                e.up = parentOf(s, bone);
+                {   // (0.73.19) the skin's share of the swing here: its skin bones near it, weighed by how near (7 cm), as the skin is hung on them
+                    float all = 0, sh = 0, shm = 0;
+                    for (int i = 0; i < kSkinWobs; ++i) {
+                        if (!wobHas[i]) continue;
+                        const float dx = o[4] - wobAt[i][0], dy = o[5] - wobAt[i][1], dz = o[6] - wobAt[i][2], g = std::exp(-(dx * dx + dy * dy + dz * dz) / (0.07f * 0.07f));
+                        all += g, sh += g * kWobSkin[i].share, shm += g * kWobSkin[i].share * kWobSkin[i].mix;
+                    }
+                    if (all > 1e-3f && sh > 1e-4f && std::isfinite(sh + shm)) e.share = std::min(1.f, sh / all), e.mix = std::min(1.f, std::max(0.f, shm / sh));
+                }
                 ++k.nbf;
             }
         });
@@ -9520,6 +9629,12 @@ void makeParts(int who) {
                                           "trousers and short tops only with one of their own. The skin stays as it is.", 0, 0, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
         g_roomSliders.push_back({std::string("room.") + room::kTipKey, i, true});
     }
+    {   // (0.73.23, 0.73.24) Lower Sternum: the clothes' bones over the lower sternum ahead, by hand; with Cloth Follows Belly also its simulated cloth there
+        const KeroItem i = g_api->add_int(c, g_roomPart[1], "Lower Sternum", "The clothes over the lower sternum, where the chest meets the top of the belly, further ahead for this garment, "
+                                          "so the skin there doesn't come through as she breathes and moves. 100 is about 3 cm. While Clothes > Cloth Follows Belly is above 0 a hoodie's "
+                                          "simulated cloth at the lower sternum goes along by this room alone (eased in). Below 0: closer. The skin stays as it is.", 0, -200, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
+        g_roomSliders.push_back({std::string("room.") + room::kSternumKey, i, true});
+    }
     for (const PartRow& r : kPartRows)
         for (const Control& k : kControls) {
             if (strcmp(k.key, r.key) || !hasControl(who, k)) continue;
@@ -9542,13 +9657,23 @@ void makeParts(int who) {
     ours(2, shape::H_ROUND, "Hip Round", "Large hips get an edge at the side: this spreads it over the waist and the thigh until it is a curve. 0: as it is.");
     ours(1, shape::BL_UNDER, "Belly Under", "The lower belly fuller and hanging lower, its underside further ahead, more with every stage. Clothes go along. Below 0: less. 0: as it is.");
     ours(1, shape::BL_ROUND, "Belly Under Round", "Smooths the edge along the bottom of the belly and its lower sides, over the groin and the top of the thighs, until it is a curve. 0: as it is.");
+    if (who == LUCIA) {  // (0.73.21) the upper and the lower part of the breasts, both together
+        ours(0, shape::C_UPS, "Breast Upper Size", "The upper part of the breasts fuller, from the top down to the middle. Clothes go along. Below 0: less. 0: as it is.");
+        ours(0, shape::C_UPH, "Breast Upper Height", "The upper part sits higher. Below 0: lower. 0: as it is.");
+        ours(0, shape::C_LOWS, "Breast Bottom Size", "The lower part of the breasts fuller and rounder underneath. Clothes go along. Below 0: less. 0: as it is.");
+        ours(0, shape::C_LOWH, "Breast Bottom Height", "The lower part sits higher. Below 0: lower. 0: as it is.");
+    }
     if (who == LUCIA)
         for (int i = 0; i < 2; ++i) {
-            const int o = i ? shape::R_FAT - shape::L_FAT : 0;
-            static const char* const kName[2][5] = {{"Left Fat", "Left Size", "Left Roundness", "Left Height", "Left Spacing"}, {"Right Fat", "Right Size", "Right Roundness", "Right Height", "Right Spacing"}};
-            static const char* const kDesc[5] = {"This side only, on top of Chest Fat: larger and heavier below.", "This side only, on top of Breast Size.", "This side only, on top of Breast Roundness.",
-                                                 "This side only: higher or lower.", "This side only: further out to the side, or closer to the middle."};
-            for (int j = 0; j < 5; ++j) ours(kSidesPart, shape::L_FAT + j + o, kName[i][j], kDesc[j]);
+            constexpr int kSide = shape::R_FAT - shape::L_FAT;
+            const int o = i ? kSide : 0;
+            static const char* const kName[2][kSide] = {{"Left Fat", "Left Size", "Left Roundness", "Left Height", "Left Spacing", "Left Upper Size", "Left Upper Height", "Left Bottom Size", "Left Bottom Height"},
+                                                        {"Right Fat", "Right Size", "Right Roundness", "Right Height", "Right Spacing", "Right Upper Size", "Right Upper Height", "Right Bottom Size", "Right Bottom Height"}};
+            static const char* const kDesc[kSide] = {"This side only, on top of Chest Fat: larger and heavier below.", "This side only, on top of Breast Size.", "This side only, on top of Breast Roundness.",
+                                                     "This side only: higher or lower.", "This side only: further out to the side, or closer to the middle.",
+                                                     "This side only, on top of Breast Upper Size.", "This side only, on top of Breast Upper Height.",
+                                                     "This side only, on top of Breast Bottom Size.", "This side only, on top of Breast Bottom Height."};
+            for (int j = 0; j < kSide; ++j) ours(kSidesPart, shape::L_FAT + j + o, kName[i][j], kDesc[j]);
         }
     whole(6, "face.cheeks", "Cheeks", "Fuller cheeks.", 0, 200, 1, "%d%%");
     whole(6, "face.jaw", "Jowls", "Fuller along the jaw.", 0, 200, 1, "%d%%");
@@ -9780,7 +9905,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.18");
+    snprintf(out->version, sizeof out->version, "0.73.24");
     return KEROSENE_OK;
 }
 
@@ -9827,10 +9952,10 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const KeroItem cf = api->add_toggle(c, page, "Clothes Fit",
                                         "Clothes fitted per garment (Clothes page), shoulders and arms further out as the stage grows (how much: Body Shapes). From Chubby 1 on.", 1, onFit, nullptr);
     const KeroItem bp = api->add_toggle(c, page, "Body Physics", "The belly, breasts and butt swing as the body moves, and the clothes over them too: nothing at the game's own sizes, more with every stage (how much: Body Shapes). Needs Clothes Fit on.", 1, onBelly, nullptr);
-    const KeroItem ut = api->add_float(c, page, "Chest Shape Under Tops", "How much of the mod's own chest shape (Breast Size and Roundness, Left and Right) shows while a top or dress is worn. Lower: "
+    const KeroItem ut = api->add_float(c, page, "Chest Shape Under Tops", "How much of the mod's own chest shape (Breast Size, Roundness, Upper and Bottom, Left and Right) shows while a top or dress is worn. Lower: "
                                        "the clothes fit closer. Higher: fuller, but tops clip or stand off.", 45.f, 0.f, 100.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_underTop.store(std::isfinite(v) ? std::max(0.f, std::min(100.f, v)) * 0.01f : 0.45f), cfit::g_refreshAt = 0, cfit::g_checkAt = 0; }, nullptr);
-    const KeroItem bs = api->add_float(c, page, "Breast Slider Strength", "How much the breast sliders in Body Shapes do (Fat, Size, Roundness, Height, Spacing, Left and Right), most of all at the early stages. "
+    const KeroItem bs = api->add_float(c, page, "Breast Slider Strength", "How much the breast sliders in Body Shapes do (Fat, Size, Roundness, Height, Spacing, Upper and Bottom, Left and Right), most of all at the early stages. "
                                        "100: as before 0.56.", 200.f, 100.f, 300.f, 10.f, "%.0f%%",
                                        [](void*, float v) { shape::g_strong.store(std::isfinite(v) ? std::max(100.f, std::min(300.f, v)) * 0.01f : 2.f), cfit::g_refreshAt = 0, cfit::g_checkAt = 0; }, nullptr);
     const KeroItem fc = api->add_float(c, page, "Clothes Follow Chest", "How far clothes go out with the mod's chest shape. Lower it when they float off the skin, raise it when skin shows through.", 100.f, 0.f, 200.f, 5.f, "%.0f%%",
@@ -9867,13 +9992,22 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                         "those copies, and gives them the butt's own bones as the mod has them. 100: as far as the butt's skin has come out. 200: twice that. "
                                         "The butt only; the legs' cloth is left as the game has it. 0: off, and the game's own copies come back the next frame.", 0.f, 0.f, 200.f, 10.f, "%.0f%%",
                                         [](void*, float v) { cfit::cloth::g_folPct.store(std::isfinite(v) ? std::max(0.f, std::min(200.f, v)) * 0.01f : 0.f); }, nullptr);  // (0.73.13)
+    const KeroItem crt = api->add_float(c, page, "Cloth Room From Butt", "Room between the butt and simulated cloth behind it (a robe's or a dress's loose lower part), on top of Cloth Follows Body: "
+                                        "the cloth is held this much further out, so the two don't touch and the butt comes through less. Works only while Cloth Follows Body is above 0; "
+                                        "the whole push stays at most 15 cm. About 1 cm is a good start; more if skin still shows through, less if the cloth stands off. 0: off.", 0.f, 0.f, 5.f, 0.1f, "%.1f cm",
+                                        [](void*, float v) { cfit::cloth::g_roomButt.store(std::isfinite(v) ? std::max(0.f, std::min(5.f, v)) * 0.01f : 0.f); }, nullptr);  // (0.73.22)
     const KeroItem cfl = api->add_float(c, page, "Cloth Follows Belly", "How far simulated cloth in front of the belly (a hoodie's or a jacket's hem) is pushed out over it. The game works that cloth "
                                         "out from its own copies of the animation, which never got the mod's shape, so the belly came through. This pushes the worn clothes' bones in front of the belly "
                                         "out in those copies, along the skin's way out. 100: as far as the belly's skin has come out. 200: twice that. 0: off.", 0.f, 0.f, 200.f, 10.f, "%.0f%%",
                                         [](void*, float v) { cfit::cloth::g_bellyPct.store(std::isfinite(v) ? std::max(0.f, std::min(200.f, v)) * 0.01f : 0.f); }, nullptr);  // (0.73.18)
+    const KeroItem crl = api->add_float(c, page, "Cloth Room From Belly", "Room between the belly and simulated cloth over it (a hoodie's or a jacket's hem), on top of Cloth Follows Belly: "
+                                        "the hem is held this much further out along the skin's way out, as she stands and as the belly swings, so the two don't touch and the belly clips through less. "
+                                        "Works only while Cloth Follows Belly is above 0; the whole push stays at most 20 cm. About 1 cm is a good start; up to 2 cm if the belly still shows "
+                                        "through as she moves, less if the hem stands off. 0: off.", 0.f, 0.f, 5.f, 0.1f, "%.1f cm",
+                                        [](void*, float v) { cfit::cloth::g_roomBelly.store(std::isfinite(v) ? std::max(0.f, std::min(5.f, v)) * 0.01f : 0.f); }, nullptr);  // (0.73.22)
     const KeroItem hp = api->add_toggle(c, page, "Arms Avoid Hips", "Each arm is pushed softly off its own hip, butt and thigh when they come too close. How close they may come: "
                                         "Body Shapes. Needs Clothes Fit on.", 1, onHips, nullptr);
-    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, cb, fw, rb, cfb, cfl, hp}) api->item_set_saved(c, i, 1);
+    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, cb, fw, rb, cfb, crt, cfl, crl, hp}) api->item_set_saved(c, i, 1);
     fx::makePage(c, page);
     life::makeScale(c, page);
     life::makePage(c, page);
@@ -9961,7 +10095,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.73.18 started (data: %s)", dir);
+    logf("Living Large 0.73.24 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

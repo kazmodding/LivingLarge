@@ -61,8 +61,8 @@ Rows that are only settings for another feature (a timing, a size, a strength) a
 
 - [ ] **Clothes Fit**: Clothes fitted per garment (Clothes page), shoulders and arms further out as the stage grows (how much: Body Shapes). From Chubby 1 on.
 *Chest and Hips*
-- [ ] **Chest Shape Under Tops**: How much of the mod's own chest shape (Breast Size and Roundness, Left and Right) shows while a top or dress is worn. Lower: the clothes fit closer. Higher: fuller, but tops clip or stand off.
-- [ ] **Breast Slider Strength**: How much the breast sliders in Body Shapes do (Fat, Size, Roundness, Height, Spacing, Left and Right), most of all at the early stages. 100: as before 0.56.
+- [ ] **Chest Shape Under Tops**: How much of the mod's own chest shape (Breast Size, Roundness, Upper and Bottom, Left and Right) shows while a top or dress is worn. Lower: the clothes fit closer. Higher: fuller, but tops clip or stand off.
+- [ ] **Breast Slider Strength**: How much the breast sliders in Body Shapes do (Fat, Size, Roundness, Height, Spacing, Upper and Bottom, Left and Right), most of all at the early stages. 100: as before 0.56.
 - [ ] **Clothes Follow Chest**: How far clothes go out with the mod's chest shape. Lower it when they float off the skin, raise it when skin shows through.
 - [ ] **Clothes Follow Hips**: The same for the hips and the butt.
 - [ ] **Clothes Cover Belly**: Clothes below and over the front of the belly (trousers' waist, a top's hem) are kept outside its skin at every stage: how far out they sit there, against how far the skin has come out. 100: as far, and a little more. Raise it when the belly still comes through, lower it when they stand off. 0: off.

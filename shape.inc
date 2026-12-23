@@ -2,13 +2,20 @@
 // made larger. Only arithmetic here, so that it can be tried outside the game; binding and posing are in living_large.cpp. Needs hip_rings.inc.
 // Space: the skeleton at rest, metres: x to the left, y back, z up, the pelvis at 0. All for the left side; the right is the mirror image.
 namespace shape {
-enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, BL_UNDER, BL_ROUND, C_SIZE, C_ROUND, L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, EXS };
+// (0.73.21) C_UPS .. C_LOWH, L_UPS .. L_LOWH, R_UPS .. R_LOWH: the upper and the lower part of the breast (its top and bottom bones), size and height.
+// Every breast row stays from C_SIZE on (Breast Slider Strength and Chest Shape Under Tops take all of those), and a right row is its left one + (R_FAT - L_FAT).
+enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, BL_UNDER, BL_ROUND, C_SIZE, C_ROUND, C_UPS, C_UPH, C_LOWS, C_LOWH,
+          L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, L_UPS, L_UPH, L_LOWS, L_LOWH, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, R_UPS, R_UPH, R_LOWS, R_LOWH, EXS };
 struct Row { const char* key; float lo, hi; };
 const Row kRows[EXS] = {{"shape.butt_up", -50, 200}, {"shape.butt_side", -50, 200}, {"shape.butt_low", -50, 200}, {"shape.butt_back", -50, 200}, {"shape.butt_up_height", -100, 200}, {"shape.butt_low_height", -100, 200}, {"shape.hip_round", 0, 150},
                         {"shape.belly_under", -50, 200}, {"shape.belly_under_round", 0, 200},
                         {"shape.breast_size", -100, 200}, {"shape.breast_round", -100, 200},  // (not rows of a file: from body.breast_size, body.breast_round)
+                        {"shape.breast_upper_size", -100, 200}, {"shape.breast_upper_height", -100, 100}, {"shape.breast_bottom_size", -100, 200}, {"shape.breast_bottom_height", -100, 100},
                         {"shape.left_fat", -100, 100}, {"shape.left_size", -100, 100}, {"shape.left_round", -100, 100}, {"shape.left_height", -100, 100}, {"shape.left_spacing", -100, 100},
-                        {"shape.right_fat", -100, 100}, {"shape.right_size", -100, 100}, {"shape.right_round", -100, 100}, {"shape.right_height", -100, 100}, {"shape.right_spacing", -100, 100}};
+                        {"shape.left_upper_size", -100, 100}, {"shape.left_upper_height", -100, 100}, {"shape.left_bottom_size", -100, 100}, {"shape.left_bottom_height", -100, 100},
+                        {"shape.right_fat", -100, 100}, {"shape.right_size", -100, 100}, {"shape.right_round", -100, 100}, {"shape.right_height", -100, 100}, {"shape.right_spacing", -100, 100},
+                        {"shape.right_upper_size", -100, 100}, {"shape.right_upper_height", -100, 100}, {"shape.right_bottom_size", -100, 100}, {"shape.right_bottom_height", -100, 100}};
+static_assert(R_FAT - L_FAT == R_UPS - L_UPS && R_LOWH - L_LOWH == R_FAT - L_FAT && C_UPS > C_SIZE, "the breast rows' order");
 using Vals = std::array<float, EXS>;  // 1: 100 %
 // What a bone does to the skin it carries: larger by S (0: as it is), turned by tilt about x, moved by T, all about its own place.
 struct Field { float S[3] = {}, tilt = 0, T[3] = {}; };
@@ -75,6 +82,19 @@ Field breast(int side, Part p, const Vals& v) {
     } else if (p == TOP) f.T[1] = -0.012f * Z * (1.f - 0.4f * r) - 0.010f * q, f.T[2] = 0.003f * Z + 0.007f * q, f.S[0] = f.S[2] = 0.12f * q;
     else if (p == MID) f.T[1] = 0.008f * q, f.S[0] = f.S[2] = 0.28f * q, f.S[1] = -0.18f * q;
     else f.T[1] = -0.003f * Z - 0.010f * q, f.T[2] = -0.006f * F * (1.f - r) - 0.003f * q, f.S[0] = f.S[2] = 0.10f * q;
+    // (0.73.21) Upper and Bottom Size and Height: the top bone (bm_*_top_breast) and the bottom one (bm_*_bot_breast) by themselves, both sides'
+    // row and this side's together. Size: that part's skin larger and a little further ahead (the clothes over it take the latter); the bottom
+    // one also a little lower, as a fuller lower part sits. Height: that part higher or lower. 0: nothing.
+    if (p == TOP || p == BOT) {
+        const bool up = p == TOP;
+        const float S = std::min(2.5f, std::max(-1.5f, v[up ? C_UPS : C_LOWS] + v[(up ? L_UPS : L_LOWS) + o])), H = std::min(2.f, std::max(-2.f, v[up ? C_UPH : C_LOWH] + v[(up ? L_UPH : L_LOWH) + o]));
+        if (S != 0 || H != 0) {
+            f.S[0] += 0.14f * S, f.S[1] += 0.10f * S, f.S[2] += 0.12f * S;
+            for (float& a : f.S) a = std::min(0.8f, std::max(-0.35f, a));
+            f.T[1] -= 0.010f * S;
+            f.T[2] += std::min(0.03f, std::max(-0.03f, 0.015f * H)) - (up ? 0.f : 0.003f * std::max(0.f, S));
+        }
+    }
     return f;
 }
 

@@ -42,16 +42,27 @@ void vote(uintptr_t map, const FolNow& F, uintptr_t from, uint32_t lim) {
 // (0.73.17) Places refused, by reason (cloth_follow.txt): 0 not as copied, 1 not a number, 2 a copy of ours already, 3 the copy's layout not confirmed
 // (the whole copy), 4 farther from the game's place than the push plus 3 cm; loose: written though more than 1 cm from the pose's game place (0.73.16 refused those).
 std::atomic<uint64_t> g_ref[5], g_loose{0};
-bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, uint32_t lim, JobRec* rec) {
+// (0.73.22) The jumps of 0.73.21: while she ran (5.8 m/s, 18 frames a second) whole copies of older pose frames failed the layout check (their bones'
+// turns more than 5 degrees or places more than 3 cm off the newest pose's: 860, then 2508, then 336 places in three 5 s reports) and went without
+// the push, 7 to 10 cm, for that frame: buffers switched pushed/not up to 13 times. The layout is the map's (the slots it names), the same for every
+// copy made with that map and that length. So a group whose layout was confirmed by a copy with this very map, length and owner within the last
+// kLayoutKeepFrames of her pose frames counts as confirmed. Each place is still checked by itself (as copied, a number, not a copy of ours, within
+// the push and 3 cm of the game's place). kLayoutKeep false: as 0.73.21.
+constexpr bool kLayoutKeep = true;
+constexpr uint32_t kLayoutKeepFrames = 30;
+std::atomic<uint64_t> g_layKept{0};  // places written by a layout kept that way (cloth_follow.txt)
+bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, uint32_t lim, bool fromFrame, JobRec* rec) {  // (fromFrame, 0.73.22 review: a copy of a pose frame)
     uint32_t w[3] = {}, no[2] = {};
+    g_dwNow.n = 0, g_dwNow.over = false;  // (0.73.20) what this copy gets, place by place (noteDst keeps it with the buffer)
     // (0.73.17) The wrong-slot protection is per copy now: the 1 cm check per bone refused a whole copy now and then while she moved (an older pose
     // frame, or a pose a little old), and that unpushed frame was the snap. A bone is evidence of the layout only when its turn slot (m[1]) is copied
     // as it was and holds a unit turn within about 5 degrees of the game's: that tells a real bone from padding, zeros or another bone's offset. The copy
     // is laid out as expected when at least 5 bones are evidence and at least 3/4 of them have the place within 3 cm of the pose's (review).
-    int cand = 0, near3 = 0;
+    int cand[2] = {}, near3[2] = {};  // (0.73.18 review) per group, butt and belly: a hem off the pose must not refuse the butt's copy
+    int turnN[2] = {}, unitN[2] = {};  // (0.73.22 review) turn slots as copied, and of them those holding a unit turn (any angle): padding is refused
     for (int i = 0; i < F.n; ++i) {
         const Fol& e = F.f[i];
-        if (e.idx < 0 || e.idx >= kFollow || !(e.ch & 1)) continue;
+        if (e.idx < 0 || e.idx >= kFollow || !(e.ch & 1) || e.grp == 2) continue;  // (0.73.24: Lower Sternum's bones are no evidence; they take the belly's answer)
         const uint16_t ix = mapOf(map, e.bone)[0];
         if (!fits(ix, lim, 3)) continue;
         const float* t = reinterpret_cast<const float*>(to + size_t(ix) * 4);
@@ -61,12 +72,28 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
         if (!fits(iq, lim, 4)) continue;
         const float* tq = reinterpret_cast<const float*>(to + size_t(iq) * 4);
         const float* fq = reinterpret_cast<const float*>(from + size_t(iq) * 4);
-        if (!same4(tq, fq) || !unit4(fq) || std::fabs(fq[0] * e.gq[0] + fq[1] * e.gq[1] + fq[2] * e.gq[2] + fq[3] * e.gq[3]) < 0.999f) continue;
+        if (!same4(tq, fq)) continue;
+        const int g = e.grp == 1 ? 1 : 0;
+        ++turnN[g];
+        if (!unit4(fq)) continue;
+        ++unitN[g];
+        if (std::fabs(fq[0] * e.gq[0] + fq[1] * e.gq[1] + fq[2] * e.gq[2] + fq[3] * e.gq[3]) < 0.999f) continue;
         const float gx = f[0] - e.gt[0], gy = f[1] - e.gt[1], gz = f[2] - e.gt[2];
-        ++cand, near3 += gx * gx + gy * gy + gz * gz < 9e-4f;
+        ++cand[g], near3[g] += gx * gx + gy * gy + gz * gz < 9e-4f;
     }
-    const bool layout = cand >= 5 && near3 * 4 >= cand * 3;
-    uint32_t ref[5] = {}, loose = 0;
+    bool lay[2];
+    for (int g = 0; g < 2; ++g) lay[g] = cand[g] >= 5 && near3[g] * 4 >= cand[g] * 3;
+    if (cand[0] < 5) lay[0] = lay[1];  // (a group without 5 bones of its own takes the other's answer; neither: refused)
+    else if (cand[1] < 5) lay[1] = lay[0];
+    bool kept[2] = {};
+    const uintptr_t own = g_folOwner.load(std::memory_order_relaxed);
+    for (int g = 0; g < 2; ++g) {  // (0.73.22) confirmed: remembered; not: the same map, length and owner confirmed lately counts
+        LayKeep& L = g_lay[g];
+        if (lay[g]) L.map = map, L.owner = own, L.lim = lim, L.tick = g_frameTick, L.on = true;
+        else if (kLayoutKeep && fromFrame && turnN[g] >= 5 && unitN[g] * 4 >= turnN[g] * 3 && L.on && L.map == map && L.owner == own && L.lim == lim && g_frameTick - L.tick <= kLayoutKeepFrames)
+            lay[g] = kept[g] = true;  // (0.73.22 review: only a copy of a pose frame, and 3/4 of its turn slots unit turns; the map is the owner's latest)
+    }
+    uint32_t ref[5] = {}, loose = 0, byKept = 0;
     for (int i = 0; i < F.n; ++i) {
         const Fol& e = F.f[i];
         if (e.idx < 0 || e.idx >= kFollow) continue;
@@ -85,12 +112,17 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
             if (!same3(t, f)) ++no[0], ++ref[0];
             else if (!std::isfinite(f[0] + f[1] + f[2])) ++no[1], ++ref[1];
             else if (carries) ++no[1], ++ref[2];
-            else if (!layout) ++no[1], ++ref[3];
+            else if (!lay[e.grp == 0 ? 0 : 1]) ++no[1], ++ref[3];  // (0.73.24: grp 2, Lower Sternum, the belly's)
             else if (!(g2 < lim1 * lim1)) ++no[1], ++ref[4];
             else {
                 const float v[3] = {f[0] + e.dt[0], f[1] + e.dt[1], f[2] + e.dt[2]};
                 memcpy(r.t0, f, 12), memcpy(t, v, 12), memcpy(r.t, v, 12), r.ix[0] = m[0], did |= 1, ++w[0];
                 loose += !(g2 < 1e-4f);
+                byKept += kept[e.grp == 0 ? 0 : 1];
+                if (g_dwNow.n < kDstW) {
+                    DstW& x = g_dwNow.w[g_dwNow.n++];
+                    x.idx = uint16_t(e.idx), x.ix = m[0], memcpy(x.t, v, 12), memcpy(x.t0, f, 12);
+                } else g_dwNow.over = true;
             }
         }
         if ((e.ch & 2) && fits(m[1], lim, 4)) {
@@ -128,6 +160,7 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
     for (int c = 0; c < 3; ++c) if (w[c]) g_folW[c].fetch_add(w[c], std::memory_order_relaxed);
     for (int c = 0; c < 5; ++c) if (ref[c]) g_ref[c].fetch_add(ref[c], std::memory_order_relaxed);
     if (loose) g_loose.fetch_add(loose, std::memory_order_relaxed);
+    if (byKept) g_layKept.fetch_add(byKept, std::memory_order_relaxed);
     if (no[0]) g_folNo[0].fetch_add(no[0], std::memory_order_relaxed);
     if (no[1]) g_folNo[1].fetch_add(no[1], std::memory_order_relaxed);
     if (w[0] || w[1] || w[2]) g_folCopies.fetch_add(1, std::memory_order_relaxed);
@@ -138,14 +171,46 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
 // Wherever a copy carries exactly what we wrote, the game's value back. Needs only what was written (g_fw): any copy, any pose's age.
 // (0.73.16) And where the place it carries is nearer ours than the game's (the buffer was worked on after we wrote it), our push taken out of it.
 // What the seeding copies found there, for cloth_follow.txt: exactly ours, ours worked on, not a number (the game keeps none there), the game's or other.
+// (0.73.20, the 0.73.19 review) Places by what was written into that very buffer (g_dw): the push written there, not the latest one; only where
+// that isn't known (more places than it keeps), by the latest as before. Turns and sizes by the latest (the follow writes none now).
 std::atomic<uint64_t> g_seedExact{0}, g_seedNear{0}, g_seedNaN{0}, g_seedOther{0};
 void followBack(uintptr_t from, uintptr_t to, uint32_t lim, bool fromDirty, JobRec* rec) {
     uint32_t back = 0, ex = 0, nr = 0, nn = 0, ot = 0;
+    const int di = dstOf(from);
+    const bool byBuf = di >= 0 && !g_dw[di].over;
+    if (byBuf) {
+        const DstRec& R = g_dw[di];
+        for (int q = 0; q < R.n && q < kDstW; ++q) {
+            const DstW& x = R.w[q];
+            if (!fits(x.ix, lim, 3)) continue;
+            float* t = reinterpret_cast<float*>(to + size_t(x.ix) * 4);
+            const float* f = reinterpret_cast<const float*>(from + size_t(x.ix) * 4);
+            bool did = false;
+            if (!same3(t, f)) ++ot;
+            else if (same3(f, x.t)) memcpy(t, x.t0, 12), did = true, ++ex;
+            else if (!std::isfinite(f[0] + f[1] + f[2])) ++nn;
+            else {
+                const float o[3] = {f[0] - x.t[0], f[1] - x.t[1], f[2] - x.t[2]}, g[3] = {f[0] - x.t0[0], f[1] - x.t0[1], f[2] - x.t0[2]};
+                const float dOurs = o[0] * o[0] + o[1] * o[1] + o[2] * o[2], dGame = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+                const float p[3] = {x.t[0] - x.t0[0], x.t[1] - x.t0[1], x.t[2] - x.t0[2]}, push2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+                if (fromDirty && dOurs < dGame && dOurs < std::min(4e-4f, 0.0625f * push2)) {  // (as below, with the push written there)
+                    const float v[3] = {f[0] - p[0], f[1] - p[1], f[2] - p[2]};
+                    memcpy(t, v, 12), did = true, ++nr;
+                } else ++ot;
+            }
+            if (did) ++back;
+            if (did && rec && x.idx < kFollow) rec->fch[x.idx] |= 8;
+        }
+    }
     for (int i = 0; i < kFollow; ++i) {
         FWrote& r = g_fw[i];
         if (!r.ch || r.bone < 0) continue;
         uint8_t did = 0;
-        if ((r.ch & 1) && fits(r.ix[0], lim, 3)) {
+        if (byBuf && (r.ch & 1) && fits(r.ix[0], lim, 3)) {  // (0.73.20) known by the buffer: here only exactly the latest, should it have come in another way
+            float* t = reinterpret_cast<float*>(to + size_t(r.ix[0]) * 4);
+            const float* f = reinterpret_cast<const float*>(from + size_t(r.ix[0]) * 4);
+            if (same3(t, f) && same3(f, r.t) && !same3(r.t, r.t0)) memcpy(t, r.t0, 12), did |= 1, ++ex;
+        } else if ((r.ch & 1) && fits(r.ix[0], lim, 3)) {
             float* t = reinterpret_cast<float*>(to + size_t(r.ix[0]) * 4);
             const float* f = reinterpret_cast<const float*>(from + size_t(r.ix[0]) * 4);
             if (!same3(t, f)) ++ot;
@@ -186,8 +251,16 @@ void followBack(uintptr_t from, uintptr_t to, uint32_t lim, bool fromDirty, JobR
 // write ours afterwards. Only where the buffer's memory is there and holds exactly ours.
 int scrubIn() {
     int n = 0;
-    for (Dst& d : g_dst) {
+    for (int di = 0; di < 16; ++di) {
+        Dst& d = g_dst[di];
         if (!d.dirty || !d.a) continue;
+        for (int q = 0; q < g_dw[di].n && q < kDstW; ++q) {  // (0.73.20) what was written into this very buffer
+            const DstW& x = g_dw[di].w[q];
+            if (x.ix & 0x8003) continue;
+            const uintptr_t a = d.a + size_t(x.ix) * 4;
+            if (readable(a, 12) && memcmp(reinterpret_cast<const void*>(a), x.t, 12) == 0) memcpy(reinterpret_cast<void*>(a), x.t0, 12), ++n;
+        }
+        g_dw[di].n = 0, g_dw[di].over = false;
         for (const FWrote& r : g_fw) {
             if (!r.ch || r.bone < 0) continue;
             const int len[3] = {12, 16, 12};
@@ -297,7 +370,7 @@ void copy(uintptr_t job, uintptr_t owner, uintptr_t to) {
             if (rec) ++rec->no[3];
         } else if (fromFrame || intoOurs) {
             if (fromFrame) vote(o->last, *F, from, lim);
-            if (live && F->k > 0) wrote = followCopy(*F, o->last, from, to, lim, rec), why = wrote ? 0 : 3;
+            if (live && F->k > 0) wrote = followCopy(*F, o->last, from, to, lim, fromFrame, rec), why = wrote ? 0 : 3;
             else why = 0;
         } else if (live) {
             g_folNo[2].fetch_add(1, std::memory_order_relaxed);

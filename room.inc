@@ -17,6 +17,8 @@ struct Row {
 #define CHEEK_UP {0.07f, 0.10f, -0.02f}, {0.10f, 0.07f, 0.075f}
 #define CHEEK_LOW {0.09f, 0.09f, -0.18f}, {0.09f, 0.07f, 0.075f}
 #define NOWHERE {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}
+#define CHEST_UP {0.075f, -0.12f, 0.295f}, {0.10f, 0.11f, 0.06f}
+#define CHEST_LOW {0.075f, -0.12f, 0.215f}, {0.10f, 0.11f, 0.06f}
 const Row kRows[] = {
     {"body.chest_fat", PUFF, 0.03f, CHEST, 0, nullptr},
     {"body.chest_muscle", AWAY, 0.03f, {0.08f, -0.10f, 0.35f}, {0.12f, 0.08f, 0.10f}, 0, nullptr},
@@ -72,13 +74,26 @@ const Row kRows[] = {
     {"shape.left_fat", PUFF, 0.03f, CHEST, 1, nullptr}, {"shape.left_size", AHEAD, 0.03f, CHEST, 1, nullptr}, {"shape.left_round", SWELL, 0.03f, CHEST, 1, nullptr},
     {"shape.left_height", UP, 0.03f, CHEST, 1, nullptr}, {"shape.left_spacing", SIDE, 0.03f, CHEST, 1, nullptr},
     {"shape.right_fat", PUFF, 0.03f, CHEST, -1, nullptr}, {"shape.right_size", AHEAD, 0.03f, CHEST, -1, nullptr}, {"shape.right_round", SWELL, 0.03f, CHEST, -1, nullptr},
-    {"shape.right_height", UP, 0.03f, CHEST, -1, nullptr}, {"shape.right_spacing", SIDE, 0.03f, CHEST, -1, nullptr}};
+    {"shape.right_height", UP, 0.03f, CHEST, -1, nullptr}, {"shape.right_spacing", SIDE, 0.03f, CHEST, -1, nullptr},
+    // (0.73.21) the upper and the lower part of the breast: Size further ahead, Height up (below 0 the other way), both sides, then each side
+    {"shape.breast_upper_size", AHEAD, 0.03f, CHEST_UP, 0, nullptr}, {"shape.breast_upper_height", UP, 0.03f, CHEST_UP, 0, nullptr},
+    {"shape.breast_bottom_size", AHEAD, 0.03f, CHEST_LOW, 0, nullptr}, {"shape.breast_bottom_height", UP, 0.03f, CHEST_LOW, 0, nullptr},
+    {"shape.left_upper_size", AHEAD, 0.03f, CHEST_UP, 1, nullptr}, {"shape.left_upper_height", UP, 0.03f, CHEST_UP, 1, nullptr},
+    {"shape.left_bottom_size", AHEAD, 0.03f, CHEST_LOW, 1, nullptr}, {"shape.left_bottom_height", UP, 0.03f, CHEST_LOW, 1, nullptr},
+    {"shape.right_upper_size", AHEAD, 0.03f, CHEST_UP, -1, nullptr}, {"shape.right_upper_height", UP, 0.03f, CHEST_UP, -1, nullptr},
+    {"shape.right_bottom_size", AHEAD, 0.03f, CHEST_LOW, -1, nullptr}, {"shape.right_bottom_height", UP, 0.03f, CHEST_LOW, -1, nullptr},
+    // (0.73.23) Lower Sternum: the clothes over the lower sternum, where the chest meets the top of the belly (a hoodie's GM_*_C_Spine3_CF/LF/RF, a little of
+    // Spine1's), straight ahead. (0.73.24) Kept apart from the other rows (Shp::Rs) and turned into the parent's own units in the pose; while Cloth Follows
+    // Belly is above 0 the GM_*_C_Spine3_CF/LF/RF bones take this room alone into the game's copies too (cloth.inc), so their simulated cloth goes along.
+    {"clothes.sternum_low", AHEAD, 0.03f, {0.f, -0.13f, 0.14f}, {0.10f, 0.08f, 0.065f}, 0, nullptr}};
 #undef CHEST
 #undef HIP
 #undef CHEEK
 #undef CHEEK_UP
 #undef CHEEK_LOW
 #undef NOWHERE
+#undef CHEST_UP
+#undef CHEST_LOW
 constexpr int kN = int(sizeof kRows / sizeof kRows[0]);
 constexpr float kMost = 0.12f;           // metres a bone goes at most, all sliders together
 using Vals = std::array<float, kN>;      // 1: 100 %
@@ -89,6 +104,11 @@ constexpr float kUnset = -9.f, kLongTop = -8.f;
 constexpr const char* kTipKey = "clothes.butt_tip";
 inline int tipRow() {
     static const int at = [] { for (int i = 0; i < kN; ++i) if (!strcmp(kRows[i].key, kTipKey)) return i; return -1; }();
+    return at;
+}
+constexpr const char* kSternumKey = "clothes.sternum_low";  // (0.73.23)
+inline int sternumRow() {
+    static const int at = [] { for (int i = 0; i < kN; ++i) if (!strcmp(kRows[i].key, kSternumKey)) return i; return -1; }();
     return at;
 }
 // How much of a limb's slider a bone gets, by its name (lower case).

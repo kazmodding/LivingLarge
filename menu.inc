@@ -42,9 +42,9 @@ const Spot kSpots[] = {
     {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
     {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
 
-    {SCALE, "W/Calories and Weight"}, {SCALE, "W/Hunger Speed"}, {SCALE, "W/Weight"}, {SCALE, "W/Next Sizes"}, {SCALE, "W/Fullness"}, {SCALE, "W/Stretched"}, {SCALE, "W/Today"},
+    {SCALE, "W/Calories and Weight"}, {SCALE, "W/Weight"}, {SCALE, "W/Next Sizes"}, {SCALE, "W/Fullness"}, {SCALE, "W/Stretched"}, {SCALE, "W/Today"},
     {SCALE, "#Measurements"}, {SCALE, "W/Chest"}, {SCALE, "W/Waist"}, {SCALE, "W/Belly"}, {SCALE, "W/Hips"}, {SCALE, "W/Weight by Day"}, {SCALE, "W/Waist by Day"}, {SCALE, "W/Show Chart"}, {SCALE, "L/Mirror Check"}, {SCALE, "L/Mirror Check at Home"},
-    {SCALE, "#How Fast"}, {SCALE, "W/Gain Speed"}, {SCALE, "W/Loss Speed"}, {SCALE, "W/Meal Size"}, {SCALE, "W/Full Belly"}, {SCALE, "W/Stretches After"}, {SCALE, "W/Most Stretch"}, {SCALE, "W/Count Every Meal"},
+    {SCALE, "#How Fast"}, {SCALE, "W/Gain Speed"}, {SCALE, "W/Loss Speed"}, {SCALE, "W/Fullness per Bite"}, {SCALE, "W/Meal Size"}, {SCALE, "W/Full Belly"}, {SCALE, "W/Stretches After"}, {SCALE, "W/Most Stretch"}, {SCALE, "W/Count Every Meal"},
     {SCALE, "#Where the Weight Goes"}, {SCALE, "F/*: Where Weight Goes"}, {SCALE, "F/Figure Strength"}, {SCALE, "F/Gradual Change"},
 
     {FOOD, "F/Last Food"}, {FOOD, "F/Craving"}, {FOOD, "F/Favourite Food"}, {FOOD, "F/Last Food Is the Favourite"}, {FOOD, "F/Name the Last Food"},
@@ -55,7 +55,7 @@ const Spot kSpots[] = {
 
     {FX, "E/Effects"}, {FX, "E/Strength"}, {FX, "E/Run in Walk-Only Places"}, {FX, "E/Now"}, {FX, "E/Breath"}, {FX, "E/Game Stamina"}, {FX, "E/At This Stage"},
     {FX, "#Each Character"}, {FX, "E/*: Difficulty"}, {FX, "E/*: Strength"}, {FX, "E/Conditioning Eases Debuffs"}, {FX, "E/Companion"},
-    {FX, "#Slower on Foot"}, {FX, "E/Movement"}, {FX, "E/Momentum"}, {FX, "E/Stairs and Slopes"}, {FX, "E/Climbing and Falls"}, {FX, "E/Getting Up"}, {FX, "F/Stumbles"},
+    {FX, "#Slower on Foot"}, {FX, "E/Movement"}, {FX, "E/Momentum"}, {FX, "E/Stairs and Slopes"}, {FX, "E/Climbing and Falls"}, {FX, "E/Tall Walls Out of Reach"}, {FX, "E/Getting Up"}, {FX, "F/Stumbles"},
     {FX, "#Breath and Heat"}, {FX, "E/Stamina and Breath"}, {FX, "E/Midday Heat"}, {FX, "F/Shade Cools"}, {FX, "E/Heat Strain"}, {FX, "E/Sweat"}, {FX, "E/Sweat Buildup"}, {FX, "E/Camera Effects"},
     {FX, "#Water and Wheels"}, {FX, "E/Swimming"}, {FX, "E/Bicycles"}, {FX, "F/Motorcycles Under Weight"}, {FX, "F/Small Cars Under Weight"},
     {FX, "#Stronger"}, {FX, "E/Health"}, {FX, "E/Steady Footing"}, {FX, "E/Heavy Hits"}, {FX, "E/Second Wind"}, {FX, "E/Body Check"},

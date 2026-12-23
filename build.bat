@@ -3,7 +3,7 @@ rem Builds LivingLarge.asi (a Kerosene addon) with MSVC. Needs Visual Studio 202
 setlocal
 cd /d "%~dp0"
 if not defined KSRC set "KSRC=%~dp0..\Kerosene"
-if not exist "%KSRC%\include\kerosene_addon.h" (echo Get Kerosene 0.10.0 or newer beside this folder: git clone https://github.com/ACDevkit/Kerosene ..\Kerosene & exit /b 1)
+if not exist "%KSRC%\include\kerosene_addon.h" (echo Get Kerosene 0.14.5 or newer beside this folder: git clone https://github.com/ACDevkit/Kerosene ..\Kerosene & exit /b 1)
 set "VHSDK=%KSRC%\sdk\vicehook"
 where cl >nul 2>&1 && goto have_cl
 set "VCVARS="

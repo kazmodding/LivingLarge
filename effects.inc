@@ -354,6 +354,7 @@ void loadCfg() {
 enum Group { MOVE, STAMINA, CLIMB, SWIM, HEALTH, CAMERA, SWEAT, BIKES, HEAT, FOOTING, MELEE, WIND, COMPANION, NOTICES, BODYCHECK, STRAIN, REST, BAR,
              CATCH, GAIT, COMA, GROUND, GROUPS };
 bool g_on = true;
+bool g_tallOut = true;  // (0.71.14) Tall Walls Out of Reach: climbs past the stage's height are given up (off: every climb the game allows)
 bool g_group[GROUPS] = {true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, true, true, true};
 float g_barX = 0.012f, g_barY = 0.085f, g_barW = 0.10f;  // the breath bar's place (the page's rows): below the game's stamina bar
 int g_pant = 0;                                          // the panting sound (PLAY_PAIN's type), 0 none
@@ -1469,7 +1470,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (tall && !r.climbing) r.climbing = true, r.climbFromZ = z;
         else if (!tall) r.climbing = false;
         const float full = partOfMax(s) * strengthK(who);
-        if (r.climbing && on(CLIMB) && s >= g_cfg.climbLimitFrom && full > 0) {
+        if (r.climbing && on(CLIMB) && g_tallOut && s >= g_cfg.climbLimitFrom && full > 0) {
             const float span = float(kStages - 1 - g_cfg.climbLimitFrom);
             const float t = span > 0 ? float(s - g_cfg.climbLimitFrom) / span : 1.f;
             const float eased = 1.f - std::min(1.f, deb / full);  // muscle and Second Wind: up to 1.5 m more
@@ -2034,7 +2035,7 @@ void tick(const Ped& me, int who, double dtd) {
             static int lines = 0, no = 0;
             const float wants = TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO(me);
             const bool enters = PED::IS_PED_GETTING_INTO_A_VEHICLE(me) != FALSE || !foot;
-            if (down && !r.runWas && foot && !swim && lines < 400) {
+            if (down && !r.runWas && foot && !swim && lines < 60) {
                 for (Press& p : P) if (p.at < 0) {
                     VhPad pad;
                     p = Press{};
@@ -2480,6 +2481,8 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_int(c, page, "Strength", "Percent, for both characters, of the slowdowns and buffs effects.ini gives. Each character's Difficulty and Strength below are multiplied with it. Not for Small Cars and Motorcycles Under Weight, which have their own.", g_strength, 0, 200, 10, "%d%%", onStrength, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Run in Walk-Only Places", "Some places only let them walk: inside buildings, shops, some closed-off areas. On: pressing run there lets them run, until 20 s after the last press. Off: the game decides. Kerosene's Sprint Indoors (0.14 and later) does much the same: one of the two is enough. Needs Effects on.",
                                       g_runAnywhere ? 1 : 0, [](void*, int32_t v) { g_runAnywhere = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Tall Walls Out of Reach", "From High 1, climbs higher than 3 m (1.8 m at Max) are given up; fences and ledges still work. "
+                                      "Needs Climbing and Falls. Off: every climb the game allows.", g_tallOut ? 1 : 0, [](void*, int32_t v) { g_tallOut = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Conditioning Eases Debuffs", "The fitter (Goals and Journal > Conditioning, 0-100), the smaller the debuffs and the larger "
                                       "the buffs: at 100, debuffs -40 % and buffs +25 %.", g_condOn ? 1 : 0, onCond, nullptr));
     g_api->add_header(c, page, "Profiles");

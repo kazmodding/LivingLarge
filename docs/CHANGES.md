@@ -8,7 +8,16 @@
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
 
-## 0.71.13 (built 2026-12-22, not installed yet)
+## 0.71.15 (built 2026-12-22, not installed yet)
+- Housekeeping, nothing changes in play: built against Kerosene 0.14.5's addon header (API 1.3; it still asks for 1.1, so it loads on older Kerosene too). The run-key line in the log stops after 60 presses (was 400): running is confirmed fixed.
+- Docs: IDEAS W1 and W9 marked built, G3 partly; the research document brought up to 0.71.14 (measurements and mirror built, the mission pause cancelled).
+
+## 0.71.14 (installed 2026-12-22, swapped in with Insert)
+- ✅ Each bite fills more: new row Fullness per Bite (Weight and Measurements, 50 to 400 %, 200 by default). How much room food takes in the stomach, its calories apart: at 200 they are full on half as many items, with half the calories (filling up took many items in a row, and all their calories). Needs Calories and Weight on.
+- Hunger Speed (0.71.13) is out again: it emptied the stomach sooner, the opposite of what was asked. Digesting is back to 12 hours of the game's clock for a full stomach.
+- 🔵 Tall Walls Out of Reach (Movement and Strength, after Climbing and Falls, on by default): the climbs past 3 m (1.8 m at Max) given up from High 1 now have a switch of their own. Off: every climb the game allows, with the rest of Climbing and Falls kept.
+
+## 0.71.13 (installed 2026-12-22)
 - 🔵 Hunger comes sooner: new row Hunger Speed (Weight and Measurements, 50 to 300 %, 150 by default). At 100 a full stomach empties in 12 hours of the game's clock as before; at 150 in 8, at 200 in 6. What is eaten counts the same, it is only digested sooner. Needs Calories and Weight on.
 - 🔵 The top-speed fix made safer (from the code review of 0.71.11):
   - The one-time repair remembers the last 8 characters, not the first 4. From a 5th character handle (save loads, deaths) it ran every frame: a log line a frame, and a slowdown let go the frame after it was set. It also never undoes the mod's own limit now, and logs at most 20 times a run.
@@ -29,7 +38,7 @@
 - Dead code out, nothing changes in the game (about 70 lines): six functions nothing called, the value Hand Distance still sent (always 0 since its row went in 0.67.0), bodycheck.force (read from effects.ini, unused since 0.67.0; the line in effects.ini is now skipped), a test clock nothing set, and values that were written but never read.
 
 ## 0.71.11 (installed 2026-12-22)
-- 🔵 Running is no longer lost for good. In GTA VI the game's top-speed limit call (SET_PED_MAX_MOVE_BLEND_RATIO) holds the limit and marks it held until a separate clear call (PED::_0x213B0A1D34B279B2) lets go; while it is marked, the game stops putting the limit back to full speed each frame. The mod "let go" by setting 3.0, which kept the mark, so a short 1.25 limit from one of the game's own features stayed on Lucia (a brisk walk, no run) with the mod off too, until the game closed. Now the mod sets its limit once as a slowdown starts (winded, getting breath back, food coma, limping) or changes, and lets go with the clear call as it ends, at a scene, when switched off, and for the run key's "still walking" fix.
+- ✅ Running is no longer lost for good (you confirmed it in play, 0.71.14). In GTA VI the game's top-speed limit call (SET_PED_MAX_MOVE_BLEND_RATIO) holds the limit and marks it held until a separate clear call (PED::_0x213B0A1D34B279B2) lets go; while it is marked, the game stops putting the limit back to full speed each frame. The mod "let go" by setting 3.0, which kept the mark, so a short 1.25 limit from one of the game's own features stayed on Lucia (a brisk walk, no run) with the mod off too, until the game closed. Now the mod sets its limit once as a slowdown starts (winded, getting breath back, food coma, limping) or changes, and lets go with the clear call as it ends, at a scene, when switched off, and for the run key's "still walking" fix.
 - 🔵 A mark left by an older version is taken off once when the mod starts, so this works without closing the game.
 - The log: "top speed:" lines when ours is held and let go, and the game's limit and mark in each run probe and run-key press.
 
@@ -375,7 +384,7 @@
 - ⬜ Friends and crew comments (B19) with Jason's teasing (W11): on hold (your decision, 2026-12-21)
 - 🟡 Picked 2026-12-21, in this order: food that matters, menu cleanup, measurements page (W1), belly and breasts falling with gravity, also in a ragdoll (G3)
 - ⬜ Mirror and photo poses (6), friends and crew (B19), Stretch and Settle (N4), the beach (10)
-- 🔵 Running with L3: cause found and fixed in 0.71.11 (the held top-speed mark); waiting for your confirmation in play
+- ✅ Running with L3: fixed in 0.71.11 (the held top-speed mark), confirmed in play
 
 ## Suggested but not picked
 Admirers, Jason and Lucia's reactions, dates, a partner who remembers, more big people in the city, Jason's own journey, milestones, stairs costing breath, slower crouch-walking.

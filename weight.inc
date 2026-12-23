@@ -9,7 +9,6 @@ namespace kcal {
 constexpr float kPoint = 25.f;            // kilocalories a point of the game's balance stands for (its 100: 2500)
 constexpr float kGain = 1.f / 300.f, kLose = 1.f / 1000.f;  // kilograms a kilocalorie over, or short, is worth (much more than in life)
 constexpr float kDigest = 720.f;          // (0.32.1; 300 was two minutes of play for a sandwich) minutes of the game's clock a full stomach takes
-int g_hungerPct = 150;                   // (0.71.13) Hunger Speed: percent of the pace above (the user asked for hunger to come sooner)
 constexpr float kOver = 0.70f;            // how much of the way to the next size has to be gone for it
 
 // How much fits: more the heavier they are.
@@ -53,7 +52,7 @@ inline float eat(Body& b, float kc, float fill, int stage) {
 // Some minutes of the game's clock and the effort in them (kilocalories); returns what was used up.
 inline float live(Body& b, float minutes, float effort, int stage, float gain, float lose) {
     if (b.energy < 0) b.energy = b.stomach;
-    const float got = std::min(b.stomach, holds(b, stage) * b.pace * float(g_hungerPct) / 100.f * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
+    const float got = std::min(b.stomach, holds(b, stage) * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
     const float rel = b.stomach - got < 1.f ? b.energy : b.stomach > 0 ? b.energy * got / b.stomach : 0.f, over = rel - used;  // (the calories go with the room they took)
     b.stomach -= got, b.energy = std::max(0.f, b.energy - rel);
     b.kg += over > 0 ? over * kGain * gain : over * kLose * lose;
@@ -64,6 +63,7 @@ inline float live(Body& b, float minutes, float effort, int stage, float gain, f
 bool g_kcalOn = true;
 int g_stretchAfter = 3, g_stretchMost = 100;  // (0.52.0) times stuffed for ten more; how much more at most
 int g_gainPct = 100, g_losePct = 100, g_mealPct = 100, g_swellPct = 100;
+int g_fillPct = 200;  // (0.71.14) Fullness per Bite: how much room food takes, its calories apart (the user: a stomach took far too many items)
 kcal::Body g_bodyOf[2];
 int g_kgStage[2] = {-1, -1};            // the stage the weight was last matched to
 float g_effortKcal[2] = {};             // not taken off yet
@@ -126,7 +126,7 @@ float fillOf(float kc, uint16_t taste) {
 }
 void ate(int w, float kc, float pts, float fill = -1.f) {
     const int s = stageOf(w);
-    const float before = fullness(w), in = kcal::eat(g_bodyOf[w], kc, fill >= 0 ? fill : 1.2f * kc, s);
+    const float before = fullness(w), in = kcal::eat(g_bodyOf[w], kc, (fill >= 0 ? fill : 1.2f * kc) * float(g_fillPct) / 100.f, s);
     g_today[w].eaten += in;
     g_mealIn += in, g_mealPts += pts, g_mealLost += kc - in, g_mealAt = g_now;
     if (before < 0.85f && fullness(w) >= 0.85f && g_now >= fx::g_run.comaUntil) fx::startComa(s, "a full stomach");
@@ -337,12 +337,12 @@ void makeScale(void* c, KeroMenu main) {
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_toggle(c, page, "Calories and Weight", "On: what they eat and do changes their weight and size as the day goes on. Off: one stage a night at most, by the game's rule, as before 0.32.",
                                       g_kcalOn ? 1 : 0, [](void*, int32_t v) { g_kcalOn = v != 0; }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Hunger Speed", "Percent. How fast the stomach empties, so how soon they are hungry again: 100: a full stomach takes 12 hours of the game's clock, 150: 8 hours, 200: 6. "
-                                   "What they eat counts the same; it is only digested sooner. Needs Calories and Weight on.", kcal::g_hungerPct, 50, 300, 10, "%d%%",
-                                   [](void*, int32_t v) { kcal::g_hungerPct = std::max(50, std::min(300, int(v))); }, nullptr));  // (0.71.13)
     saved.push_back(g_api->add_int(c, page, "Gain Speed", "Percent. 100: 300 kcal too many are 1 kg. 0: no gain.", g_gainPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_gainPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Loss Speed", "Percent. 100: 1000 kcal too few are 1 kg. 0: no loss.", g_losePct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_losePct = pct300(v); }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Meal Size", "Percent. How many calories food and drink have.", g_mealPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_mealPct = pct300(v); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Fullness per Bite", "Percent. How much each bite fills the stomach; its calories stay the same. 100: as before 0.71.14 (filling up took many items, "
+                                   "and all their calories). 200: full on half as many, with half the calories. Needs Calories and Weight on.", g_fillPct, 50, 400, 10, "%d%%",
+                                   [](void*, int32_t v) { g_fillPct = std::max(50, std::min(400, int(v))); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Meal Size", "Percent. How many calories food and drink have (how much they fill: Fullness per Bite).", g_mealPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_mealPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Full Belly", "Percent. From Chubby 1 a full stomach adds to Belly Fat and Belly Roundness (100: 35 and 45 at 100, more past it) and it goes back as it empties. 0: off.", g_swellPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_swellPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Stretches After", "How often they have to be stuffed until the stomach holds 10 more. 0: it never stretches.", g_stretchAfter, 0, 20, 1, "%d times", [](void*, int32_t v) { g_stretchAfter = std::max(0, std::min(20, v)); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Most Stretch", "How far over 100 it may go. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.", g_stretchMost, 0, 100, 10, "+%d", [](void*, int32_t v) { g_stretchMost = std::max(0, std::min(100, v)); }, nullptr));

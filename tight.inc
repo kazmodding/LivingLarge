@@ -111,6 +111,7 @@ struct Geo {
     uint32_t words = 0, n = 0, order = 0;
     std::vector<uint8_t> own, put;     // +0x60 to the end of the positions: as found, and as we wrote it last (empty: the game's own there)
     std::vector<float> at, nrm, share; // positions and normals (3 a vertex), each row's share (kR a vertex)
+    std::vector<float> fade;           // (0.73.47) how much of its move a vertex takes, by its neighbours (kFadeBelow); empty: all of it
     std::vector<std::string> tn;       // (0.73.43) the names its vertices' skin bones go by, as the clothes' bones there (asGarment)
     std::vector<room::Named> tnN;      // what of each the rows go by, worked out once
     std::vector<uint32_t> skAt;        // each vertex's first entry in sk (n + 1 of them)
@@ -123,6 +124,8 @@ struct Lod {
     std::vector<Geo> geo;
     room::Vals is{};
     int verts = 0, skinVerts = 0;
+    float skinShare = 0;  // (0.73.47) how much of it hangs on the skin's bones, all vertices together (1 a vertex)
+    int lone = 0;         // (0.73.47) vertices on the skin's bones among the garment's own, left where they are (kFadeBelow)
     bool read = false;
     int moved = 0;       // (0.73.43) the last write's: vertices moved, how far at most, a buffer found changed
     float most = 0;
@@ -360,8 +363,73 @@ bool readGeo(uintptr_t g, const std::vector<float>& sh, const std::vector<std::s
     for (const std::string& nm : e.tn) e.tnN.push_back(room::named(nm.c_str()));
     return any;
 }
+// (0.73.47) A level of detail with less than this of it on the skin's bones hangs mostly on its own bones (the denim jacket's two highest
+// levels 2 % and 4 % of it, the story zip hoodie 2 %, cargo trousers 0, a sun dress 10-12 %, a pullover hoodie 13-16 %; the tight ones 85 %
+// sports bottoms, 93 % a crew-neck t-shirt, 97 % the strapless bra; every lowest level all of it). There, what hangs on the skin's bones is
+// either a part of its own (the dress's back and shoulders, the hoodie's hem band) or lone vertices, the game's pins holding the cloth to
+// the body among vertices on the garment's own bones: moving those pulled single vertices out of the cloth (the user's denim jacket, "loose
+// vertices" sticking out at the chest pocket and under the arm once its rows went above 0). So in such a level each vertex takes its move as
+// much as its kNear nearest places (within kNearMost) hang on the skin's bones too: from kFadeFrom of them none of it, all from kFadeTo.
+// Measured on the models (vicerpf): the jacket's pins keep 3-8 % of their move, the zip hoodie's 2 %; the dress keeps 89 %, the pullover
+// hoodie 81-84 % (the edges of their parts fade into the cloth around). A tight level moves whole, as before.
+constexpr float kFadeBelow = 0.3f, kFadeFrom = 0.4f, kFadeTo = 0.7f, kNearMost = 0.08f;
+constexpr int kNear = 10;
+void fadeLone(Lod& L) {
+    struct Place { float p[3]; float share = 0; int n = 0; float f = 1; };
+    std::vector<Place> pl;
+    std::unordered_map<uint64_t, uint32_t> at;  // a place to the millimetre
+    std::vector<std::vector<uint32_t>> of(L.geo.size());
+    for (size_t gi = 0; gi < L.geo.size(); ++gi) {
+        Geo& e = L.geo[gi];
+        of[gi].resize(e.n);
+        for (uint32_t i = 0; i < e.n; ++i) {
+            const float* p = &e.at[size_t(i) * 3];
+            float on = 0;
+            for (uint32_t q = e.skAt[i]; q < e.skAt[i + 1]; ++q) on += e.sk[q].second;
+            const uint64_t k = (uint64_t(uint32_t(int32_t(std::floor(p[0] * 1000.f)) & 0x1FFFFF)) << 42) | (uint64_t(uint32_t(int32_t(std::floor(p[1] * 1000.f)) & 0x1FFFFF)) << 21) |
+                               uint64_t(uint32_t(int32_t(std::floor(p[2] * 1000.f)) & 0x1FFFFF));
+            auto it = at.find(k);
+            if (it == at.end()) {
+                Place x;
+                x.p[0] = p[0], x.p[1] = p[1], x.p[2] = p[2];
+                it = at.emplace(k, uint32_t(pl.size())).first, pl.push_back(x);
+            }
+            Place& x = pl[it->second];
+            x.share += std::min(1.f, on), ++x.n;
+            of[gi][i] = it->second;
+        }
+    }
+    for (Place& x : pl) x.share /= float(std::max(1, x.n));
+    for (Place& x : pl) {
+        if (x.share <= 0.001f) continue;
+        float best[kNear], bs[kNear];
+        int got = 0;
+        for (const Place& y : pl) {
+            if (&y == &x) continue;
+            const float d = (y.p[0] - x.p[0]) * (y.p[0] - x.p[0]) + (y.p[1] - x.p[1]) * (y.p[1] - x.p[1]) + (y.p[2] - x.p[2]) * (y.p[2] - x.p[2]);
+            if (d > kNearMost * kNearMost || (got == kNear && d >= best[kNear - 1])) continue;
+            int k = got < kNear ? got++ : kNear - 1;
+            while (k > 0 && best[k - 1] > d) best[k] = best[k - 1], bs[k] = bs[k - 1], --k;
+            best[k] = d, bs[k] = y.share;
+        }
+        float around = 0;  // (not "near": a Windows macro)
+        for (int k = 0; k < got; ++k) around += bs[k];
+        around = got ? around / float(got) : 0.f;
+        x.f = clamp01((around - kFadeFrom) / (kFadeTo - kFadeFrom));
+    }
+    L.lone = 0;
+    for (size_t gi = 0; gi < L.geo.size(); ++gi) {
+        Geo& e = L.geo[gi];
+        e.fade.assign(e.n, 1.f);
+        for (uint32_t i = 0; i < e.n; ++i) {
+            const Place& x = pl[of[gi][i]];
+            e.fade[i] = x.f;
+            L.lone += x.share > 0.3f && x.f <= 0.f;
+        }
+    }
+}
 void readLod(Lod& L) {
-    L.read = true, L.geo.clear(), L.verts = L.skinVerts = 0;
+    L.read = true, L.geo.clear(), L.verts = L.skinVerts = 0, L.skinShare = 0, L.lone = 0;
     uintptr_t ml = 0, arr = 0;
     uint16_t nm = 0;
     if (!rd(L.draw + 0x50, ml) || ml < 0x10000 || !rd(ml, arr) || arr < 0x10000 || !rd(ml + 8, nm) || nm == 0 || nm > 8) return;
@@ -391,11 +459,13 @@ void readLod(Lod& L) {
                 float on = 0;
                 for (uint32_t q = e.skAt[i]; q < e.skAt[i + 1]; ++q) on += e.sk[q].second;
                 L.skinVerts += on > 0.001f;
+                L.skinShare += std::min(1.f, on);
             }
-            e.at.clear(), e.at.shrink_to_fit();  // (packed again from what was found, each time)
             L.geo.push_back(std::move(e));
         }
     }
+    if (L.verts > 0 && L.skinShare < kFadeBelow * float(L.verts)) fadeLone(L);  // (0.73.47)
+    for (Geo& e : L.geo) e.at.clear(), e.at.shrink_to_fit();  // (packed again from what was found, each time)
 }
 
 // ---- writing ----
@@ -460,6 +530,8 @@ float apply(Lod& L, const room::Vals& vals, int* moved) {
         unpackAt(e.own.data(), e.n, e.order, at);
         int mv = 0;
         for (uint32_t i = 0; i < e.n; ++i) {
+            const float fade = e.fade.empty() ? 1.f : e.fade[i];  // (0.73.47) a lone vertex among the garment's own stays with the cloth
+            if (!(fade > 0)) continue;
             const float* s = &e.share[size_t(i) * kR];
             const float* n = &e.nrm[size_t(i) * 3];
             float* p = &at[size_t(i) * 3];
@@ -486,6 +558,7 @@ float apply(Lod& L, const room::Vals& vals, int* moved) {
                     if (e.sk[q].second > 0.001f && room::move(e.tnN[e.sk[q].first], p, n, rest, o, act, nAct))
                         for (int a = 0; a < 3; ++a) d[a] += o[a] * e.sk[q].second;
                 }
+            for (float& c : d) c *= fade;
             const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
             if (l < 1e-5f || !std::isfinite(l)) continue;
             const float k = l > room::kMost + room::kPartsMost ? (room::kMost + room::kPartsMost) / l : 1.f;  // as the bone rows: 12 cm, the breast parts' 8 more
@@ -620,7 +693,8 @@ void want(const Skel& s, const room::Each& more, const RoomsBy& by) {
     std::vector<Ask> now;
     eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t, uint32_t) {
         char t[32];
-        if (!boneName(list, t, sizeof t) || !garmentName(t)) return;
+        // (0.73.49) and a top's "cull" model under a jacket (GM_CULL bones), whatever Jackets Hide What Is Under says: it hangs on the skin's bones
+        if (!boneName(list, t, sizeof t) || !(garmentName(t) || shellName(t))) return;
         uintptr_t holder = 0;
         const std::string m = modelName(part, &holder);
         if (m.empty() || !holder) return;
@@ -696,8 +770,9 @@ void tick(bool stop) {
             for (const Geo& e : g.lod[0].geo)
                 for (uint32_t i = 0; i < e.n; ++i)
                     for (int r = 0; r < kR; ++r) per[r] += e.share[size_t(i) * kR + size_t(r)] > 0.05f;
-            logf("tight clothes: %s: %d of %d vertices hang on the skin's bones (thighs %d, pelvis %d, armpits %d, shoulders %d)%s", g.model.c_str(),
-                 g.lod[0].skinVerts, g.lod[0].verts, std::max(per[0], per[1]), per[2], per[4], per[5], g.skin ? "" : ": the bone rows alone move it");
+            logf("tight clothes: %s: %d of %d vertices hang on the skin's bones, %.0f %% of it (thighs %d, pelvis %d, armpits %d, shoulders %d)%s", g.model.c_str(),
+                 g.lod[0].skinVerts, g.lod[0].verts, g.lod[0].verts ? 100.0 * g.lod[0].skinShare / g.lod[0].verts : 0.0, std::max(per[0], per[1]), per[2], per[4], per[5],
+                 g.skin ? "" : ": the bone rows alone move it");
         }
         if (!g.skin) continue;
         if (any && g.find == 0) g.find = 1, g.since = g_now;
@@ -721,14 +796,17 @@ void tick(bool stop) {
             did = true;
             for (const Lod& L : g.lod) did = did && L.read && (L.geo.empty() || same(L.is, g.want));  // the line once every level is done
         }
-        char lv[200] = {};
+        char lv[360] = {};
         float most = 0;
         if (did)
             for (size_t li = 0; li < g.lod.size(); ++li) {
                 const Lod& L = g.lod[li];
                 if (!L.read || L.geo.empty()) continue;
                 if (L.lost) snprintf(lv + strlen(lv), sizeof lv - strlen(lv), "%slevel %d changed under us, left alone", lv[0] ? ", " : "", int(li) + 1);
-                else snprintf(lv + strlen(lv), sizeof lv - strlen(lv), "%slevel %d %d of %d", lv[0] ? ", " : "", int(li) + 1, L.moved, L.verts), most = std::max(most, L.most);
+                else {
+                    snprintf(lv + strlen(lv), sizeof lv - strlen(lv), "%slevel %d %d of %d", lv[0] ? ", " : "", int(li) + 1, L.moved, L.verts), most = std::max(most, L.most);
+                    if (L.lone) snprintf(lv + strlen(lv), sizeof lv - strlen(lv), " (%d lone ones left with the cloth)", L.lone);  // (0.73.47)
+                }
             }
         if (did) {  // (0.73.42) one line for every level changed now, not one each (three every 2 s while a slider moves were pushing other lines out)
             char v[200] = {};
@@ -740,7 +818,7 @@ void tick(bool stop) {
                 else ++more;
             }
             if (more) snprintf(v + strlen(v), sizeof v - strlen(v), " and %d more", more);
-            char line[420];
+            char line[600];
             snprintf(line, sizeof line, "tight clothes: %s (%d level%s of detail): vertices moved: %s; up to %.1f mm (%s)", g.model.c_str(), int(g.lod.size()), g.lod.size() == 1 ? "" : "s", lv, most * 1000.f,
                      v[0] ? v : "all at 0: as the game has it");
             g.said = line;

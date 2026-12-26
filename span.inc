@@ -187,8 +187,13 @@ template <class Object, class Local> bool frontPose(Front& s, const Join& j, con
             const float w = std::fabs(f.side), *o = push[f.side < 0 ? 2 : 1];
             for (int a = 0; a < 3; ++a) go[a] = (1.f - w) * push[0][a] + w * o[a];
             const float out = go[0] * ahead[0] + go[1] * ahead[1] + go[2] * ahead[2];
-            if (!(out > 0.0005f)) continue;  // (only where the tops were pushed out)
-            for (float& x : go) x *= -much;
+            // (0.73.46) only how far the tops came out (along ahead), faded in over its first 5 mm. Before, the whole push went the other way, sideways
+            // and up as well, and it came on at once where the out part passed 0.5 mm: a row that moves the tops sideways (Left Spacing at 200 %) gave a
+            // push that was nearly all sideways, its out part crossed 0.5 mm as the torso turned, and the skin's bones between the breasts and above the
+            // belly jumped by up to 12 cm (the user: a glitch at the lower middle of the sternum each time she turned her torso, vertices moved with it)
+            const float fade = std::min(1.f, (out - 0.0005f) / 0.005f);
+            if (!(fade > 0)) continue;  // (only where the tops were pushed out)
+            for (int a = 0; a < 3; ++a) go[a] = -much * out * fade * ahead[a];
         }
         const float l = std::sqrt(go[0] * go[0] + go[1] * go[1] + go[2] * go[2]);
         if (!(l > 1e-5f && l < 1.f)) continue;

@@ -103,6 +103,11 @@ const Row kRows[] = {
     {"clothes.pelvis_size", AWAY, 0.03f, NOWHERE, 0, "_pelvis_"}, {"clothes.pelvis_height", UP, 0.03f, NOWHERE, 0, "_pelvis_"},
     // (0.73.44) Armpit Fix: down and away from the body's middle (DOWNOUT); was AWAY, straight out of what it hangs on (the user: "It should move down and outwards")
     {"clothes.armpit", DOWNOUT, 0.03f, NOWHERE, 0, "armpit delt_b:4"}, {"clothes.shoulder", AWAY, 0.03f, NOWHERE, 0, "delt_ _trap:5"},
+    // (0.73.47) Waistband Back: the clothes at the back of the waist straight back, away from the body (the user: "One to push the waistband
+    // backwards"). By the place, so trousers' own bones there (GM_L01_C_Spine0_CB/LB/RB on low-rise ones, Spine1's on high-waisted ones; the
+    // tops of the butt's Pelvis_CB a sixth or so) and tight bottoms' own vertices both go: the middle of the back at the top of the hips,
+    // fading out towards the sides (the hip's side a twentieth), up the back and down onto the butt; nothing at the front.
+    {"clothes.waist_back", BACK, 0.03f, {0.f, 0.08f, 0.06f}, {0.13f, 0.06f, 0.09f}, 0, nullptr},
     // (0.73.35) The feet, as Body Shapes' Feet rows, for the shoes alone: no move here either (much 0); addShape() scales the shoe bones every
     // character has (mh_*_foot, _toe, _midtoe, _hitoe: a boot's or a heel's whole foot, a flat shoe's toes), which no skin and no sock hangs on.
     // A shoe has no bones of its own, so it is never a garment under For: these are read from the general values (All other clothes).

@@ -39,7 +39,7 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 
 ## Room for one garment
 1. Put it on and open Room in Clothes.
-2. Set **For** to Top or Dress, Bottoms, or Bra.
+2. Set **For** to Top or Dress, Bottoms, Bra, or Jacket. Top or Dress never picks the jacket (it has its own entry) nor a gun strap or a bag.
 3. Move the sliders. From then on that garment has its own values, kept in `rooms.ini` and used whenever it is worn.
 4. Back to General drops them. Copy and Paste carry them over to another garment.
 

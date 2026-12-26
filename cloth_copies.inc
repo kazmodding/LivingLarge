@@ -355,7 +355,7 @@ void copy(uintptr_t job, uintptr_t owner, uintptr_t to) {
     }
     Owner* o = nullptr;
     for (Owner& x : g_own)
-        if (x.owner == owner && x.played) o = &x;
+        if (x.owner == owner && x.fol) o = &x;  // (0.73.46: the follow's body, the played one or the wardrobe's double)
     if (!o) {
         if (probing) g_cap.others.fetch_add(1, std::memory_order_relaxed);
         noteDst(to, false, plain);

@@ -19,6 +19,20 @@ std::atomic<float> g_shapePct{0.f}, g_shapeK{0.f};
 std::atomic<bool> g_shapeListed{false};
 constexpr int kShapeShp = -400;
 constexpr float kShapeTurnMost = 0.5236f;
+// (0.73.45) Top Shape in Cloth: the same whole change (place and turn, as the skeleton has it, times the slider; no sizes) for the worn tops', jackets' and
+// dresses' own bones above the waist: the chest, the upper back, the shoulders, the neck, the armpits, the arms (kTopShp). A slider (Room in Clothes,
+// Chest Reach) or the clothes following her shape moves such a bone in the skeleton: the solid part on it moves, and the simulated cloth hung on the same
+// bone stayed where the game's copies have it, a sharp step between the two. Never the waist (Spine0-2: the belly's), the hips, the butt or the legs.
+// Its own slider; its bones are evidence of the layout as Belly Shape in Cloth's are (grp 3). Listed before Lower Sternum's: while it is on, those bones take
+// the whole change (their Lower Sternum room is in it).
+std::atomic<float> g_topPct{0.f}, g_topK{0.f};
+std::atomic<bool> g_topListed{false};
+constexpr int kTopShp = -500;
+// (0.73.46) The body the follow works on. In the wardrobe the game shows a double of her (the preview), not the played body: every slider of the follow
+// went to 0 there (quiet), and the double's cloth never had the mod's changes at all, so Room in Clothes moved the solid parts and left the cloth (the user:
+// the sliders "had no effect" in the wardrobe). g_folWant: the script thread's choice (0: the played body; else the double's ped, a double and no scene);
+// g_folPed: the one the follow lists are made for now. A change eases every slider out on the old body first, then binds again for the new one.
+std::atomic<uintptr_t> g_folWant{0}, g_folPed{0};
 // (0.73.22) Cloth Room From Belly and Cloth Room From Butt: a constant room out along the skin's way out, on top of the follow's push (metres; 0: off),
 // the menu's and how much of it now (eased by the script thread, kRoomRate). Only while that follow's slider is above 0, and times its k up to 1.
 std::atomic<float> g_roomBelly{0.f}, g_roomBellyK{0.f}, g_roomButt{0.f}, g_roomButtK{0.f};
@@ -177,8 +191,9 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
     FolNow& p = g_fol[(s + 1) & 3];
     const float kButt = std::max(0.f, std::min(2.f, g_folK.load(std::memory_order_relaxed))), kBelly = std::max(0.f, std::min(2.f, g_bellyK.load(std::memory_order_relaxed)));
     const float rSh = g_shapeK.load(std::memory_order_relaxed), kShape = std::isfinite(rSh) ? std::max(0.f, std::min(2.f, rSh)) : 0.f;  // (0.73.28) Belly Shape in Cloth, eased
+    const float rTp = g_topK.load(std::memory_order_relaxed), kTop = std::isfinite(rTp) ? std::max(0.f, std::min(2.f, rTp)) : 0.f;  // (0.73.45) Top Shape in Cloth, eased
     const bool seen = sw && sw->skinSeen;
-    p.skel = skel, p.at = realNow(), p.k = std::max(std::max(kButt, kBelly), kShape), p.n = 0, p.listed = c.n;
+    p.skel = skel, p.at = realNow(), p.k = std::max(std::max(std::max(kButt, kBelly), kShape), kTop), p.n = 0, p.listed = c.n;
     static double lastAt = -1;  // (0.73.15) the push changes slowly: a low-pass of 0.3 s, by the time since the last pose
     const double since = lastAt < 0 ? 0.0 : std::min(0.1, std::max(0.0, p.at - lastAt));
     lastAt = p.at;
@@ -193,10 +208,11 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
         if (slot < 0) { q.seen = false; continue; }
         const float* d = reinterpret_cast<const float*>(buf + size_t(slot) * 48);
         memcpy(q.l, d, 48), q.seen = true;
-        const bool shape = !kFollowWholeBody && c.shp[i] == kShapeShp;  // (0.73.28) Belly Shape in Cloth's: the whole change, place and turn
+        const bool top = !kFollowWholeBody && c.shp[i] == kTopShp;  // (0.73.45) Top Shape in Cloth's: the same as Belly Shape in Cloth's, under its own slider
+        const bool shape = !kFollowWholeBody && (c.shp[i] == kShapeShp || top);  // (0.73.28) Belly Shape in Cloth's: the whole change, place and turn
         const bool stern = !kFollowWholeBody && c.shp[i] <= kSternShp;  // (0.73.24) Room in Clothes' Lower Sternum: under Cloth Follows Belly's slider too
         const bool belly = !kFollowWholeBody && c.shp[i] <= -2 && !stern && !shape;  // (0.73.18) a garment's bone in front of the belly: Cloth Follows Belly's slider
-        const float k = shape ? kShape : belly || stern ? kBelly : kButt;
+        const float k = top ? kTop : shape ? kShape : belly || stern ? kBelly : kButt;
         if (k <= 0) { q.push = 0, q.margin = 0, q.sOn = false, q.hold = 0; for (int a = 0; a < 3; ++a) q.live[a] = 0, q.rm[a] = 0; continue; }
         Fol& f = p.f[p.n];
         f.ch = 0, f.sz = c.size[i], f.skin = 0, f.grp = belly ? 1 : stern ? 2 : shape ? 3 : 0;  // (0.73.28: grp 3, Belly Shape in Cloth's: the others' answer, its own only when they have none)
@@ -369,7 +385,7 @@ Dst g_dst[16];
 // (0.73.20, the 0.73.19 review) What the follow wrote into each of those buffers, place by place: the push written there. The push now changes by up
 // to 2 cm a frame, so a buffer written a few frames ago holds an older push than the latest (g_fw): putting back takes out the one written there.
 // over: more places than kDstW were written into it (then only the latest is known, as before 0.73.20). g_dwNow: the copy being made (the owners' lock held).
-constexpr int kDstW = 320;  // (0.73.28: 160 -> 320, with Belly Shape in Cloth's bones too)
+constexpr int kDstW = 768;  // (0.73.28: 160 -> 320, with Belly Shape in Cloth's bones too; 0.73.45: 768, with Top Shape in Cloth's: a hoodie and a jacket, place and turn)
 struct DstW { uint16_t idx = 0, ix = 0; bool q = false; float t[4] = {}, t0[4] = {}; };  // (0.73.28) q: a turn (16 bytes) written there, not a place (12)
 struct DstRec { int n = 0; bool over = false; DstW w[kDstW]; };
 DstRec g_dw[16], g_dwNow;

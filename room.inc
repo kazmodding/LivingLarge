@@ -2,7 +2,7 @@
 // so that it can be tried outside the game. Space: the skeleton at rest, metres: x to the left, y back, z up, the pelvis at 0; the left side, the right
 // being its mirror image.
 namespace room {
-enum Way { AWAY, SIDE, BACK, AHEAD, UP, DOWN, PUFF, SWELL };  // out from the middle of what the bone hangs on; ..; PUFF: ahead and away from the place; SWELL: away from it all round
+enum Way { AWAY, SIDE, BACK, AHEAD, UP, DOWN, PUFF, SWELL, ARC };  // out from the middle of what the bone hangs on; ..; PUFF: ahead and away from the place; SWELL: away from it all round; ARC (0.73.39): out from the breast's middle, below it only
 struct Row {
     const char* key;   // the slider's, as Body Shapes names it
     Way way;
@@ -20,6 +20,8 @@ struct Row {
 // (0.73.28) wider up and down and to the sides (0.06 -> 0.09 m high, 0.10 -> 0.12 m wide): Bottom reached a top's lower chest bones at a third or less
 #define CHEST_UP {0.075f, -0.12f, 0.295f}, {0.12f, 0.13f, 0.09f}
 #define CHEST_LOW {0.075f, -0.12f, 0.215f}, {0.12f, 0.13f, 0.09f}
+// (0.73.39) the underside of the breast, where its arc meets the body: Breast Bottom's rows
+#define CHEST_UNDER {0.075f, -0.10f, 0.165f}, {0.12f, 0.12f, 0.07f}
 const Row kRows[] = {
     {"body.chest_fat", PUFF, 0.03f, CHEST, 0, nullptr},
     {"body.chest_muscle", AWAY, 0.03f, {0.08f, -0.10f, 0.35f}, {0.12f, 0.08f, 0.10f}, 0, nullptr},
@@ -84,10 +86,28 @@ const Row kRows[] = {
     {"shape.left_bottom_size", AHEAD, 0.06f, CHEST_LOW, 1, nullptr}, {"shape.left_bottom_height", UP, 0.06f, CHEST_LOW, 1, nullptr},
     {"shape.right_upper_size", AHEAD, 0.06f, CHEST_UP, -1, nullptr}, {"shape.right_upper_height", UP, 0.06f, CHEST_UP, -1, nullptr},
     {"shape.right_bottom_size", AHEAD, 0.06f, CHEST_LOW, -1, nullptr}, {"shape.right_bottom_height", UP, 0.06f, CHEST_LOW, -1, nullptr},
+    // (0.73.39) Breast Bottom: the cloth along the underside's arc out from the breast's middle (Size) or up and down (Height); never straight ahead
+    {"shape.breast_under_size", ARC, 0.06f, CHEST_UNDER, 0, nullptr}, {"shape.breast_under_height", UP, 0.06f, CHEST_UNDER, 0, nullptr},
+    {"shape.left_under_size", ARC, 0.06f, CHEST_UNDER, 1, nullptr}, {"shape.left_under_height", UP, 0.06f, CHEST_UNDER, 1, nullptr},
+    {"shape.right_under_size", ARC, 0.06f, CHEST_UNDER, -1, nullptr}, {"shape.right_under_height", UP, 0.06f, CHEST_UNDER, -1, nullptr},
     // (0.73.23) Lower Sternum: the clothes over the lower sternum, where the chest meets the top of the belly (a hoodie's GM_*_C_Spine3_CF/LF/RF, a little of
     // Spine1's), straight ahead. (0.73.24) Kept apart from the other rows (Shp::Rs) and turned into the parent's own units in the pose; while Cloth Follows
     // Belly is above 0 the GM_*_C_Spine3_CF/LF/RF bones take this room alone into the game's copies too (cloth.inc), so their simulated cloth goes along.
-    {"clothes.sternum_low", AHEAD, 0.03f, {0.f, -0.13f, 0.14f}, {0.10f, 0.08f, 0.065f}, 0, nullptr}};
+    {"clothes.sternum_low", AHEAD, 0.03f, {0.f, -0.13f, 0.14f}, {0.10f, 0.08f, 0.065f}, 0, nullptr},
+    // (0.73.35) Chest Reach: no move of its own (much 0: move() leaves it out as a row). Its value widens where the breast rows above reach for
+    // the garment (reach() below): an open top's panel hangs on one bone at the breast's front (GM_*_C_Spine4_LF/RF) and those around it, and
+    // the rows' fall-off from their one point gave the bones above, below and at the side a third to a half, so Height moved only the front.
+    {"clothes.chest_reach", AHEAD, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr},
+    // (0.73.39) for a body under the clothes at all times: the clothes' own bones there, out (or up) for the skin that comes through
+    {"clothes.thigh_inner", AWAY, 0.03f, NOWHERE, 0, "thigh01_i thigh02_i:7"}, {"clothes.thigh_outer", AWAY, 0.03f, NOWHERE, 0, "thigh01_o thigh02_o:7"},
+    {"clothes.pelvis_size", AWAY, 0.03f, NOWHERE, 0, "_pelvis_"}, {"clothes.pelvis_height", UP, 0.03f, NOWHERE, 0, "_pelvis_"},
+    {"clothes.armpit", AWAY, 0.03f, NOWHERE, 0, "armpit delt_b:4"}, {"clothes.shoulder", AWAY, 0.03f, NOWHERE, 0, "delt_ _trap:5"},
+    // (0.73.35) The feet, as Body Shapes' Feet rows, for the shoes alone: no move here either (much 0); addShape() scales the shoe bones every
+    // character has (mh_*_foot, _toe, _midtoe, _hitoe: a boot's or a heel's whole foot, a flat shoe's toes), which no skin and no sock hangs on.
+    // A shoe has no bones of its own, so it is never a garment under For: these are read from the general values (All other clothes).
+    {"feet.size", AWAY, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr}, {"feet.length", AWAY, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr},
+    {"feet.width", AWAY, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr}, {"feet.height", AWAY, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr},
+    {"feet.toes", AWAY, 0.f, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0, nullptr}};
 #undef CHEST
 #undef HIP
 #undef CHEEK
@@ -96,6 +116,7 @@ const Row kRows[] = {
 #undef NOWHERE
 #undef CHEST_UP
 #undef CHEST_LOW
+#undef CHEST_UNDER
 constexpr int kN = int(sizeof kRows / sizeof kRows[0]);
 constexpr float kMost = 0.12f;           // metres a bone goes at most, all sliders together
 // (0.73.28) The breasts' upper and bottom rows (both sides' and each side's) have room of their own on top of that, up to kPartsMost: a garment
@@ -131,10 +152,61 @@ float limbShare(const char* limbs, const char* name) {
     }
     return best;
 }
+constexpr const char* kReachKey = "clothes.chest_reach";  // (0.73.35)
+inline int reachRow() {
+    static const int at = [] { for (int i = 0; i < kN; ++i) if (!strcmp(kRows[i].key, kReachKey)) return i; return -1; }();
+    return at;
+}
+// (0.73.35) The shoes' feet rows in Vals, in Body Shapes' order (size, length, width, height, toes; Ankle has no shoe bone of its own): -1 none
+constexpr const char* kFeetKeys[5] = {"feet.size", "feet.length", "feet.width", "feet.height", "feet.toes"};
+inline int feetRow(int j) {
+    static const std::array<int, 5> at = [] {
+        std::array<int, 5> a{-1, -1, -1, -1, -1};
+        for (int f = 0; f < 5; ++f) for (int i = 0; i < kN; ++i) if (!strcmp(kRows[i].key, kFeetKeys[f])) a[size_t(f)] = i;
+        return a;
+    }();
+    return j >= 0 && j < 5 ? at[size_t(j)] : -1;
+}
+// (0.73.35) The breast's rows, the ones Chest Reach widens: Chest Fat, the Breast rows, each side's, and the upper and bottom parts'.
+inline bool chestRow(int i) {
+    static const std::array<bool, kN> is = [] {
+        std::array<bool, kN> b{};
+        static const char* const kPre[] = {"body.chest_fat", "body.breast_", "shape.left_", "shape.right_", "shape.breast_"};
+        for (int j = 0; j < kN; ++j)
+            for (const char* pre : kPre) b[size_t(j)] = b[size_t(j)] || !strncmp(kRows[j].key, pre, strlen(pre));
+        return b;
+    }();
+    return i >= 0 && i < kN && is[size_t(i)];
+}
+inline bool partRow(int i);
+// (0.73.35) How much of a breast row a bone at q (|x|, y, z) gets with Chest Reach at s (1: 100 %; 0: exactly as before, exp(-e)). Every bone over
+// the breast takes it whole: around the row's point the distance only starts beyond a reach of 7 cm to the sides, 9 cm up and down, from the
+// front back to 12 cm behind the point (the side panel and the armpit; past 100 % a little more); then it fades as before to the sides and
+// ahead, and faster up, down and behind, so the collar, the belly and the back stay where they are. The upper and bottom parts' rows keep their
+// own fall-off towards the breast's middle (kBreastZ), which is what splits them, and reach 6 cm further only on their outer edge (the top of
+// the breast for Upper, its underside for Bottom).
+constexpr float kBreastZ = 0.255f;  // CHEST's height: the upper part's row lies above it, the bottom part's below
+inline float reach(const Row& r, bool part, const float* q, float s) {
+    if (!(s > 0)) {
+        float e = 0;
+        for (int a = 0; a < 3; ++a) { const float d = (q[a] - r.at[a]) / r.r[a]; e += d * d; }
+        return std::exp(-e);
+    }
+    s = std::min(s, 2.f);
+    const float in = std::min(s, 1.f), more = std::max(0.f, s - 1.f);
+    const float dx = std::max(0.f, std::fabs(q[0] - r.at[0]) - 0.07f * in - 0.02f * more) / r.r[0];
+    const float y = q[1] - r.at[1], behind = 0.12f * in + 0.03f * more;
+    const float dy = y > 0 ? std::max(0.f, y - behind) / (r.r[1] / (1.f + 2.f * s)) : std::max(0.f, -y - 0.10f * s) / r.r[1];
+    const bool outer = r.at[2] > kBreastZ ? q[2] > r.at[2] : q[2] < r.at[2];
+    const float dz = part && !outer ? (q[2] - r.at[2]) / r.r[2]
+                     : std::max(0.f, std::fabs(q[2] - r.at[2]) - (part ? 0.06f * in + 0.02f * more : 0.09f * in + 0.03f * more)) / (r.r[2] / (1.f + s));
+    return std::exp(-(dx * dx + dy * dy + dz * dz));
+}
 inline bool partRow(int i) {
     static const std::array<bool, kN> is = [] {
         std::array<bool, kN> b{};
-        static const char* const kPre[] = {"shape.breast_upper_", "shape.breast_bottom_", "shape.left_upper_", "shape.left_bottom_", "shape.right_upper_", "shape.right_bottom_"};
+        static const char* const kPre[] = {"shape.breast_upper_", "shape.breast_bottom_", "shape.left_upper_", "shape.left_bottom_", "shape.right_upper_", "shape.right_bottom_",
+                                           "shape.breast_under_", "shape.left_under_", "shape.right_under_"};  // (0.73.39: and the underside's)
         for (int j = 0; j < kN; ++j)
             for (const char* pre : kPre) b[size_t(j)] = b[size_t(j)] || !strncmp(kRows[j].key, pre, strlen(pre));
         return b;
@@ -149,15 +221,20 @@ bool move(const char* name, const float* p, const float* out, const Vals& v, flo
                       strstr(name, "calf") || strstr(name, "ankle") || strstr(name, "thigh02");
     const bool middle = std::fabs(p[0]) < 0.02f;
     const float m = p[0] < 0 ? -1.f : 1.f, q[3] = {std::fabs(p[0]), p[1], p[2]};
+    // (0.73.35) Chest Reach for this garment (0: none, the rows as they always were). With it the top of the upper arm's front (UpperArm01_*),
+    // which carries an open top's cloth at the breast's outer side, takes the breast rows at half; other limbs still never do.
+    const int rr = reachRow();
+    const float s = rr >= 0 && std::isfinite(v[size_t(rr)]) ? std::max(0.f, std::min(2.f, v[size_t(rr)])) : 0.f;
+    const bool armTop = s > 0 && strstr(name, "upperarm01") != nullptr;
     for (int i = 0; i < kN; ++i) {
         const Row& r = kRows[i];
-        if (v[size_t(i)] == 0 || r.much == 0) continue;  // (much 0: Butt Tip, whose value is something else)
+        if (v[size_t(i)] == 0 || r.much == 0) continue;  // (much 0: Butt Tip, Chest Reach and the feet, whose values are something else)
         float w = 0;
+        const bool chest = chestRow(i);
         if (r.limbs) w = limbShare(r.limbs, name);
-        else if (!limb) {
-            float e = 0;
-            for (int a = 0; a < 3; ++a) { const float d = (q[a] - r.at[a]) / r.r[a]; e += d * d; }
-            w = std::exp(-e);
+        else if (!limb || (armTop && chest)) {
+            w = chest ? reach(r, partRow(i), q, s) : reach(r, false, q, 0.f);
+            if (limb) w *= 0.5f;
             if (w < 0.03f) continue;
             if (r.side) w *= middle ? 0.5f : r.side * m > 0 ? 1.f : 0.f;
         }
@@ -171,6 +248,15 @@ bool move(const char* name, const float* p, const float* out, const Vals& v, flo
             case AHEAD: go[1] = -1; break;
             case UP: go[2] = 1; break;
             case DOWN: go[2] = -1; break;
+            case ARC: {  // (0.73.39) out from the breast's middle (a little behind its front), as much as the bone lies below it: the arc, not the tip
+                const float d[3] = {q[0] - r.at[0], q[1] - (-0.07f), q[2] - kBreastZ};
+                const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                if (!(l > 1e-3f)) break;
+                const float below = std::max(0.f, -d[2] / l);
+                for (int a = 0; a < 3; ++a) go[a] = d[a] / l * below;
+                if (middle) go[0] = 0;
+                break;
+            }
             default: {  // the breast's base lies behind the clothes' bones: from there
                 const float d[3] = {q[0] - r.at[0], -0.05f, q[2] - r.at[2]};
                 const float f[3] = {r.way == SWELL ? 1.2f : 0.5f, r.way == SWELL ? 0.6f : 1.f, r.way == SWELL ? 1.2f : 0.4f};

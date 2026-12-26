@@ -4,18 +4,23 @@
 namespace shape {
 // (0.73.21) C_UPS .. C_LOWH, L_UPS .. L_LOWH, R_UPS .. R_LOWH: the upper and the lower part of the breast (its top and bottom bones), size and height.
 // Every breast row stays from C_SIZE on (Breast Slider Strength and Chest Shape Under Tops take all of those), and a right row is its left one + (R_FAT - L_FAT).
-enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, BL_UNDER, BL_ROUND, C_SIZE, C_ROUND, C_UPS, C_UPH, C_LOWS, C_LOWH,
-          L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, L_UPS, L_UPH, L_LOWS, L_LOWH, R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, R_UPS, R_UPH, R_LOWS, R_LOWH, EXS };
+// (0.73.39) C_UNS, C_UNH and each side's: the underside's arc (Breast Bottom); the rows before them named LOW are shown as Breast Front.
+enum Ex { B_UP, B_SIDE, B_LOW, B_BACK, B_UPH, B_LOWH, H_ROUND, BL_UNDER, BL_ROUND, C_SIZE, C_ROUND, C_UPS, C_UPH, C_LOWS, C_LOWH, C_UNS, C_UNH,
+          L_FAT, L_SIZE, L_ROUND, L_HEIGHT, L_SPACE, L_UPS, L_UPH, L_LOWS, L_LOWH, L_UNS, L_UNH,
+          R_FAT, R_SIZE, R_ROUND, R_HEIGHT, R_SPACE, R_UPS, R_UPH, R_LOWS, R_LOWH, R_UNS, R_UNH, EXS };
 struct Row { const char* key; float lo, hi; };
 const Row kRows[EXS] = {{"shape.butt_up", -50, 200}, {"shape.butt_side", -50, 200}, {"shape.butt_low", -50, 200}, {"shape.butt_back", -50, 200}, {"shape.butt_up_height", -100, 200}, {"shape.butt_low_height", -100, 200}, {"shape.hip_round", 0, 150},
                         {"shape.belly_under", -50, 200}, {"shape.belly_under_round", 0, 200},
                         {"shape.breast_size", -100, 200}, {"shape.breast_round", -100, 200},  // (not rows of a file: from body.breast_size, body.breast_round)
                         {"shape.breast_upper_size", -100, 300}, {"shape.breast_upper_height", -200, 200}, {"shape.breast_bottom_size", -100, 300}, {"shape.breast_bottom_height", -200, 200},  // (0.73.28: wider)
+                        {"shape.breast_under_size", -100, 300}, {"shape.breast_under_height", -200, 200},  // (0.73.39)
                         {"shape.left_fat", -100, 100}, {"shape.left_size", -100, 100}, {"shape.left_round", -100, 100}, {"shape.left_height", -100, 100}, {"shape.left_spacing", -100, 100},
                         {"shape.left_upper_size", -200, 200}, {"shape.left_upper_height", -200, 200}, {"shape.left_bottom_size", -200, 200}, {"shape.left_bottom_height", -200, 200},
+                        {"shape.left_under_size", -200, 200}, {"shape.left_under_height", -200, 200},
                         {"shape.right_fat", -100, 100}, {"shape.right_size", -100, 100}, {"shape.right_round", -100, 100}, {"shape.right_height", -100, 100}, {"shape.right_spacing", -100, 100},
-                        {"shape.right_upper_size", -200, 200}, {"shape.right_upper_height", -200, 200}, {"shape.right_bottom_size", -200, 200}, {"shape.right_bottom_height", -200, 200}};
-static_assert(R_FAT - L_FAT == R_UPS - L_UPS && R_LOWH - L_LOWH == R_FAT - L_FAT && C_UPS > C_SIZE, "the breast rows' order");
+                        {"shape.right_upper_size", -200, 200}, {"shape.right_upper_height", -200, 200}, {"shape.right_bottom_size", -200, 200}, {"shape.right_bottom_height", -200, 200},
+                        {"shape.right_under_size", -200, 200}, {"shape.right_under_height", -200, 200}};
+static_assert(R_FAT - L_FAT == R_UPS - L_UPS && R_LOWH - L_LOWH == R_FAT - L_FAT && R_UNH - L_UNH == R_FAT - L_FAT && C_UPS > C_SIZE, "the breast rows' order");
 using Vals = std::array<float, EXS>;  // 1: 100 %
 // What a bone does to the skin it carries: larger by S (0: as it is), turned by tilt about x, moved by T, all about its own place.
 struct Field { float S[3] = {}, tilt = 0, T[3] = {}; };
@@ -94,6 +99,18 @@ Field breast(int side, Part p, const Vals& v) {
             for (float& a : f.S) a = std::min(1.6f, std::max(-0.5f, a));
             f.T[1] -= std::min(0.08f, std::max(-0.04f, 0.025f * S));
             f.T[2] += std::min(0.09f, std::max(-0.09f, 0.035f * H)) - (up ? 0.f : 0.007f * std::max(0.f, S));
+        }
+    }
+    // (0.73.39) Breast Bottom: the underside's arc, on the bottom bone, never ahead (Breast Front, the rows above, brings the lower part ahead
+    // and makes it pointed). Size: the arc fuller and lower, wider and deeper, its skin taller downwards. Height: where the fold under it sits;
+    // above 0 the underside shorter and higher, below 0 taller and lower. 0: nothing.
+    if (p == BOT) {
+        const float U = std::min(4.f, std::max(-1.5f, v[C_UNS] + v[L_UNS + o])), G = std::min(3.f, std::max(-3.f, v[C_UNH] + v[L_UNH + o]));
+        if (U != 0 || G != 0) {
+            f.S[0] += 0.18f * U, f.S[1] += 0.12f * U, f.S[2] += 0.32f * U - 0.16f * G;
+            for (float& a : f.S) a = std::min(1.6f, std::max(-0.5f, a));
+            f.T[2] += std::min(0.04f, std::max(-0.08f, -0.022f * U)) + std::min(0.05f, std::max(-0.05f, 0.020f * G));
+            f.T[1] += std::min(0.01f, std::max(0.f, 0.003f * U));  // (a touch back: the fuller arc stays round, not a point)
         }
     }
     return f;

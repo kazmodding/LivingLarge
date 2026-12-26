@@ -732,6 +732,93 @@ uintptr_t guardedEntity(uint32_t id) {
         return 0;
     }
 }
+// (0.73.39) Her look built again as a whole from what she wears now, so the game hides the skin anew from the garments' masks as they
+// are now (the skin mask test). The steps are Kerosene 0.14.5's metaped::guardedRebuild (src/metaped.cpp, MIT License, Copyright (c)
+// 2026 ACDevkit and the Kerosene contributors), with its addresses for 1.0.2.1 and its check of each routine's first bytes: an outfit
+// collection (_REQUEST_OUTFIT_COLLECTION), the ped copied into it (everything it wears), tied to the ped, built, and put on her by the
+// game's own completion, which frees the collection. 1 started, 0 the game said no (step says where), -1 a fault (then never again).
+namespace lookbuild {
+constexpr uint32_t kAttach = 0x01AD8A60, kBuild = 0x027993D0, kBuilt = 0x0384FD20, kCopy20 = 0x02FA9450, kFailed = 0x02799220, kCopy4 = 0x013B41F0,
+                   kNop = 0x00004380, kPedPool = 0x0ABB6918;
+const uint8_t kAttachSig[] = {0x41, 0xB0, 0x02, 0xE9, 0xA8, 0x03, 0x00, 0x00};
+const uint8_t kBuildSig[] = {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x98, 0x00, 0x00, 0x00, 0x89, 0xCE};
+const uint8_t kBuiltSig[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x78, 0x44, 0x8B, 0x01, 0x49, 0x81, 0xF8, 0xFF, 0xFF, 0x01, 0x00,
+                             0x0F, 0x84, 0xDA, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x15, 0xDB, 0x6B, 0x36, 0x07};
+const uint8_t kCopy20Sig[] = {0x48, 0x85, 0xC9, 0x74, 0x0E, 0x8B, 0x02, 0x89, 0x01};
+const uint8_t kFailedSig[] = {0x8B, 0x09, 0xE9, 0x99, 0x92, 0xFD, 0xFF};
+const uint8_t kCopy4Sig[] = {0x48, 0x85, 0xC9, 0x74, 0x04, 0x8B, 0x02, 0x89, 0x01, 0xC3};
+const uint8_t kNopSig[] = {0xC3};
+struct Delegate { const void* ctx; uint64_t invoke, copy, destroy; };
+static_assert(sizeof(Delegate) == 32, "the game copies a delegate as 32 bytes");
+#pragma pack(push, 4)
+struct BuiltCtx { uint32_t pedHandle, inv; uint8_t flag, pad[3]; uint32_t ref[2]; };
+#pragma pack(pop)
+static_assert(sizeof(BuiltCtx) == 0x14, "the completion's context is 0x14 bytes");
+using AttachFn = uint8_t(__fastcall*)(uint64_t, uint32_t);
+using BuildFn = uint8_t(__fastcall*)(uint32_t, uint8_t, const Delegate*, const Delegate*);
+int g_state = 0;  // 0 unchecked, 1 ready, -1 not this build or faulted
+int guarded(uint64_t ped, const Ped* pedRef, int* step) {
+    __try {
+        *step = 0;
+        const uint64_t pool = *reinterpret_cast<const uint64_t*>(g_base + kPedPool);
+        if (!pool) return 0;
+        const uint64_t base = *reinterpret_cast<const uint64_t*>(pool);
+        const uint32_t size = *reinterpret_cast<const uint32_t*>(pool + 8);
+        const uint64_t flags = *reinterpret_cast<const uint64_t*>(pool + 0x28);
+        if (!base || !size || !flags || ped < base) return 0;
+        const uint32_t idx = uint32_t((ped - base) / size) & 0x1FFFF;
+        const uint32_t handle = (*reinterpret_cast<const uint32_t*>(flags + uint64_t(idx) * 4) & 0xFFFE0000u) | idx;
+        *step = 1;
+        const uint32_t inv = uint32_t(vh::invoke<int>(0xF3C87E2F9F2FF6B1ull));
+        if ((inv & 0xFFFF) == 0xFFFF || !inv) return 0;
+        *step = 2;
+        if (!vh::invoke<BOOL>(0x01905CE10F8F2159ull, *pedRef, int(inv))) {
+            vh::invoke<void>(0x8D7FC24751107432ull, int(inv));
+            return 0;
+        }
+        *step = 3;
+        if (!reinterpret_cast<AttachFn>(g_base + kAttach)(ped, inv)) {
+            vh::invoke<void>(0x8D7FC24751107432ull, int(inv));
+            return 0;
+        }
+        *step = 4;
+        BuiltCtx built{handle, inv, 0, {0, 0, 0}, {0u, 0u}};
+        const uint32_t failedCtx = inv;
+        const Delegate onBuilt{&built, g_base + kBuilt, g_base + kCopy20, g_base + kNop};
+        const Delegate onFailed{&failedCtx, g_base + kFailed, g_base + kCopy4, g_base + kNop};
+        if (!reinterpret_cast<BuildFn>(g_base + kBuild)(inv, 1, &onBuilt, &onFailed)) return 0;
+        *step = 5;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+// p: the played character, ped: its object. True when the game started building her again.
+bool rebuild(const Ped& p, uintptr_t ped, const char** why) {
+    static const char* const kStep[] = {"no ped slot", "no outfit collection", "the game wouldn't copy her look", "the collection wasn't tied to her",
+                                        "the game didn't start the build", "started"};
+    *why = "";
+    if (!g_state) {
+        g_state = gameOk() && sigOk(kAttach, kAttachSig, sizeof kAttachSig) && sigOk(kBuild, kBuildSig, sizeof kBuildSig) && sigOk(kBuilt, kBuiltSig, sizeof kBuiltSig) &&
+                          sigOk(kCopy20, kCopy20Sig, sizeof kCopy20Sig) && sigOk(kFailed, kFailedSig, sizeof kFailedSig) && sigOk(kCopy4, kCopy4Sig, sizeof kCopy4Sig) &&
+                          sigOk(kNop, kNopSig, sizeof kNopSig)
+                      ? 1 : -1;
+        if (g_state < 0) logf("her look built again: the game's routines aren't where 1.0.2.1 has them; never done");
+    }
+    if (g_state < 0) { *why = "the game's routines aren't where 1.0.2.1 has them"; return false; }
+    if (!ped || !p.valid()) { *why = "no character"; return false; }
+    int step = 0;
+    const int r = guarded(uint64_t(ped), &p, &step);
+    if (r < 0) {
+        g_state = -1;
+        *why = "a fault in the game's routines (not tried again this session)";
+        logf("her look built again: a fault at step %d (%s); not tried again this session", step, kStep[step]);
+        return false;
+    }
+    if (!r) *why = kStep[step];
+    return r > 0;
+}
+}  // namespace lookbuild
 thread_local bool t_ours = false;  // inside one of our own setter calls (the setter log skips them)
 void* g_setTarget = nullptr;        // what our calls go to: the setter, or its trampoline once it is hooked
 bool guardedSetRaw(uintptr_t store, uint32_t id, float v) {
@@ -1669,6 +1756,8 @@ void liveStopFind() {
     g_findBusy = g_findDone = 0;
     InterlockedExchange(&g_findStop, 0);  // switched on again, it looks again
 }
+
+#include "skinmask.inc"  // (0.73.30) Tools > Test Skin Masks (0.73.33: from the game's garment table, and her own copies; 0.73.34: flagged ids; 0.73.36: kept garments; 0.73.37: her look object)
 
 // The nightly report (the script's thread, inside its update): value = the level the script just set (S+8 after
 // S+8 += S+12). Returns the level to report; the script reads S+8 again for the body, so a level put back holds.
@@ -6330,7 +6419,7 @@ void saveFits() {
     std::ofstream f(wpath(g_dir + "garments.ini"), std::ios::trunc);
     if (!f) return;
     f << "# Living Large: clothes per garment, percent. size, belly: larger than the body. under, chest, butt, arms: the skin\n"
-         "# smaller below it. hips: the garment smaller there. love: less of the shape's love handles while worn. Delete a line for the default. While the game runs: Tools > Reload Settings Files after a change.\n";
+         "# smaller below it. hips: the garment smaller there. love: less of the shape's love handles while worn. keepmask: Room in Clothes > Keep Its Skin Mask. Delete a line for the default. While the game runs: Tools > Reload Settings Files after a change.\n";
     char b[64];
     for (auto& g : g_fits) {
         if (g.second.size >= 0) snprintf(b, sizeof b, "%g", double(g.second.size)), f << "size." << g.first << "=" << b << "\n";
@@ -6343,6 +6432,7 @@ void saveFits() {
         if (g.second.arms >= 0) snprintf(b, sizeof b, "%g", double(g.second.arms)), f << "arms." << g.first << "=" << b << "\n";
         if (g.second.behind >= 0) snprintf(b, sizeof b, "%g", double(g.second.behind)), f << "behind." << g.first << "=" << b << "\n";
     }
+    for (const std::string& g : skinmask::g_keep) f << "keepmask." << g << "=1\n";  // (0.73.36) Room in Clothes > Keep Its Skin Mask
     f << "# Items seen and their models.\n";
     for (auto& i : g_items) snprintf(b, sizeof b, "item.%08X=", i.first), f << b << i.second << "\n";
     g_fitsDirty = false;
@@ -6361,6 +6451,7 @@ void loadFits() {
         else if (starts(e.first, "arms.")) g_fits[e.first.substr(5)].arms = std::isfinite(v) ? std::min(kUnderMost, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "behind.")) g_fits[e.first.substr(7)].behind = std::isfinite(v) ? std::min(15.f, std::max(0.f, v)) : 0.f;
         else if (starts(e.first, "item.")) g_items[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 16))] = e.second;
+        else if (starts(e.first, "keepmask.") && e.first.size() > 9 && v != 0) skinmask::g_keep.insert(e.first.substr(9));  // (0.73.36)
     }
 }
 
@@ -6423,7 +6514,7 @@ room::Each roomsFor(const room::Vals& general, const std::string (&owner)[LAYERS
 // values came from its owner alone, so with a necklace or a bag strap as the top's owner a dress's or a hoodie's own chest rows never reached
 // its bones, and the strap's did. Now each part takes its own garment's values; the layer's are only for a garment without any.
 using RoomsBy = std::vector<std::pair<std::string, room::Vals>>;
-RoomsBy roomsByGarment(const std::string (&owner)[LAYERS], const std::string (&others)[LAYERS]) {
+RoomsBy roomsByGarment(const std::string (&owner)[LAYERS], const std::string (&others)[LAYERS], const std::vector<std::string>& worn) {
     RoomsBy out;
     auto take = [&](const std::string& name) {
         const std::string g = name.empty() ? "" : garmentOf(name);
@@ -6436,6 +6527,7 @@ RoomsBy roomsByGarment(const std::string (&owner)[LAYERS], const std::string (&o
             for (int i = 0; i < room::kN; ++i) if (!strcmp(room::kRows[i].key, "body.belly_fat")) v[size_t(i)] += 0.65f;
         out.emplace_back(g, v);
     };
+    for (const std::string& g : worn) take(g);  // (0.73.38) every garment part's own: a jacket over a shirt, too
     for (int l = 0; l < LAYERS; ++l) {
         take(owner[l]);
         for (size_t a = 0; a < others[l].size();) {
@@ -6570,6 +6662,8 @@ float hipShare(const char* s) {
 // What a skeleton's clothes are and the size each layer gets.
 struct Dressed {
     std::string owner[LAYERS];   // the model whose part the layer has
+    std::string jacket;          // (0.73.38) a jacket's model (or a coat's, a cardigan's, a zip hoodie's), whatever owns the top
+    std::vector<std::string> worn;  // (0.73.38) every garment part's garment
     std::string others[LAYERS];  // garments sharing it
     Fit fit[LAYERS];
     bool has[LAYERS] = {};
@@ -6695,12 +6789,45 @@ void listDrawn(const Skel& s, uintptr_t ped, const OwnShape* k = nullptr) {
         else logf("drawn: worn item %08X, category %s (%08X)", w.item, catName(w.cat), w.cat);
     }
 }
+// (0.73.36) Room in Clothes > Keep Its Skin Mask: the garment models she has on, each by the game's name64 of its name (what a worn
+// piece holds as its drawable) and its garment, for the skin mask test
+std::vector<std::pair<uint64_t, std::string>> garmentModels(uintptr_t ped) {
+    std::vector<std::pair<uint64_t, std::string>> out;
+    Skel s;
+    if (!openSkel(ped, s)) return out;
+    eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t, uint32_t) {
+        char a[32];
+        if (!boneName(list, a, sizeof a) || !garmentName(a)) return;
+        const std::string m = modelName(part);
+        if (m.empty()) return;
+        const uint64_t h = skinmask::name64(m);
+        for (const auto& o : out) if (o.first == h) return;
+        out.emplace_back(h, garmentOf(m));
+    });
+    return out;
+}
+// (0.73.38) what Room in Clothes' For lists as Jacket
+bool jacketKind(const std::string& name) {
+    const std::string k = kindOf(name);
+    if (starts(k, "jacketrobe")) return false;
+    for (const char* p : {"jacket", "coat", "blazer", "cardigan", "parka", "bomber", "windbreaker", "hoodiezip", "anorak", "overcoat", "trenchcoat"})
+        if (starts(k, p)) return true;
+    return false;
+}
 Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
     Dressed d;
     bool main[LAYERS] = {};
     eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t n, uint32_t) {
         char a[32], z[32];
         if (!boneName(list, a, sizeof a) || !garmentName(a) || _strnicmp(a, "gm_srfl", 7) == 0 || shellName(a)) return;
+        {   // (0.73.38) each garment part's own garment, and the jacket
+            const std::string m = modelName(part);
+            if (!m.empty()) {
+                const std::string g = garmentOf(m);
+                if (std::find(d.worn.begin(), d.worn.end(), g) == d.worn.end()) d.worn.push_back(g);
+                if (d.jacket.empty() && jacketKind(m)) d.jacket = m;
+            }
+        }
         const int l = layerOf(a);
         boneName(list + size_t(n - 1) * 0x50, z, sizeof z);
         const bool torso = l == BRA || strstr(z, "_C_Spine") != nullptr;  // the layer's main part names the garment
@@ -7000,13 +7127,19 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     });
     if (top) for (int i = shape::C_SIZE; i < shape::EXS; ++i) v[i] *= g_underTop.load(std::memory_order_relaxed);
     // worked out once for the same bones and sizes: it is bound again every few seconds, and this takes a while
-    struct Known { uintptr_t obj = 0; uint64_t sig = 0; uint32_t count = 0; int who = -1; bool swing = false, shell = false; shape::Vals v{}; room::Each more{}; RoomsBy by; OwnShape is; std::array<float, 6> feet{}; bool longTop = false; };
+    struct Known { uintptr_t obj = 0; uint64_t sig = 0; uint32_t count = 0; int who = -1; bool swing = false, shell = false; shape::Vals v{}; room::Each more{}; RoomsBy by; OwnShape is; std::array<float, 6> feet{}, cfeet{}; bool longTop = false; };
     std::array<float, 6> feet{};
     if (g_body[who].s.ok) for (int i = 0; i < 6; ++i) feet[i] = std::min(1.f, std::max(-0.5f, g_body[who].s.feet[i]));
+    // (0.73.35) Room in Clothes' feet rows, for the shoes alone: the general values (a shoe has no bones of its own, so it is never a garment under
+    // For), and only where the room is used at all (beyond the game's own stages: more and by are empty there). Ankle has no shoe bone: none.
+    std::array<float, 6> cfeet{};
+    if (g_body[who].s.ok && (more != room::Each{} || !by.empty()))
+        for (int j = 0; j < 5; ++j)
+            if (const int r = room::feetRow(j); r >= 0 && std::isfinite(g_body[who].s.room[size_t(r)])) cfeet[size_t(j)] = std::min(1.f, std::max(-0.5f, g_body[who].s.room[size_t(r)]));
     static Known known[4];
     static int oldest = 0;
     for (const Known& c : known)
-        if (c.obj == s.obj && c.sig == s.sig && c.count == s.count && c.who == who && c.swing == (swing != nullptr) && c.shell == g_shell.load(std::memory_order_relaxed) && c.v == v && c.more == more && c.by == by && c.feet == feet && c.is.cover == (g_cover.load(std::memory_order_relaxed) > 0) && c.is.folWanted == cloth::wanted()) { static_cast<OwnShape&>(k) = c.is; if (k.played) g_longTop.store(c.longTop); return; }
+        if (c.obj == s.obj && c.sig == s.sig && c.count == s.count && c.who == who && c.swing == (swing != nullptr) && c.shell == g_shell.load(std::memory_order_relaxed) && c.v == v && c.more == more && c.by == by && c.feet == feet && c.cfeet == cfeet && c.is.cover == (g_cover.load(std::memory_order_relaxed) > 0) && c.is.folWanted == cloth::wanted()) { static_cast<OwnShape&>(k) = c.is; if (k.played) g_longTop.store(c.longTop); return; }
     const double from = clockNow();
     k.nx = k.nr = 0, k.nRs = 0, k.nbf = 0, k.folWanted = cloth::wanted(), k.butt = false, k.cover = g_cover.load(std::memory_order_relaxed) > 0, k.round = v[shape::H_ROUND], k.bround = v[shape::BL_ROUND], k.rounder = nullptr, k.brounder = nullptr, k.skin = kRing[who];
     static shape::Rounder rounders[2];
@@ -7296,9 +7429,16 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     });
     // (0.63.0) The feet: plain scaling about the ankle, the same at every stage. Space: x to the left, y back, z up. The sole is below the ankle,
     // so what makes the foot taller lifts it by as much, and it stays on the ground. The toes go along with the foot, and have their own size on top.
-    if (feet != std::array<float, 6>{}) {
+    // (0.73.35) With Room in Clothes' feet rows the shoe bones every character has (kShoe: a boot's or a heel's whole foot, a flat shoe's toes;
+    // no skin and no sock hangs on them) take those on top, the same way: scaled about the ankle, lifted by as much as they grow below it so the
+    // sole stays on the ground. With those rows at 0 every step here is what it was.
+    if (feet != std::array<float, 6>{} || cfeet != std::array<float, 6>{}) {
+        const bool body = feet != std::array<float, 6>{}, shoes = cfeet != std::array<float, 6>{};
         const float Sx = feet[0] + feet[2], Sy = feet[0] + feet[1], Sz = feet[0] + feet[3];
-        static int told = 0;
+        const float Cx = cfeet[0] + cfeet[2], Cy = cfeet[0] + cfeet[1], Cz = cfeet[0] + cfeet[3];
+        static const char* const kShoe[] = {"mh_l_foot", "mh_l_toe", "mh_l_midtoe", "mh_l_hitoe"};
+        auto shoeBone = [](const std::string& low) { for (const char* n : kShoe) if (low == n) return true; return false; };
+        static int told = 0, toldShoes = 0;
         // (0.67.0) every bone of the left foot whose name says toe, or ankle or heel, from the skeleton's own lists: the fixed names
         // tried before found one toe and no ankle, and the sliders did nothing
         std::vector<std::string> toes, ankles;
@@ -7326,19 +7466,39 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
             auto ix = [&](const std::string& n) { return boneIndex(s.obj, (h ? mirrored(n.c_str()) : n).c_str()); };
             float sole = 0.08f;
             for (const std::string& n : toes) if (const int b = ix(n); b >= 0 && restOf(s, b, to)) { sole = std::min(0.12f, std::max(0.04f, fo[6] - to[6] + 0.03f)); break; }
-            shape::Field f;
-            f.S[0] = Sx, f.S[1] = Sy, f.S[2] = Sz, f.T[2] = Sz * sole;
-            add(foot.first, f, side, nullptr, nullptr);
-            std::string tn, an;
+            if (body) {
+                shape::Field f;
+                f.S[0] = Sx, f.S[1] = Sy, f.S[2] = Sz, f.T[2] = Sz * sole;
+                add(foot.first, f, side, nullptr, nullptr);
+            }
+            std::string tn, an, sn;
             for (const std::string& n : toes) {  // each toe goes along with the foot, and has its own size on top
                 const int b = ix(n);
                 if (b < 0 || b == foot.first || !restOf(s, b, to)) continue;
+                const bool shoe = shoes && shoeBone(n);
+                if (!body && !shoe) continue;
                 shape::Field g;
                 const float d[3] = {to[4] - fo[4], to[5] - fo[5], to[6] - fo[6]};
                 g.S[0] = Sx + feet[4], g.S[1] = Sy + feet[4], g.S[2] = Sz + feet[4];
                 g.T[0] = Sx * d[0] * side, g.T[1] = Sy * d[1], g.T[2] = Sz * d[2] + Sz * sole;
+                if (shoe) {  // (0.73.35) the shoe's toes: the clothes' rows on top
+                    g.S[0] += Cx + cfeet[4], g.S[1] += Cy + cfeet[4], g.S[2] += Cz + cfeet[4];
+                    g.T[0] += Cx * d[0] * side, g.T[1] += Cy * d[1], g.T[2] += Cz * d[2] + Cz * sole;
+                    sn += (sn.empty() ? "" : " ") + n;
+                }
                 add(b, g, side, nullptr, nullptr), tn += (tn.empty() ? "" : " ") + n;
             }
+            if (shoes)  // (0.73.35) a shoe bone that is no toe (mh_l_foot, a boot's and a heel's foot): the clothes' rows alone, as the foot's for the foot
+                for (const char* n : kShoe) {
+                    if (std::find(toes.begin(), toes.end(), std::string(n)) != toes.end()) continue;
+                    const int b = ix(n);
+                    if (b < 0 || b == foot.first || !restOf(s, b, to)) continue;
+                    shape::Field g;
+                    const float d[3] = {to[4] - fo[4], to[5] - fo[5], to[6] - fo[6]};
+                    g.S[0] = Cx, g.S[1] = Cy, g.S[2] = Cz;
+                    g.T[0] = Cx * d[0] * side, g.T[1] = Cy * d[1], g.T[2] = Cz * d[2] + Cz * sole;
+                    add(b, g, side, nullptr, nullptr), sn += std::string(sn.empty() ? "" : " ") + n;
+                }
             if (feet[5] != 0)
                 for (const std::string& n : ankles)
                     if (const int b = ix(n); b >= 0 && b != foot.first) {
@@ -7346,8 +7506,11 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                         a.S[0] = feet[5], a.S[1] = feet[5];
                         add(b, a, side, nullptr, nullptr), an += (an.empty() ? "" : " ") + n;
                     }
-            if (told < 2) ++told, logf("feet: %s %s: foot %d, toes %s, ankle %s; sole %.1f cm", whoName(who), h ? "right" : "left", foot.first,
-                                       tn.empty() ? "none found" : tn.c_str(), an.empty() ? (ankles.empty() ? "no bone named so" : "slider at 0") : an.c_str(), sole * 100.f);
+            if (body && told < 2) ++told, logf("feet: %s %s: foot %d, toes %s, ankle %s; sole %.1f cm", whoName(who), h ? "right" : "left", foot.first,
+                                               tn.empty() ? "none found" : tn.c_str(), an.empty() ? (ankles.empty() ? "no bone named so" : "slider at 0") : an.c_str(), sole * 100.f);
+            if (shoes && toldShoes < 2)
+                ++toldShoes, logf("feet: %s %s: the shoes' own (Room in Clothes): size %+.0f%%, length %+.0f%%, width %+.0f%%, height %+.0f%%, toes %+.0f%% on %s", whoName(who),
+                                  h ? "right" : "left", cfeet[0] * 100.f, cfeet[1] * 100.f, cfeet[2] * 100.f, cfeet[3] * 100.f, cfeet[4] * 100.f, sn.empty() ? "no shoe bone found" : sn.c_str());
         }
     }
     // Room in Clothes
@@ -7581,7 +7744,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     }
     Known& c = known[oldest];
     oldest = (oldest + 1) % 4;
-    c.obj = s.obj, c.sig = s.sig, c.count = s.count, c.who = who, c.swing = swing != nullptr, c.shell = g_shell.load(std::memory_order_relaxed), c.v = v, c.more = more, c.by = by, c.is = k, c.feet = feet, c.longTop = k.played ? g_longTop.load() : false;
+    c.obj = s.obj, c.sig = s.sig, c.count = s.count, c.who = who, c.swing = swing != nullptr, c.shell = g_shell.load(std::memory_order_relaxed), c.v = v, c.more = more, c.by = by, c.is = k, c.feet = feet, c.cfeet = cfeet, c.longTop = k.played ? g_longTop.load() : false;
 }
 // The bones of the cloth stretch (span.inc). much: how far along the stages; all of it from Chubby 3 on.
 void addSpan(const Skel& s, SkelSet& k, float much) {
@@ -8298,7 +8461,7 @@ void tick(std::vector<Want> peds) {
             lap(kBelly);
             addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing,
                      pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{},
-                     pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsByGarment(d.owner, d.others) : RoomsBy{});
+                     pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsByGarment(d.owner, d.others, d.worn) : RoomsBy{});
             if (pk.who == played && g_listAsk.exchange(false)) listDrawn(s, pk.ped, &k);  // (0.73.8: after the shape, for Butt Follow's bones)
             if (k.played) {  // (0.73.8) Butt Follow, once per outfit: how many bones follow; the skin's furthest out a few seconds later (tick)
                 int nb[LAYERS] = {}, pc = 0;
@@ -9196,6 +9359,27 @@ void tickBody(void*, double dt) {
         }
     }
     fx::food::priceTick(g_now, g_enabled && g_profile == 0 && gameOk());
+    {   // (0.73.38) what she wears on her feet, for Room in Clothes' For: Footwear
+        static double footAt = 0;
+        if (g_now >= footAt) footAt = g_now + 0.5, skinmask::g_footNow = who >= 0 && ped ? skinmask::footOf(ped) : std::string();
+    }
+    if (skinmask::g_want.load() && !skinmask::g_keep.empty() && ped && GetTickCount64() >= skinmask::g_nextLook)
+        skinmask::g_names = cfit::garmentModels(ped);  // (0.73.36) her garments' models, fresh for each look of the test
+    skinmask::tick(ped);  // (0.73.30; 0.73.31: what the played character wears; 0.73.32: followed while on)
+    if (skinmask::g_rebuildDue && GetTickCount64() >= skinmask::g_rebuildDue) {  // (0.73.39) her look built again from the kit as the test left it
+        skinmask::g_rebuildDue = 0;
+        static uint64_t burstAt = 0;  // at most 3 in 30 s, should the game ever put masks back after each build
+        static int burst = 0;
+        const uint64_t t = GetTickCount64();
+        if (t - burstAt > 30000) burstAt = t, burst = 0;
+        if (burst >= 3) logf("skin masks: her look not built again: 3 times in 30 s already");
+        else if (skinmask::g_rebuildOn.load() && who >= 0 && ped) {
+            ++burst;
+            const char* why = "";
+            const bool ok = lookbuild::rebuild(me, ped, &why);
+            logf("skin masks: her look built again: %s", ok ? "started" : why);
+        }
+    }
     if (!g_enabled) life::pause();  // (0.71.4) weight, hunger, the game's balance, notices: all rest
     else if (!stands) life::tick(who >= 0 && ped ? who : -1), life::chartTick();
     parts.mark(1);
@@ -9486,6 +9670,7 @@ std::vector<KeroItem> g_bodyRows;  // those there is no use for without a body
 std::vector<Slider> g_sliders, g_roomSliders;
 KeroMenu g_roomPage = 0, g_roomPart[kParts] = {};
 std::vector<KeroItem> g_roomRows;
+KeroItem g_keepItem = 0;  // (0.73.36) Keep Its Skin Mask
 std::vector<Default> g_defaults;
 int g_pagesWho = -2;        // whose body the pages show; -1 nobody's, -2 to be made anew
 double g_bodySaveAt = 0;    // when changes are written, at the latest
@@ -9514,16 +9699,21 @@ void fillSliders() {
 // Whose room the sliders set (0.38.0): the garment worn in that place, or the general values every garment without its own has.
 int g_roomFor = cfit::TOP;
 constexpr int kRoomAll = cfit::LAYERS;
+constexpr int kRoomJacket = kRoomAll + 1, kRoomFeet = kRoomAll + 2;  // (0.73.38) For: Jacket, Footwear
+// (0.73.38) the sliders set the general values: All Other Clothes, and Footwear (a shoe has no bones of its own: its feet rows are the general ones)
+bool roomGeneral() { return g_roomFor == kRoomAll || g_roomFor == kRoomFeet; }
 std::string g_roomShown = "?";
 Vals g_roomClip;
 bool g_roomClipped = false;
 std::string roomGarment() {
     if (g_roomFor == kRoomAll) return "";
-    const std::string& m = cfit::g_dressed.owner[g_roomFor];
+    if (g_roomFor == kRoomFeet) return skinmask::g_footNow;  // (0.73.38)
+    const std::string& m = g_roomFor == kRoomJacket ? cfit::g_dressed.jacket : cfit::g_dressed.owner[g_roomFor];
     return m.empty() ? "" : cfit::garmentOf(m);
 }
 bool roomNone() { return g_roomFor != kRoomAll && roomGarment().empty(); }
 const Vals& roomVals(int w) {
+    if (g_roomFor == kRoomFeet) return g_body[w].v;  // (0.73.38)
     const std::string g = roomGarment();
     const auto it = cfit::g_rooms.find(g);
     return !g.empty() && it != cfit::g_rooms.end() ? it->second : g_body[w].v;
@@ -9535,10 +9725,10 @@ float tipShown(int w) {
     if (!g.empty() && it != cfit::g_rooms.end() && it->second.count(key)) return it->second.at(key);
     const auto gen = g_body[w].v.find(key);
     const float general = gen != g_body[w].v.end() ? gen->second : 100.f;
-    if (g_roomFor == kRoomAll) return general;
-    const std::string& owner = cfit::g_dressed.owner[g_roomFor];
+    if (roomGeneral()) return general;
+    const std::string& owner = g_roomFor == kRoomJacket ? cfit::g_dressed.jacket : cfit::g_dressed.owner[g_roomFor];
     if (cfit::looseKind(owner)) return general;
-    return g_roomFor == cfit::TOP && cfit::g_longTop.load() ? 100.f : 0.f;  // (0.73.9: as buttFollowOf has it)
+    return (g_roomFor == cfit::TOP || g_roomFor == kRoomJacket) && cfit::g_longTop.load() ? 100.f : 0.f;  // (0.73.9: as buttFollowOf has it; 0.73.38: a jacket as the top)
 }
 void fillRoom() {
     const int w = g_pagesWho;
@@ -9546,10 +9736,11 @@ void fillRoom() {
     g_filling = true;
     const Vals& v = roomVals(w);
     for (const Slider& s : g_roomSliders) g_api->item_set_int(C(), s.item, int(std::lround(s.key == std::string("room.") + room::kTipKey ? tipShown(w) : valOf(v, s.key))));
+    if (g_keepItem) g_api->item_set_toggle(C(), g_keepItem, g_roomFor != kRoomAll && skinmask::g_keep.count(roomGarment()) ? 1 : 0);  // (0.73.36)
     g_filling = false;
 }
 void roomChanged(int w) {  // (the body stays as it is and at its stage: no editor)
-    if (g_roomFor == kRoomAll) {
+    if (roomGeneral()) {
         g_body[w].s = compile(g_body[w].v, w);
         if (!g_bodyDirty[w]) g_bodyDirty[w] = true, g_bodySaveAt = g_now + 5.0;
     } else if (!cfit::g_roomsDirty) {
@@ -9559,7 +9750,7 @@ void roomChanged(int w) {  // (the body stays as it is and at its stage: no edit
 }
 // The values to change. A garment's first change makes it a set of its own, from what it had until then.
 Vals* roomEdit(int w) {
-    if (g_roomFor == kRoomAll) return &g_body[w].v;
+    if (roomGeneral()) return &g_body[w].v;
     const std::string g = roomGarment();
     if (g.empty()) {
         static double said = -10;
@@ -9583,19 +9774,34 @@ void onRoom(void* u, int32_t v) {
     (*to)[g_roomSliders[i].key] = float(v);
     roomChanged(g_pagesWho);
 }
-void onRoomFor(void*, int32_t i) { g_roomFor = std::max(0, std::min(kRoomAll, int(i))), g_roomShown = "?"; }
+void onRoomFor(void*, int32_t i) { g_roomFor = std::max(0, std::min(kRoomFeet, int(i))), g_roomShown = "?"; }
+// (0.73.36) Keep Its Skin Mask, for the garment picked under For: Tools > Test Skin Masks leaves its masks as the game has them
+void onRoomKeep(void*, int32_t v) {
+    if (g_filling) return;
+    const std::string g = roomGarment();
+    if (g.empty()) {
+        g_filling = true, g_api->item_set_toggle(C(), g_keepItem, 0), g_filling = false;
+        return notifyf("Pick a garment you wear under \"For\" first");
+    }
+    if (v) skinmask::g_keep.insert(g);
+    else skinmask::g_keep.erase(g);
+    cfit::g_fitsDirty = true;
+    if (v) notifyf("%s keeps its skin mask: Test Skin Masks leaves the skin under it hidden", g.c_str());
+    else notifyf("%s: Test Skin Masks clears its skin mask with the rest again", g.c_str());
+}
 void onRoomZero(void*) {
     if (!roomReady()) return;
     Vals* to = roomEdit(g_pagesWho);
     if (!to) return;
     for (const Slider& s : g_roomSliders) to->erase(s.key);
     roomChanged(g_pagesWho), fillRoom();
-    notifyf("Room in Clothes: all back to 0 for %s%s", g_roomFor == kRoomAll ? "all other clothes" : roomGarment().c_str(),
-            g_roomFor != kRoomAll && tipShown(g_pagesWho) > 0 ? " (Butt Tip still follows the skin: set it to 0 to stop that)" : "");
+    notifyf("Room in Clothes: all back to 0 for %s%s", roomGeneral() ? "all other clothes" : roomGarment().c_str(),
+            !roomGeneral() && tipShown(g_pagesWho) > 0 ? " (Butt Tip still follows the skin: set it to 0 to stop that)" : "");
 }
 void onRoomForget(void*) {
     if (!roomReady()) return;
     if (g_roomFor == kRoomAll) return notifyf("Pick a garment under \"For\" first");
+    if (g_roomFor == kRoomFeet) return notifyf("Footwear has no values of its own: its sliders set All Other Clothes' values");
     if (!cfit::g_rooms.erase(roomGarment())) return notifyf("This garment has no values of its own");
     roomChanged(g_pagesWho), fillRoom();
     notifyf("Room in Clothes: %s has the general values again", roomGarment().c_str());
@@ -9625,6 +9831,7 @@ void txtRoom(void*, char* o, uint32_t n) {
     for (const Slider& s : g_roomSliders) set += valOf(v, s.key) != 0;
     const std::string g = roomGarment();
     if (g_roomFor == kRoomAll) snprintf(o, n, "All other clothes: %d changed", set);
+    else if (g_roomFor == kRoomFeet) snprintf(o, n, "Footwear %s: the sliders set All Other Clothes' values, %d changed", g.c_str(), set);  // (0.73.38)
     else snprintf(o, n, "%s: %s, %d changed", g.c_str(), cfit::g_rooms.count(g) ? "its own" : "general", set);
 }
 void txtRooms(void*, char* o, uint32_t n) { snprintf(o, n, "%d garments", int(cfit::g_rooms.size())); }
@@ -9736,6 +9943,50 @@ void makeParts(int who) {
                                           "simulated cloth at the lower sternum goes along by this room alone (eased in). Below 0: closer. The skin stays as it is.", 0, -200, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
         g_roomSliders.push_back({std::string("room.") + room::kSternumKey, i, true});
     }
+    {   // (0.73.39) for a body under the clothes at all times: the clothes there, out of the way of skin that comes through. The skin stays as it is.
+        struct Fix { int part; const char* key; const char* label; const char* desc; };
+        static const Fix kFix[] = {
+            {3, "clothes.thigh_inner", "Inner Thigh Depth", "The clothes on the inside of the thighs further out from the leg, for this garment, where the inner thighs come through. 100 is about 3 cm. Below 0: closer. "
+                                                             "Only clothes hung on their own thigh bones go (trousers such as jeans do); set it under For on the garment itself when it has its own values."},
+            {3, "clothes.thigh_outer", "Outer Thigh Depth", "The clothes on the outside of the thighs further out from the leg, for this garment. 100 is about 3 cm. Below 0: closer. "
+                                                             "Only clothes hung on their own thigh bones go (trousers such as jeans do)."},
+            {2, "clothes.pelvis_size", "Pelvis Size", "The clothes all round the pelvis (the hips' and the groin's bones of the garment) further out, for this garment. 100 is about 3 cm. Below 0: closer. "
+                                                       "Trousers hang there on their own bones; a t-shirt's pelvis bones carry nothing."},
+            {2, "clothes.pelvis_height", "Pelvis Height", "The clothes around the pelvis higher, for this garment. 100 is about 3 cm. Below 0: lower."},
+            {4, "clothes.armpit", "Armpit Fix", "The clothes at the armpits (and the back of the shoulder, half as much) further out, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: closer. "
+                                                 "Only tops hung on their own armpit bones go (dresses, hoodies, jackets); a tight t-shirt hangs there on the skin's own bones, which no Room in Clothes row moves."},
+            {4, "clothes.shoulder", "Shoulder Fix", "The clothes over the shoulders (and the top of the shoulders by the neck, half as much) further out, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: closer. "
+                                                    "Only tops hung on their own shoulder bones go; a tight t-shirt hangs there on the skin's own bones."}};
+        for (const Fix& f : kFix) {
+            if (!g_roomPart[f.part]) continue;
+            const KeroItem i = g_api->add_int(c, g_roomPart[f.part], f.label, f.desc, 0, -200, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
+            g_roomSliders.push_back({std::string("room.") + f.key, i, true});
+        }
+    }
+    {   // (0.73.35) Chest Reach: how much of the cloth around the breast the breast rows below take, for this garment
+        const KeroItem i = g_api->add_int(c, g_roomPart[0], "Chest Reach", "How much of the clothes around the breasts the breast rows below move, for this garment. 0: as before, mostly the "
+                                          "front of the breast. 100: the whole breast, its top, its underside and its outer side up to the armpit too, as an open jacket's, shirt's or "
+                                          "hoodie's panel needs; Breast Upper and Bottom each reach their own edge. 200: a little further. It moves nothing by itself. Clothes that hang "
+                                          "on the body's own bones there (a bandeau) can't be moved by these. The skin stays as it is.", 0, 0, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
+        g_roomSliders.push_back({std::string("room.") + room::kReachKey, i, true});
+    }
+    {   // (0.73.35) Body Shapes' Feet rows once more, for the shoes alone (the general values: a shoe is never a garment under For)
+        static const char* const kLabel[5] = {"Shoes: Feet Size", "Shoes: Feet Length", "Shoes: Feet Width", "Shoes: Feet Height", "Shoes: Toes"};
+        static const char* const kWhat[5] = {"The whole shoe larger or smaller", "Longer from heel to toe, on top of Shoes: Feet Size", "Wider, on top of Shoes: Feet Size",
+                                             "Taller from the sole to the ankle, on top of Shoes: Feet Size; the sole stays on the ground", "The toes alone, on top of the rest"};
+        static const std::array<std::string, 5> kDesc = [] {  // kept: the menu may hold on to the text
+            std::array<std::string, 5> d;
+            for (int j = 0; j < 5; ++j)
+                d[size_t(j)] = std::string(kWhat[j]) + ", on top of what Body Shapes > Legs' Feet rows give it. Set these with For: All other clothes: a shoe has no bones of "
+                               "its own, so it is never listed there, and every shoe takes these. They move the shoe bones every character has: a boot's or a heel's whole "
+                               "foot, a flat shoe's toes. Bare feet and socks never move by them. There is no Ankle row: no shoe bone of its own is there.";
+            return d;
+        }();
+        for (int j = 0; j < 5; ++j) {
+            const KeroItem i = g_api->add_int(c, g_roomPart[3], kLabel[j], kDesc[size_t(j)].c_str(), 0, -50, 100, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
+            g_roomSliders.push_back({std::string("room.") + room::kFeetKeys[j], i, true});
+        }
+    }
     for (const PartRow& r : kPartRows)
         for (const Control& k : kControls) {
             if (strcmp(k.key, r.key) || !hasControl(who, k)) continue;
@@ -9761,18 +10012,24 @@ void makeParts(int who) {
     if (who == LUCIA) {  // (0.73.21) the upper and the lower part of the breasts, both together
         ours(0, shape::C_UPS, "Breast Upper Size", "The upper part of the breasts fuller, from the top down to the middle. Clothes go along. Below 0: less. 0: as it is.");
         ours(0, shape::C_UPH, "Breast Upper Height", "The upper part sits higher. Below 0: lower. 0: as it is.");
-        ours(0, shape::C_LOWS, "Breast Bottom Size", "The lower part of the breasts fuller and rounder underneath. Clothes go along. Below 0: less. 0: as it is.");
-        ours(0, shape::C_LOWH, "Breast Bottom Height", "The lower part sits higher. Below 0: lower. 0: as it is.");
+        // (0.73.39) these two were Breast Bottom Size and Height: they bring the lower part ahead, so they are named for that (the same values)
+        ours(0, shape::C_LOWS, "Breast Front Size", "The lower front of the breasts fuller and further ahead, towards a point. Clothes go along. Below 0: less. 0: as it is.");
+        ours(0, shape::C_LOWH, "Breast Front Height", "The lower front sits higher. Below 0: lower. 0: as it is.");
+        ours(0, shape::C_UNS, "Breast Bottom Size", "The underside's arc fuller and lower, all along the curve below the breasts, never further ahead: rounder, not pointed. "
+                                                     "Clothes go along their underside. Below 0: less. 0: as it is.");
+        ours(0, shape::C_UNH, "Breast Bottom Height", "Where the fold under the breasts sits: above 0 the underside is shorter and higher, below 0 taller and lower. "
+                                                       "Clothes go along. 0: as it is.");
     }
     if (who == LUCIA)
         for (int i = 0; i < 2; ++i) {
             constexpr int kSide = shape::R_FAT - shape::L_FAT;
             const int o = i ? kSide : 0;
-            static const char* const kName[2][kSide] = {{"Left Fat", "Left Size", "Left Roundness", "Left Height", "Left Spacing", "Left Upper Size", "Left Upper Height", "Left Bottom Size", "Left Bottom Height"},
-                                                        {"Right Fat", "Right Size", "Right Roundness", "Right Height", "Right Spacing", "Right Upper Size", "Right Upper Height", "Right Bottom Size", "Right Bottom Height"}};
+            static const char* const kName[2][kSide] = {{"Left Fat", "Left Size", "Left Roundness", "Left Height", "Left Spacing", "Left Upper Size", "Left Upper Height", "Left Front Size", "Left Front Height", "Left Bottom Size", "Left Bottom Height"},
+                                                        {"Right Fat", "Right Size", "Right Roundness", "Right Height", "Right Spacing", "Right Upper Size", "Right Upper Height", "Right Front Size", "Right Front Height", "Right Bottom Size", "Right Bottom Height"}};
             static const char* const kDesc[kSide] = {"This side only, on top of Chest Fat: larger and heavier below.", "This side only, on top of Breast Size.", "This side only, on top of Breast Roundness.",
                                                      "This side only: higher or lower.", "This side only: further out to the side, or closer to the middle.",
                                                      "This side only, on top of Breast Upper Size.", "This side only, on top of Breast Upper Height.",
+                                                     "This side only, on top of Breast Front Size.", "This side only, on top of Breast Front Height.",
                                                      "This side only, on top of Breast Bottom Size.", "This side only, on top of Breast Bottom Height."};
             for (int j = 0; j < kSide; ++j) ours(kSidesPart, shape::L_FAT + j + o, kName[i][j], kDesc[j]);
         }
@@ -9829,11 +10086,19 @@ void makePages(void* c, KeroMenu page) {
     g_roomPage = g_api->menu_create(c, "Room in Clothes");
     g_api->add_link(c, page, "Room in Clothes", "Body Shapes' sliders again, for the clothes alone: a little more room where skin shows through, a little less where they stand off. Independent of the body.", g_roomPage);
     g_api->add_info(c, g_roomPage, "Room Now", "The garment the sliders set now, by its model's name, and whether it has values of its own. Added to where the clothes are now; from Chubby 1 on. Needs Clothes Fit on.", txtRoom, nullptr);
-    static const char* const kFor[] = {"Top or Dress", "Bottoms", "Bra", "All Other Clothes"};
+    static const char* const kFor[] = {"Top or Dress", "Bottoms", "Bra", "All Other Clothes", "Jacket", "Footwear"};  // (0.73.38: Jacket, Footwear)
     g_roomFor = cfit::TOP;
     g_roomRows = {g_api->add_list(c, g_roomPage, "For", "What the sliders below set. Wear a garment, pick its place here, and it gets values of its own with the first change, remembered for it alone. "
-                                  "All Other Clothes: the general values, for every garment without its own. A jacket over a shirt shares them with the shirt.", kFor, 4, 0, onRoomFor, nullptr),
+                                  "All Other Clothes: the general values, for every garment without its own. Jacket: a jacket, coat, cardigan or zip hoodie, "
+                                  "even worn over a shirt (then it has values of its own, apart from the shirt's). Footwear: the shoes you wear, for Keep Its Skin "
+                                  "Mask; shoes have no bones of their own, so the sliders there set All Other Clothes' values (Room: Legs' Shoes rows among them).",
+                                  kFor, 6, 0, onRoomFor, nullptr),
                   g_api->add_action(c, g_roomPage, "Back to General", "Forgets this garment's own values: it has the general ones again.", onRoomForget, nullptr),
+                  g_keepItem = g_api->add_toggle(c, g_roomPage, "Keep Its Skin Mask", "For Tools > Test Skin Masks. While the test clears the masks that hide the skin under "
+                                                 "your clothes, the garment picked under For keeps its own: the skin under it stays hidden, as the game has it. For clothes that "
+                                                 "sit right on the skin, such as the strapless bandeau: once the skin under it is drawn, the body's nipples stand out through it, "
+                                                 "and the sliders here can't move it away from the skin. Off for every garment until you set it; remembered for this garment "
+                                                 "alone (garments.ini).", 0, onRoomKeep, nullptr),
                   g_api->add_action(c, g_roomPage, "Copy", "Remembers the values shown, to paste them to another garment.", onRoomCopy, nullptr),
                   g_api->add_action(c, g_roomPage, "Paste", "Gives the copied values to the garment picked under For.", onRoomPaste, nullptr),
                   g_api->add_action(c, g_roomPage, "Set All to 0", "Takes all the extra room away, for what is picked under For.", onRoomZero, nullptr),
@@ -9863,7 +10128,7 @@ void onReload(void*) {
     editEnd();
     loadShapes();
     g_pagesWho = -2;
-    cfit::g_fits.clear();
+    cfit::g_fits.clear(), skinmask::g_keep.clear();
     cfit::loadFits(), cfit::loadRooms(), g_roomShown = "?";
     cfit::g_fitsDirty = false, ++cfit::g_version;
     fx::loadCfg(), fx::food::loadOwn(), fx::food::loadPts(), fx::perk::load();
@@ -9906,6 +10171,7 @@ DWORD cleanUp() {
     cfit::clothOff("switching off");  // (0.73.12; the hooks are let go of right after, and the game copies its frames again)
     cfit::detach();
     liveStopFind();
+    skinmask::stop();  // (0.73.30) the search stopped, the masks put back
     unhookSaves();
     dropCandidate();
     unhookSetter();
@@ -10006,7 +10272,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.29");
+    snprintf(out->version, sizeof out->version, "0.73.40");
     return KEROSENE_OK;
 }
 
@@ -10186,6 +10452,18 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_action(c, tools, "Probe Cloth Copies", "Looks, without changing anything, at where the game's cloth gets the body from: for the bones around the hips and thighs, "
                     "where the skeleton has each one and where the game's copies of the animation have it, and what Cloth Follows Body wrote there, bone by bone. "
                     "Stand still for 5 seconds, then walk for 5. Written to cloth_probe.txt in the mod's folder. Press again to stop.", [](void*) { cfit::cloth::g_probeAsk.store(true); }, nullptr);  // (0.73.12)
+    {   // (0.73.30) the clothes' masks that hide the skin: found in memory and cleared, for a test
+        static const char* const kSkin[] = {"Off", "Upper Body", "Legs", "Both"};
+        api->add_list(c, tools, "Test Skin Masks", "A test. Each garment tells the game which areas of the skin not to draw under it. This clears those masks for what "
+                      "you wear, for the upper body, the legs or both: at once in the game's garment list, then, after a search of a few seconds, in her own copies of "
+                      "them too. While it's on it follows what you wear (really wear it; a wardrobe's preview doesn't count). What you take off stays cleared until Off, "
+                      "so putting it on again builds her without the masks. Off puts everything back. What it did goes to the game's log; nothing is saved.", kSkin, 4, 0,
+                      [](void*, int32_t v) { skinmask::g_want.store(std::max(0, std::min(3, int(v)))); }, nullptr);
+        api->add_toggle(c, tools, "Build Her Again", "For Test Skin Masks. The game hides the skin under clothes when it builds her look, not when a mask changes later: "
+                        "that is why a change used to show only after a scene. With this on, each time the test clears masks or puts them back, her look is built "
+                        "again a moment later from what she wears (the same pieces), the way Kerosene's Wear Their Look does it. Off: as before. Not saved.", 1,
+                        [](void*, int32_t v) { skinmask::g_rebuildOn.store(v != 0); }, nullptr);  // (0.73.39)
+    }
     api->add_action(c, tools, "Cycle Through Tips", "Every tip in turn, one each 10 seconds, to see them all as the game shows them. None is marked as seen. Press again to stop.", [](void*) { tips::g_cycleAsk = true; }, nullptr);  // (0.73.5)
     const KeroItem fl = api->add_toggle(c, tools, "Free Look in Scenes", "Experimental. While the game plays a scene with the character (the shower at home locks the camera), the look controls are "
                                         "let free every frame, so the mouse or right stick may turn the view. No camera is made or changed; if the scene has a camera of its own, nothing happens. "
@@ -10201,7 +10479,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.73.29 started (data: %s)", dir);
+    logf("Living Large 0.73.40 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

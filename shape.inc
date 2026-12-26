@@ -115,6 +115,51 @@ Field breast(int side, Part p, const Vals& v) {
     }
     return f;
 }
+// (0.73.44) Breast Upper, Front and Bottom on the skin. The bones those rows are put on above carry next to none of it: the top bone none at all
+// (it hangs alone under bm_*_breast) and the bottom one about 6 % of the skin under it, so 200 % looked like 0 on the body (the clothes take
+// those bones' moves, and still do). These are the bones the breast's skin does hang on: the full breast (what hangs below it, the tip and the
+// bottom bone, goes along), the tip, and the two chest muscles. What each does for 1 of each row (100 % at a strength of 1) was found once, by
+// least squares over her skin model (hand_fr1_000_nude_cull) with her own skeleton's places and axes, as near to the asked shape as these bones
+// bring it with their sizes and turns kept small. Asked: Upper Size the upper slope 2.5 cm ahead, Upper Height it 3.5 cm up; Front Size the
+// lower front 2.5 cm ahead, Front Height it 3.5 cm up; Bottom Size the arc underneath 2.2 cm further out, Bottom Height it 2 cm up. They reach
+// about half of that (Bottom Size about a quarter: the skin under the breast hangs mostly on the ribs and the belly, left alone). For the left
+// side, as the rest here: the right one is its mirror image. Each bone's sum is held within limits, so a large value runs out, never folds.
+enum SkinBone { SB_FULL, SB_TIP, SB_PEC, SB_PECLO, SBS };
+inline const char* const kSkinBone[SBS][2] = {{"sec_l_full_breast", "sec_r_full_breast"}, {"sec_l_mid_breast", "sec_r_mid_breast"},
+                                              {"bm_l_pectoralis", "bm_r_pectoralis"}, {"bm_l_pectoralislo", "bm_r_pectoralislo"}};
+inline constexpr Field kSkinBy[6][SBS] = {  // larger along x, y, z; turned about x (radians); moved (metres), each for 1 of the row
+    {{{0.0072f, 0.0497f, 0.0369f}, 0.1380f, {-0.00063f, -0.00531f, 0.00478f}}, {{-0.0393f, -0.0216f, -0.0725f}, 0.0796f, {-0.00077f, -0.00098f, 0.00690f}}, {{-0.0257f, 0.2106f, -0.0617f}, -0.0167f, {-0.00354f, -0.00244f, 0.00332f}}, {{0.1288f, 0.0635f, 0.0112f}, 0.0043f, {-0.00273f, -0.00179f, -0.00793f}}},  // upper size
+    {{{-0.0022f, -0.0295f, 0.3898f}, -0.0293f, {-0.00085f, 0.00252f, 0.02069f}}, {{0.0100f, 0.0181f, 0.5490f}, 0.0356f, {0.00049f, 0.00135f, 0.00756f}}, {{-0.0360f, 0.0732f, -0.0094f}, -0.0289f, {0.00117f, -0.00297f, -0.00151f}}, {{0.1585f, -0.0016f, 0.0235f}, -0.0356f, {-0.00083f, -0.00320f, -0.00546f}}},  // upper height
+    {{{0.0327f, 0.3205f, 0.0160f}, -0.0588f, {-0.00533f, 0.00166f, -0.00205f}}, {{0.0202f, 0.0535f, 0.2086f}, -0.0591f, {-0.00410f, -0.00793f, -0.00829f}}, {{0.0026f, -0.0926f, 0.1168f}, -0.0304f, {0.00372f, -0.00358f, -0.00566f}}, {{-0.0756f, -0.0097f, 0.0667f}, 0.0073f, {-0.00453f, 0.00526f, 0.00650f}}},  // front size
+    {{{-0.0050f, 0.0350f, -0.1759f}, -0.1230f, {0.00027f, 0.00293f, -0.00191f}}, {{-0.0027f, 0.0284f, -0.5857f}, -0.0318f, {-0.00035f, 0.00106f, 0.01564f}}, {{-0.0080f, 0.1134f, -0.2248f}, -0.0223f, {-0.00368f, -0.00323f, 0.01774f}}, {{0.0331f, -0.0273f, -0.0624f}, -0.0301f, {0.00141f, -0.00113f, -0.00820f}}},  // front height
+    {{{0.0719f, 0.0004f, 0.1526f}, -0.0492f, {-0.00062f, -0.00308f, -0.00544f}}, {{-0.0312f, -0.0320f, -0.0119f}, -0.0164f, {0.00027f, 0.00300f, 0.00343f}}, {{0.0018f, -0.0340f, -0.0486f}, 0.0111f, {0.00071f, 0.00094f, -0.00027f}}, {{-0.0637f, -0.0206f, -0.0635f}, 0.0041f, {0.00081f, 0.00272f, 0.00405f}}},  // bottom size
+    {{{-0.0000f, -0.0066f, -0.2549f}, -0.0031f, {0.00008f, -0.00040f, 0.00780f}}, {{0.0061f, -0.0145f, -0.0142f}, 0.0060f, {0.00098f, 0.00012f, -0.00990f}}, {{-0.0016f, -0.0359f, 0.0866f}, 0.0055f, {0.00096f, 0.00012f, -0.00073f}}, {{0.0669f, 0.0005f, 0.0794f}, 0.0180f, {-0.00221f, -0.00077f, -0.00505f}}}};  // bottom height
+// One of those bones, for one side: the six rows (both sides' and this side's together, within the same limits as the rows above) added up.
+// Nothing at all with the six at 0.
+Field breastSkin(int side, int bone, const Vals& v) {
+    Field f;
+    if (bone < 0 || bone >= SBS) return f;
+    const int o = side ? R_FAT - L_FAT : 0;
+    auto sum = [&](int c, int l, float lo, float hi) { return std::min(hi, std::max(lo, v[size_t(c)] + v[size_t(l + o)])); };
+    const float u[6] = {sum(C_UPS, L_UPS, -1.5f, 4.f), sum(C_UPH, L_UPH, -3.f, 3.f), sum(C_LOWS, L_LOWS, -1.5f, 4.f), sum(C_LOWH, L_LOWH, -3.f, 3.f), sum(C_UNS, L_UNS, -1.5f, 4.f), sum(C_UNH, L_UNH, -3.f, 3.f)};
+    bool any = false;
+    for (int r = 0; r < 6; ++r) {
+        if (u[r] == 0 || !std::isfinite(u[r])) continue;
+        const Field& b = kSkinBy[r][bone];
+        for (int a = 0; a < 3; ++a) f.S[a] += u[r] * b.S[a], f.T[a] += u[r] * b.T[a];
+        f.tilt += u[r] * b.tilt, any = true;
+    }
+    if (!any) return Field{};
+    for (float& a : f.S) a = std::min(1.2f, std::max(-0.45f, a));
+    for (float& a : f.T) a = std::min(0.08f, std::max(-0.08f, a));
+    f.tilt = std::min(0.6f, std::max(-0.6f, f.tilt));
+    return f;
+}
+inline Field plus(Field a, const Field& b) {
+    for (int i = 0; i < 3; ++i) a.S[i] += b.S[i], a.T[i] += b.T[i];
+    a.tilt += b.tilt;
+    return a;
+}
 
 // The ball, of a breast the game has made longer than wide. How much of it, 0-1: both roundness sliders.
 float ballOf(int side, const Vals& v) { return 0.85f * std::min(1.f, std::max(0.f, v[C_ROUND] + v[L_ROUND + (side ? R_FAT - L_FAT : 0)])); }

@@ -87,7 +87,7 @@ const Spot kSpots[] = {
     {TOOLS, "#Mishaps and Tired Feet"}, {TOOLS, "F/Pop a Button"}, {TOOLS, "F/Stumble Now"}, {TOOLS, "F/The Chair Gives Way"}, {TOOLS, "T/Lean on Wall"}, {TOOLS, "T/Tire Feet and Thighs"}, {TOOLS, "T/Rest Feet and Thighs"},
     {TOOLS, "#Mood and People"}, {TOOLS, "F/Good News"}, {TOOLS, "F/Bad News"}, {TOOLS, "F/Crave Now"}, {TOOLS, "F/Somebody Speaks Now"},
     {TOOLS, "#Scooter"}, {TOOLS, "T/Mobility Scooter"}, {TOOLS, "T/Put Away Scooter"},
-    {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "T/Reload Settings Files"}, {TOOLS, "T/Test Game Subtitles"}, {TOOLS, "T/Test Game Notices"}, {TOOLS, "T/Reset Tips"}, {TOOLS, "T/Show a Tip Now"}, {TOOLS, "T/Test Butt Bones"}, {TOOLS, "T/Probe Cloth Copies"}, {TOOLS, "T/Test Skin Masks"}, {TOOLS, "T/Cycle Through Tips"}, {TOOLS, "#Experimental"}, {TOOLS, "T/Free Look in Scenes"},
+    {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "T/Reload Settings Files"}, {TOOLS, "T/Test Game Subtitles"}, {TOOLS, "T/Test Game Notices"}, {TOOLS, "T/Reset Tips"}, {TOOLS, "T/Show a Tip Now"}, {TOOLS, "T/Test Butt Bones"}, {TOOLS, "T/Probe Cloth Copies"}, {TOOLS, "T/Build Her Again"}, {TOOLS, "T/Cycle Through Tips"}, {TOOLS, "#Experimental"}, {TOOLS, "T/Free Look in Scenes"},
 };
 
 enum Kind { ACTION, TOGGLE, INT, FLOAT, LIST, LINK, INFO, HEADER, TEXT };

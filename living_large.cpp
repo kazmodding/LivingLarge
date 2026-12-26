@@ -2730,6 +2730,7 @@ void rowTick() {  // the borrowed labels back, once the scripts have run on for 
 // own bones (tight tops, some shorts) can't be told apart from the skin and stays as it is.
 // Shoulder width (fit.shoulder_w) moves the upper arms out along the clavicle line: Kerosene's method (bodyshape.cpp
 // 0.10.0, credits there), as are the hook and the skeleton's reading. Both only from Chubby 1 on.
+namespace face { bool install(); void sendLike(uintptr_t object); }  // (0.73.41) for tight clothes' vertices (cfit::tight, tight.inc)
 namespace cfit {
 constexpr uint32_t kBoneIndex = 0x000746E0, kSkelUpdate = 0x04DA4DB0, kSkelPose = 0x04DA5740;
 const uint8_t kSigBoneIndex[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38};
@@ -7297,7 +7298,26 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
         float o[7];
         if (who != LUCIA || !restOf(s, boneIndex(s.obj, kPart[0][i]), o)) continue;
         memcpy(heart[i], o + 4, 12), has[i] = true, chestAt[i] = boneIndex(s.obj, kPart[0][i]);
-        for (int p = 0; p < 4; ++p) add(boneIndex(s.obj, kPart[p][i]), shape::breast(i, shape::Part(p), v), side, nullptr, nullptr);
+        // (0.73.44) and Breast Upper, Front and Bottom on the bones the skin hangs on (shape::breastSkin): the tip's on top of its own; the full
+        // breast and the chest muscles only when one of those rows is set (the full one is otherwise added by Roundness further down)
+        shape::Field skin[shape::SBS];
+        for (int b = 0; b < shape::SBS; ++b) skin[b] = shape::breastSkin(i, b, v);
+        for (int p = 0; p < 4; ++p) add(boneIndex(s.obj, kPart[p][i]), p == shape::MID ? shape::plus(shape::breast(i, shape::MID, v), skin[shape::SB_TIP]) : shape::breast(i, shape::Part(p), v), side, nullptr, nullptr);
+        for (int b : {shape::SB_FULL, shape::SB_PEC, shape::SB_PECLO}) {
+            const shape::Field& f = skin[b];
+            if (f.tilt != 0 || f.S[0] != 0 || f.S[1] != 0 || f.S[2] != 0 || f.T[0] != 0 || f.T[1] != 0 || f.T[2] != 0) add(boneIndex(s.obj, shape::kSkinBone[b][i]), f, side, nullptr, nullptr);
+        }
+        if (k.played) {  // (0.73.44) what the skin's bones are asked, once for each change
+            static std::string said[2];
+            char line[400];
+            int n = snprintf(line, sizeof line, "breast skin, %s:", i ? "right" : "left");
+            for (int b = 0; b < shape::SBS && n > 0 && n < int(sizeof line); ++b) {
+                const shape::Field& f = skin[b];
+                n += snprintf(line + n, sizeof line - size_t(n), " %s%s larger %+.0f/%+.0f/%+.0f %%, turned %+.1f deg, moved %+.1f/%+.1f/%+.1f mm", b ? "; " : "", shape::kSkinBone[b][i],
+                              f.S[0] * 100.f, f.S[1] * 100.f, f.S[2] * 100.f, f.tilt * 57.2958f, f.T[0] * side * 1000.f, f.T[1] * 1000.f, f.T[2] * 1000.f);
+            }
+            if (said[i] != line) said[i] = line, logf("%s", line);
+        }
         if (k.played) {  // (0.73.28) the upper and lower bones, for the log; and what the mod asks of them, once for each change
             g_brBone[i * 2].store(boneIndex(s.obj, kPart[1][i]), std::memory_order_relaxed), g_brBone[i * 2 + 1].store(boneIndex(s.obj, kPart[3][i]), std::memory_order_relaxed);
             static std::string said[2];
@@ -8305,6 +8325,7 @@ void unbind() {
 const char* wornName(int layer) { return g_dressed.owner[layer].c_str(); }
 // Those at a stage of the game's own (or off): nothing.
 #include "cloth_tick.inc"
+#include "tight.inc"  // (0.73.41) Room in Clothes on the vertices of clothes hung on the skin's bones
 void tick(std::vector<Want> peds) {
     if (g_fault.load()) {
         if (!g_saidFault) g_saidFault = true, logf("clothes: a fault while posing: clothes size and shoulder width are off until restart");
@@ -8459,9 +8480,13 @@ void tick(std::vector<Want> peds) {
             lap(kLife);
             addBelly(s, k, stageBelly(pk.who, pk.stage), swingOf(s.obj, skels, before));
             lap(kBelly);
-            addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing,
-                     pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{},
-                     pk.stage > kVanillaMax && g_body[pk.who].s.ok ? roomsByGarment(d.owner, d.others, d.worn) : RoomsBy{});
+            {
+                const bool roomy = pk.stage > kVanillaMax && g_body[pk.who].s.ok;
+                const room::Each more = roomy ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{};
+                const RoomsBy by = roomy ? roomsByGarment(d.owner, d.others, d.worn) : RoomsBy{};
+                addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing, more, by);
+                if (k.played) tight::want(s, more, by);  // (0.73.41) the same values, on the vertices of clothes hung on the skin's bones
+            }
             if (pk.who == played && g_listAsk.exchange(false)) listDrawn(s, pk.ped, &k);  // (0.73.8: after the shape, for Butt Follow's bones)
             if (k.played) {  // (0.73.8) Butt Follow, once per outfit: how many bones follow; the skin's furthest out a few seconds later (tick)
                 int nb[LAYERS] = {}, pc = 0;
@@ -8625,6 +8650,15 @@ bool install() {
     for (int i = 0; i < 20 && !g_in; ++i) g_in = patchQuiet(reinterpret_cast<uint8_t*>(g_base + kBehind), patch, 16);
     logf("face: the way to send a buffer again %s", g_in ? "is in" : "couldn't be put in");
     return g_in;
+}
+// (0.73.41) A buffer of the game's sent again whole, as its object (count of elements +8, their size +0xC, the memory +0x18) has it:
+// a garment's vertices (cfit::tight). The object's first 64 bytes are copied into ours for the call, then ours is cleared again.
+void sendLike(uintptr_t object) {
+    uint8_t b[64];
+    if (!peek(object, b, sizeof b)) return;
+    memcpy(g_page->buffer, b, sizeof b);
+    reinterpret_cast<uint64_t (*)(void*, uint64_t, uint64_t, uint64_t)>(g_base + kFill)(g_page->owner, 0, 0, 0);
+    memset(g_page->buffer, 0, sizeof g_page->buffer);
 }
 void sendAgain(uintptr_t memory, uint32_t len) {
     const uint32_t count = len / 8;
@@ -9365,15 +9399,24 @@ void tickBody(void*, double dt) {
     }
     if (skinmask::g_want.load() && !skinmask::g_keep.empty() && ped && GetTickCount64() >= skinmask::g_nextLook)
         skinmask::g_names = cfit::garmentModels(ped);  // (0.73.36) her garments' models, fresh for each look of the test
-    skinmask::tick(ped);  // (0.73.30; 0.73.31: what the played character wears; 0.73.32: followed while on)
-    if (skinmask::g_rebuildDue && GetTickCount64() >= skinmask::g_rebuildDue) {  // (0.73.39) her look built again from the kit as the test left it
+    // (0.73.30; 0.73.31: what the played character wears; 0.73.32: followed while on; 0.73.42: Room in Clothes > Body Under Clothes, saved:
+    // it rests while the mod is off, and a notice comes only for a change made in the menu)
+    skinmask::tick(ped, g_enabled, (g_api->get_state(C()) & KEROSENE_STATE_MENU_OPEN) != 0);
+    // (0.73.42) Not while the screen fades or is black, the game switches characters or its time stands (a load, a pause): she is built
+    // once that is over. Now that the setting applies from the start, a build would otherwise come in the middle of a load.
+    const bool loading = skinmask::g_rebuildDue && (stands || CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT() || CAM::IS_SCREEN_FADING_IN() ||
+                                                    STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS());
+    if (skinmask::g_rebuildDue && !loading && GetTickCount64() >= skinmask::g_rebuildDue) {  // (0.73.39) her look built again from the kit as the test left it
         skinmask::g_rebuildDue = 0;
         static uint64_t burstAt = 0;  // at most 3 in 30 s, should the game ever put masks back after each build
         static int burst = 0;
         const uint64_t t = GetTickCount64();
         if (t - burstAt > 30000) burstAt = t, burst = 0;
-        if (burst >= 3) logf("skin masks: her look not built again: 3 times in 30 s already");
-        else if (skinmask::g_rebuildOn.load() && who >= 0 && ped) {
+        if (burst >= 3) {  // (0.73.42) not dropped: built once the 30 s are over (a wardrobe's quick changes)
+            skinmask::g_rebuildDue = burstAt + 30001;
+            static uint64_t toldAt = 0;
+            if (t - toldAt > 30000) toldAt = t, logf("skin masks: her look built again 3 times in 30 s already: once more in %.0f s", double(burstAt + 30001 - t) / 1000.0);
+        } else if (skinmask::g_rebuildOn.load() && who >= 0 && ped) {
             ++burst;
             const char* why = "";
             const bool ok = lookbuild::rebuild(me, ped, &why);
@@ -9421,6 +9464,7 @@ void tickBody(void*, double dt) {
 
     {
         face::tick();
+        cfit::tight::tick(!g_enabled);  // (0.73.41) tight clothes' vertices: put back when the mod is off
     }
     if (!g_enabled) {
         cfit::tick({});
@@ -9775,7 +9819,7 @@ void onRoom(void* u, int32_t v) {
     roomChanged(g_pagesWho);
 }
 void onRoomFor(void*, int32_t i) { g_roomFor = std::max(0, std::min(kRoomFeet, int(i))), g_roomShown = "?"; }
-// (0.73.36) Keep Its Skin Mask, for the garment picked under For: Tools > Test Skin Masks leaves its masks as the game has them
+// (0.73.36) Keep Its Skin Mask, for the garment picked under For: Body Under Clothes (0.73.42; was Tools > Test Skin Masks) leaves its masks as the game has them
 void onRoomKeep(void*, int32_t v) {
     if (g_filling) return;
     const std::string g = roomGarment();
@@ -9786,8 +9830,8 @@ void onRoomKeep(void*, int32_t v) {
     if (v) skinmask::g_keep.insert(g);
     else skinmask::g_keep.erase(g);
     cfit::g_fitsDirty = true;
-    if (v) notifyf("%s keeps its skin mask: Test Skin Masks leaves the skin under it hidden", g.c_str());
-    else notifyf("%s: Test Skin Masks clears its skin mask with the rest again", g.c_str());
+    if (v) notifyf("%s keeps its skin mask: the body under it stays hidden", g.c_str());
+    else notifyf("%s: Body Under Clothes draws the body under it with the rest again", g.c_str());
 }
 void onRoomZero(void*) {
     if (!roomReady()) return;
@@ -9916,7 +9960,8 @@ void makeParts(int who) {
     if (who < 0) return;
     for (KeroMenu m : g_partPage) g_api->add_info(c, m, "Body Shown", "The body you are changing. It is saved when you go back.", txtBody, nullptr);
     // Room in Clothes: the same names, for the clothes only
-    for (KeroMenu m : g_roomPart) if (m) g_api->add_info(c, m, "Room Now", "These move the clothes only, never the skin. Clothes that hang on the body's own bones (some tight ones) can't be moved by them.", txtRoom, nullptr);
+    for (KeroMenu m : g_roomPart) if (m) g_api->add_info(c, m, "Room Now", "These move the clothes only, never the skin. Clothes that hang on the body's own bones (tight ones: leggings, sports bottoms, t-shirts, bandeaus) "
+                                                     "move by their own vertices instead; those are the model's, so anyone else wearing the same one gets the same room.", txtRoom, nullptr);
     auto extra = [&](int part, const std::string& key, const char* label) {
         const KeroItem i = g_api->add_int(c, g_roomPart[part], label, "The clothes there, on top of where they are: above 0 further out (or the way the name says), below 0 closer. 100 is about 3 cm. The skin stays as it is.",
                                           0, -200, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
@@ -9947,16 +9992,17 @@ void makeParts(int who) {
         struct Fix { int part; const char* key; const char* label; const char* desc; };
         static const Fix kFix[] = {
             {3, "clothes.thigh_inner", "Inner Thigh Depth", "The clothes on the inside of the thighs further out from the leg, for this garment, where the inner thighs come through. 100 is about 3 cm. Below 0: closer. "
-                                                             "Only clothes hung on their own thigh bones go (trousers such as jeans do); set it under For on the garment itself when it has its own values."},
+                                                             "Trousers move by their own thigh bones; tight clothes (leggings, sports bottoms) by their own vertices on the inner side. Set it under For on the garment itself when it has its own values."},
             {3, "clothes.thigh_outer", "Outer Thigh Depth", "The clothes on the outside of the thighs further out from the leg, for this garment. 100 is about 3 cm. Below 0: closer. "
-                                                             "Only clothes hung on their own thigh bones go (trousers such as jeans do)."},
-            {2, "clothes.pelvis_size", "Pelvis Size", "The clothes all round the pelvis (the hips' and the groin's bones of the garment) further out, for this garment. 100 is about 3 cm. Below 0: closer. "
-                                                       "Trousers hang there on their own bones; a t-shirt's pelvis bones carry nothing."},
+                                                             "Trousers move by their own thigh bones; tight clothes by their own vertices on the outer side."},
+            {2, "clothes.pelvis_size", "Pelvis Size", "The clothes all round the pelvis (hips and groin) further out, for this garment. 100 is about 3 cm. Below 0: closer. "
+                                                       "Trousers move by their own bones there; tight clothes by their own vertices."},
             {2, "clothes.pelvis_height", "Pelvis Height", "The clothes around the pelvis higher, for this garment. 100 is about 3 cm. Below 0: lower."},
-            {4, "clothes.armpit", "Armpit Fix", "The clothes at the armpits (and the back of the shoulder, half as much) further out, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: closer. "
-                                                 "Only tops hung on their own armpit bones go (dresses, hoodies, jackets); a tight t-shirt hangs there on the skin's own bones, which no Room in Clothes row moves."},
-            {4, "clothes.shoulder", "Shoulder Fix", "The clothes over the shoulders (and the top of the shoulders by the neck, half as much) further out, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: closer. "
-                                                    "Only tops hung on their own shoulder bones go; a tight t-shirt hangs there on the skin's own bones."}};
+            {4, "clothes.armpit", "Armpit Fix", "The clothes at the armpits down and out to the side, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: up and in. "
+                                                 "Tops hung on their own armpit bones (dresses, hoodies, jackets) move by those (the back of the shoulder less); a tight t-shirt by its own vertices around the armpit."},
+            {4, "clothes.shoulder", "Shoulder Fix", "The clothes over the shoulders further out, for this garment, where the skin comes through. 100 is about 3 cm. Below 0: closer. "
+                                                    "Tops hung on their own shoulder bones move by those (the top of the shoulders by the neck half as much); a tight t-shirt by its own vertices. "
+                                                    "A tight garment's own vertices are the model's: anyone else wearing the same one gets the same room."}};
         for (const Fix& f : kFix) {
             if (!g_roomPart[f.part]) continue;
             const KeroItem i = g_api->add_int(c, g_roomPart[f.part], f.label, f.desc, 0, -200, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
@@ -9967,7 +10013,7 @@ void makeParts(int who) {
         const KeroItem i = g_api->add_int(c, g_roomPart[0], "Chest Reach", "How much of the clothes around the breasts the breast rows below move, for this garment. 0: as before, mostly the "
                                           "front of the breast. 100: the whole breast, its top, its underside and its outer side up to the armpit too, as an open jacket's, shirt's or "
                                           "hoodie's panel needs; Breast Upper and Bottom each reach their own edge. 200: a little further. It moves nothing by itself. Clothes that hang "
-                                          "on the body's own bones there (a bandeau) can't be moved by these. The skin stays as it is.", 0, 0, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
+                                          "on the body's own bones there (a bandeau) move by their own vertices. The skin stays as it is.", 0, 0, 200, 5, "%d%%", onRoom, reinterpret_cast<void*>(intptr_t(g_roomSliders.size())));
         g_roomSliders.push_back({std::string("room.") + room::kReachKey, i, true});
     }
     {   // (0.73.35) Body Shapes' Feet rows once more, for the shoes alone (the general values: a shoe is never a garment under For)
@@ -10085,6 +10131,16 @@ void makePages(void* c, KeroMenu page) {
     for (int k = 0; k < kParts; ++k) g_bodyRows.push_back(g_api->add_link(c, g_bodyPage, kPartName[k], "", g_partPage[k]));
     g_roomPage = g_api->menu_create(c, "Room in Clothes");
     g_api->add_link(c, page, "Room in Clothes", "Body Shapes' sliders again, for the clothes alone: a little more room where skin shows through, a little less where they stand off. Independent of the body.", g_roomPage);
+    {   // (0.73.42) the body under the clothes, drawn or hidden: a saved setting, at the page's top, shown whatever the stage (not one of g_roomRows)
+        static const char* const kSkin[] = {"Off", "Upper Body", "Legs", "Both"};
+        const KeroItem i = g_api->add_list(c, g_roomPage, "Body Under Clothes", "Each garment tells the game which areas of the skin not to draw under it. With this "
+                                           "on, the game draws her body under what she wears, for the upper body, the legs or both: those masks are cleared for what the "
+                                           "played character wears, from the start and whenever her clothes change, and her look is built again so it shows at once "
+                                           "(Tools > Build Her Again). A garment with Keep Its Skin Mask on (below) keeps the skin under it hidden. Off: hidden, as the "
+                                           "game has it. Rests while Enabled is off. Saved.", kSkin, 4, 0,
+                                           [](void*, int32_t v) { skinmask::g_want.store(std::max(0, std::min(3, int(v)))); }, nullptr);
+        g_api->item_set_saved(c, i, 1);
+    }
     g_api->add_info(c, g_roomPage, "Room Now", "The garment the sliders set now, by its model's name, and whether it has values of its own. Added to where the clothes are now; from Chubby 1 on. Needs Clothes Fit on.", txtRoom, nullptr);
     static const char* const kFor[] = {"Top or Dress", "Bottoms", "Bra", "All Other Clothes", "Jacket", "Footwear"};  // (0.73.38: Jacket, Footwear)
     g_roomFor = cfit::TOP;
@@ -10094,8 +10150,8 @@ void makePages(void* c, KeroMenu page) {
                                   "Mask; shoes have no bones of their own, so the sliders there set All Other Clothes' values (Room: Legs' Shoes rows among them).",
                                   kFor, 6, 0, onRoomFor, nullptr),
                   g_api->add_action(c, g_roomPage, "Back to General", "Forgets this garment's own values: it has the general ones again.", onRoomForget, nullptr),
-                  g_keepItem = g_api->add_toggle(c, g_roomPage, "Keep Its Skin Mask", "For Tools > Test Skin Masks. While the test clears the masks that hide the skin under "
-                                                 "your clothes, the garment picked under For keeps its own: the skin under it stays hidden, as the game has it. For clothes that "
+                  g_keepItem = g_api->add_toggle(c, g_roomPage, "Keep Its Skin Mask", "For Body Under Clothes, above. While it draws the body under "
+                                                 "your clothes, the garment picked under For keeps its mask: the skin under it stays hidden, as the game has it. For clothes that "
                                                  "sit right on the skin, such as the strapless bandeau: once the skin under it is drawn, the body's nipples stand out through it, "
                                                  "and the sliders here can't move it away from the skin. Off for every garment until you set it; remembered for this garment "
                                                  "alone (garments.ini).", 0, onRoomKeep, nullptr),
@@ -10158,6 +10214,7 @@ bool effectsOffGuarded() {
     const bool fx = fxOffGuarded();
     __try {
         face::tick(true);
+        cfit::tight::off();  // (0.73.41) every garment's vertices as the game has them
         return fx;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -10272,7 +10329,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.40");
+    snprintf(out->version, sizeof out->version, "0.73.44");
     return KEROSENE_OK;
 }
 
@@ -10452,18 +10509,12 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_action(c, tools, "Probe Cloth Copies", "Looks, without changing anything, at where the game's cloth gets the body from: for the bones around the hips and thighs, "
                     "where the skeleton has each one and where the game's copies of the animation have it, and what Cloth Follows Body wrote there, bone by bone. "
                     "Stand still for 5 seconds, then walk for 5. Written to cloth_probe.txt in the mod's folder. Press again to stop.", [](void*) { cfit::cloth::g_probeAsk.store(true); }, nullptr);  // (0.73.12)
-    {   // (0.73.30) the clothes' masks that hide the skin: found in memory and cleared, for a test
-        static const char* const kSkin[] = {"Off", "Upper Body", "Legs", "Both"};
-        api->add_list(c, tools, "Test Skin Masks", "A test. Each garment tells the game which areas of the skin not to draw under it. This clears those masks for what "
-                      "you wear, for the upper body, the legs or both: at once in the game's garment list, then, after a search of a few seconds, in her own copies of "
-                      "them too. While it's on it follows what you wear (really wear it; a wardrobe's preview doesn't count). What you take off stays cleared until Off, "
-                      "so putting it on again builds her without the masks. Off puts everything back. What it did goes to the game's log; nothing is saved.", kSkin, 4, 0,
-                      [](void*, int32_t v) { skinmask::g_want.store(std::max(0, std::min(3, int(v)))); }, nullptr);
-        api->add_toggle(c, tools, "Build Her Again", "For Test Skin Masks. The game hides the skin under clothes when it builds her look, not when a mask changes later: "
-                        "that is why a change used to show only after a scene. With this on, each time the test clears masks or puts them back, her look is built "
-                        "again a moment later from what she wears (the same pieces), the way Kerosene's Wear Their Look does it. Off: as before. Not saved.", 1,
-                        [](void*, int32_t v) { skinmask::g_rebuildOn.store(v != 0); }, nullptr);  // (0.73.39)
-    }
+    // (0.73.30-0.73.41: Test Skin Masks was here; 0.73.42: Room in Clothes > Body Under Clothes, saved)
+    api->add_toggle(c, tools, "Build Her Again", "For Room in Clothes > Body Under Clothes. The game hides the skin under clothes when it builds her look, not when a mask "
+                    "changes later. With this on, each time Body Under Clothes clears masks or puts them back, her look is built again a moment later from what she "
+                    "wears (the same pieces), the way Kerosene's Wear Their Look does it, so the change shows at once. Off: it shows only once the game builds her "
+                    "again (a scene), and her own copies of the masks are searched for instead (a few seconds). For tests. Not saved.", 1,
+                    [](void*, int32_t v) { skinmask::g_rebuildOn.store(v != 0); }, nullptr);  // (0.73.39)
     api->add_action(c, tools, "Cycle Through Tips", "Every tip in turn, one each 10 seconds, to see them all as the game shows them. None is marked as seen. Press again to stop.", [](void*) { tips::g_cycleAsk = true; }, nullptr);  // (0.73.5)
     const KeroItem fl = api->add_toggle(c, tools, "Free Look in Scenes", "Experimental. While the game plays a scene with the character (the shower at home locks the camera), the look controls are "
                                         "let free every frame, so the mouse or right stick may turn the view. No camera is made or changed; if the scene has a camera of its own, nothing happens. "
@@ -10479,7 +10530,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.73.40 started (data: %s)", dir);
+    logf("Living Large 0.73.44 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

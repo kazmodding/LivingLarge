@@ -2,7 +2,7 @@
 // so that it can be tried outside the game. Space: the skeleton at rest, metres: x to the left, y back, z up, the pelvis at 0; the left side, the right
 // being its mirror image.
 namespace room {
-enum Way { AWAY, SIDE, BACK, AHEAD, UP, DOWN, PUFF, SWELL, ARC };  // out from the middle of what the bone hangs on; ..; PUFF: ahead and away from the place; SWELL: away from it all round; ARC (0.73.39): out from the breast's middle, below it only
+enum Way { AWAY, SIDE, BACK, AHEAD, UP, DOWN, PUFF, SWELL, ARC, DOWNOUT };  // out from the middle of what the bone hangs on; ..; PUFF: ahead and away from the place; SWELL: away from it all round; ARC (0.73.39): out from the breast's middle, below it only; DOWNOUT (0.73.44): down and away from the body's middle, half each
 struct Row {
     const char* key;   // the slider's, as Body Shapes names it
     Way way;
@@ -101,7 +101,8 @@ const Row kRows[] = {
     // (0.73.39) for a body under the clothes at all times: the clothes' own bones there, out (or up) for the skin that comes through
     {"clothes.thigh_inner", AWAY, 0.03f, NOWHERE, 0, "thigh01_i thigh02_i:7"}, {"clothes.thigh_outer", AWAY, 0.03f, NOWHERE, 0, "thigh01_o thigh02_o:7"},
     {"clothes.pelvis_size", AWAY, 0.03f, NOWHERE, 0, "_pelvis_"}, {"clothes.pelvis_height", UP, 0.03f, NOWHERE, 0, "_pelvis_"},
-    {"clothes.armpit", AWAY, 0.03f, NOWHERE, 0, "armpit delt_b:4"}, {"clothes.shoulder", AWAY, 0.03f, NOWHERE, 0, "delt_ _trap:5"},
+    // (0.73.44) Armpit Fix: down and away from the body's middle (DOWNOUT); was AWAY, straight out of what it hangs on (the user: "It should move down and outwards")
+    {"clothes.armpit", DOWNOUT, 0.03f, NOWHERE, 0, "armpit delt_b:4"}, {"clothes.shoulder", AWAY, 0.03f, NOWHERE, 0, "delt_ _trap:5"},
     // (0.73.35) The feet, as Body Shapes' Feet rows, for the shoes alone: no move here either (much 0); addShape() scales the shoe bones every
     // character has (mh_*_foot, _toe, _midtoe, _hitoe: a boot's or a heel's whole foot, a flat shoe's toes), which no skin and no sock hangs on.
     // A shoe has no bones of its own, so it is never a garment under For: these are read from the general values (All other clothes).
@@ -214,24 +215,27 @@ inline bool partRow(int i) {
     return i >= 0 && i < kN && is[size_t(i)];
 }
 // Where a clothes' bone goes. name: lower case; p: its place at rest; out: straight out of what it hangs on, there; o: the way, metres.
-bool move(const char* name, const float* p, const float* out, const Vals& v, float* o) {
+// (0.73.43) What of the name the rows go by (a limb or not, the top of the upper arm, each limb row's share) comes through limb, upper and
+// share(i): worked out from the name here, or once for a name by named() (tight.inc moves thousands of vertices by a few names).
+// only, n: the rows to go through (those set), in order; null: all of them (the rows not set add nothing either way)
+template <class Share>
+bool moveBy(bool limb, bool upper, Share share, const float* p, const float* out, const Vals& v, float* o, const int* only = nullptr, int n = 0) {
     o[0] = o[1] = o[2] = 0;
     float o2[3] = {};  // (0.73.28) the breasts' upper and bottom rows, apart
-    const bool limb = strstr(name, "upperarm") || strstr(name, "elbow") || strstr(name, "forearm") || strstr(name, "wrist") || strstr(name, "hand") || strstr(name, "knee") ||
-                      strstr(name, "calf") || strstr(name, "ankle") || strstr(name, "thigh02");
     const bool middle = std::fabs(p[0]) < 0.02f;
     const float m = p[0] < 0 ? -1.f : 1.f, q[3] = {std::fabs(p[0]), p[1], p[2]};
     // (0.73.35) Chest Reach for this garment (0: none, the rows as they always were). With it the top of the upper arm's front (UpperArm01_*),
     // which carries an open top's cloth at the breast's outer side, takes the breast rows at half; other limbs still never do.
     const int rr = reachRow();
     const float s = rr >= 0 && std::isfinite(v[size_t(rr)]) ? std::max(0.f, std::min(2.f, v[size_t(rr)])) : 0.f;
-    const bool armTop = s > 0 && strstr(name, "upperarm01") != nullptr;
-    for (int i = 0; i < kN; ++i) {
+    const bool armTop = s > 0 && upper;
+    for (int k = 0, end = only ? n : kN; k < end; ++k) {
+        const int i = only ? only[k] : k;
         const Row& r = kRows[i];
         if (v[size_t(i)] == 0 || r.much == 0) continue;  // (much 0: Butt Tip, Chest Reach and the feet, whose values are something else)
         float w = 0;
         const bool chest = chestRow(i);
-        if (r.limbs) w = limbShare(r.limbs, name);
+        if (r.limbs) w = share(i);
         else if (!limb || (armTop && chest)) {
             w = chest ? reach(r, partRow(i), q, s) : reach(r, false, q, 0.f);
             if (limb) w *= 0.5f;
@@ -248,6 +252,7 @@ bool move(const char* name, const float* p, const float* out, const Vals& v, flo
             case AHEAD: go[1] = -1; break;
             case UP: go[2] = 1; break;
             case DOWN: go[2] = -1; break;
+            case DOWNOUT: go[0] = middle ? 0.f : 0.7071f, go[2] = -0.7071f; break;
             case ARC: {  // (0.73.39) out from the breast's middle (a little behind its front), as much as the bone lies below it: the arc, not the tip
                 const float d[3] = {q[0] - r.at[0], q[1] - (-0.07f), q[2] - kBreastZ};
                 const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -275,5 +280,22 @@ bool move(const char* name, const float* p, const float* out, const Vals& v, flo
     if (l2 > 1e-5f) for (int a = 0; a < 3; ++a) o[a] += o2[a];
     const float lt = std::sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
     return std::isfinite(lt) && lt > 1e-5f;
+}
+inline bool limbName(const char* name) {
+    return strstr(name, "upperarm") || strstr(name, "elbow") || strstr(name, "forearm") || strstr(name, "wrist") || strstr(name, "hand") || strstr(name, "knee") ||
+           strstr(name, "calf") || strstr(name, "ankle") || strstr(name, "thigh02");
+}
+bool move(const char* name, const float* p, const float* out, const Vals& v, float* o) {
+    return moveBy(limbName(name), strstr(name, "upperarm01") != nullptr, [&](int i) { return limbShare(kRows[i].limbs, name); }, p, out, v, o);
+}
+struct Named { bool limb = false, upper = false; std::array<float, kN> share{}; };
+inline Named named(const char* name) {
+    Named n;
+    n.limb = limbName(name), n.upper = strstr(name, "upperarm01") != nullptr;
+    for (int i = 0; i < kN; ++i) if (kRows[i].limbs) n.share[size_t(i)] = limbShare(kRows[i].limbs, name);
+    return n;
+}
+inline bool move(const Named& n, const float* p, const float* out, const Vals& v, float* o, const int* only = nullptr, int nOnly = 0) {
+    return moveBy(n.limb, n.upper, [&](int i) { return n.share[size_t(i)]; }, p, out, v, o, only, nOnly);
 }
 }  // namespace room

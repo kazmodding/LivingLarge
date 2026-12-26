@@ -1,3 +1,6 @@
+// (0.73.42) Room in Clothes > Body Under Clothes, a saved setting (the user: "always have a body below the meshes, giving the player the
+// choice to mask the body or not"). It was Tools > Test Skin Masks (0.73.30-0.73.41), a test that saved nothing. Now it applies from the
+// start, follows what the played character wears, rests while the mod is off (Enabled), and tells by a notice only while the menu is open.
 // (0.73.30-0.73.33) Tools > Test Skin Masks. How the game hides skin under clothes (found 2026-12-24): every garment record of
 // the character's kit holds, for each slot the garment covers, a 256-bit mask (a set bit is an area of what is in that slot the
 // game doesn't draw). The skin is one model per half, in two slots: the upper body (B4D9D470) and the legs (E0622B84, with
@@ -114,7 +117,7 @@ std::vector<Piece> g_pieces;
 uint64_t g_nextLook = 0, g_idsSig = 0;
 int g_appliedWant = 0;
 bool g_warned = false;
-std::atomic<int> g_want{0};  // the menu: 0 off, 1 upper body, 2 legs, 3 both
+std::atomic<int> g_want{0};  // Room in Clothes > Body Under Clothes (0.73.42; saved): 0 off, 1 upper body, 2 legs, 3 both
 // (0.73.39) The game hides the skin under clothes when it builds her look, not when a mask changes afterwards: what the test
 // changed in the kit showed only after a scene built her again. So whenever it clears or puts back masks in the kit, her look
 // is built again as a whole a moment later (living_large.cpp, lookRebuild): when this time (GetTickCount64) is reached, 0 none.
@@ -708,10 +711,11 @@ void taken() {
          kinds[2], kinds[6], g_nlooks, hers, kinds[3], g_stats.burst, g_stats.nap, g_stats.query, g_stats.wsQuery);
 }
 
-void tick(uintptr_t ped) {
+// on: the mod is on (Enabled); tell: the menu is open (a change made there gets a notice, a load or a change of clothes doesn't)
+void tick(uintptr_t ped, bool on, bool tell) {
     const int64_t t0 = qpc();
     double msFind = 0, msRefresh = 0, msWrite = 0;
-    const int want = g_want.load();
+    const int want = on ? g_want.load() : 0;
     bool searched = false;
     if (g_busy && g_done) {  // a search of her copies is over
         InterlockedExchange(&g_done, 0), InterlockedExchange(&g_busy, 0);
@@ -727,7 +731,7 @@ void tick(uintptr_t ped) {
             msWrite = msSince(w0);
             logf("skin masks: off: %d put back in the kit, %d in her own copies, %d no longer as the test left them (%.2f ms)", n.back, d.back, n.lost + d.lost,
                  msWrite);
-            notifyf("Living Large: skin masks put back");
+            if (tell) notifyf("Living Large: the body under clothes hidden again, as the game has it");
             if (n.back) g_rebuildDue = GetTickCount64() + 300;  // (0.73.39) built again with the masks
             g_t.clear(), g_c.clear();
         }
@@ -742,7 +746,7 @@ void tick(uintptr_t ped) {
         if (!table(tb)) {
             if (!g_warned) {
                 logf("skin masks: the game's garment table isn't where 1.0.2.1 has it (game+%llX): nothing done", (unsigned long long)kStoreOff);
-                notifyf("Living Large: the game's garment table wasn't found; the test can't work with this game");
+                notifyf("Living Large: the game's garment table wasn't found; Body Under Clothes can't work with this game");
                 g_warned = true;
             }
             return;
@@ -796,9 +800,9 @@ void tick(uintptr_t ped) {
              msFind, msRefresh, msWrite);
         int kept = 0;  // (0.73.36)
         for (const Piece& p : g_pieces) kept += p.keep;
-        if (changed && (n.cleared || n.back || want != g_appliedWant))
-            notifyf("Living Large: skin masks cleared (%s): %d of what you wear%s", kWantName[want], n.garments, kept ? "; kept: what has Keep Its Skin Mask on" : "");
-        if (d.cleared && !changed) notifyf("Living Large: her own copies of the masks cleared too (%d)", d.cleared);
+        if (tell && changed && (n.cleared || n.back || want != g_appliedWant))
+            notifyf("Living Large: the body drawn under clothes (%s): %d of what you wear%s", kWantName[want], n.garments, kept ? "; hidden under what has Keep Its Skin Mask on" : "");
+        if (tell && d.cleared && !changed) notifyf("Living Large: her own copies of the masks cleared too (%d)", d.cleared);
     }
     if (n.cleared || n.back) g_rebuildDue = GetTickCount64() + 600;  // (0.73.39) built again from the kit as it is now
     // (0.73.40) With Build Her Again on, no search of her copies: the rebuild draws her from the kit, and the search (since 0.73.37 a read of

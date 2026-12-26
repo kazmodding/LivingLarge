@@ -28,6 +28,7 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 | Goals, conditioning, journal | Lifestyle |
 | Body sliders, physics of belly, chest, butt | Body Shapes |
 | Room in clothes, for each garment | Room in Clothes > For |
+| Her body drawn under the clothes, or hidden as the game has it | Room in Clothes > Body Under Clothes; one garment hidden anyway: Keep Its Skin Mask |
 | Garment sizes | Clothes Now Worn |
 | Slower legs, breath, jumps | Effects > Debuffs |
 | Momentum, stairs, soft sitting, sore feet, chafing | Effects > Weight in Every Movement |
@@ -43,6 +44,11 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 4. Back to General drops them. Copy and Paste carry them over to another garment.
 
 All Other Clothes is the general setting, for every garment without its own.
+
+## The body under the clothes
+Room in Clothes > **Body Under Clothes** (Off, Upper Body, Legs, Both) has the game draw her body under what she wears, so the
+sliders above can give the clothes room where the skin comes through. It is saved, and follows what she wears from the start.
+A garment that should keep the skin under it hidden (a bandeau, say) gets **Keep Its Skin Mask**: pick it under For, then turn that on.
 
 ## What the icons mean
 Grey: fine. Green: good. Yellow, orange, red: worse. The tile fills from below.

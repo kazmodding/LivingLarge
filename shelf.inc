@@ -11,7 +11,65 @@ int g_shelf = 100, g_shelfWhat = 0;  // percent: how often; 0 anything, 1 a drin
 struct Thing { const char* model; int kind; };  // 1 drink, 2 snack, 3 phone
 const Thing kThings[] = {{"prop_am_soda_ecola_can_01a_open", 1}, {"prop_am_cup_paper_sprunk_01a", 1}, {"prop_am_drink_soda_pw_01a", 1}, {"prop_am_energy_blackdragon_can_01b", 1}, {"prop_am_cup_paper_01a", 1},
                          {"prop_am_snack_chips_quads_bag_01a_open", 2}, {"prop_am_snack_candy_bar_meteorite_01a", 2}, {"prop_am_smartphone_01a", 3}, {"prop_am_smartphone_04a", 3}};
-struct ShelfJob { std::atomic<int> state{0}; uint64_t out[2] = {}, key = 0; float at[4] = {}; } g_shelfJob;  // 0 nothing, 1 being made, 2 made, 3 refused
+struct ShelfJob { std::atomic<int> state{0}; std::atomic<bool> drop{false}; uint64_t out[2] = {}, key = 0; float at[4] = {}; } g_shelfJob;  // 0 nothing, 1 being made, 2 made, 3 refused; drop (0.73.25): put away while being made
+// (0.73.25) What stayed in the game. Insert frees the mod with the thing still on the body (Kerosene's API is let go first, and its spawn list
+// is each copy's own: delete_spawned can't reach what an earlier copy made), and one put away while it was being made was never deleted (it
+// also kept every later one from coming). Now: just before a reload ViceHook's unload handler deletes it with the game's own calls; while
+// it is out it is tagged as ours (entityOwnerSet) and written in left_on.ini; and each start looks twice for leftovers (shelfLeftovers).
+constexpr const char* kShelfTag = "Living Large: belly shelf";
+bool g_shelfUnloading = false;  // the unload handler ran: nothing more is made
+struct ShelfVh {  // ViceHook's, looked up (the menu test's ViceHook doesn't have them)
+    BOOL (*tag)(Entity, const char*) = nullptr;
+    int (*tagged)(const char*, Entity*, int) = nullptr;
+    int (*owner)(Entity, char*, int) = nullptr;
+    int (*all)(int, Entity*, int) = nullptr;
+    void (*line)(const char*) = nullptr;  // ViceHook.log straight, for the unload handler
+};
+const ShelfVh& shelfVh() {
+    static ShelfVh v;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        if (const HMODULE m = GetModuleHandleW(L"ViceHook.dll")) {
+            v.tag = reinterpret_cast<decltype(v.tag)>(reinterpret_cast<void*>(GetProcAddress(m, "entityOwnerSet")));
+            v.tagged = reinterpret_cast<decltype(v.tagged)>(reinterpret_cast<void*>(GetProcAddress(m, "entitiesOwnedBy")));
+            v.owner = reinterpret_cast<decltype(v.owner)>(reinterpret_cast<void*>(GetProcAddress(m, "entityOwnerGet")));
+            v.all = reinterpret_cast<decltype(v.all)>(reinterpret_cast<void*>(GetProcAddress(m, "worldGetAll")));
+            v.line = reinterpret_cast<decltype(v.line)>(reinterpret_cast<void*>(GetProcAddress(m, "logLine")));
+        }
+    }
+    return v;
+}
+uint64_t g_thingKey[std::size(kThings)] = {};  // the models' keys, from Kerosene once
+int thingOf(const Entity& e, bool ask = true) {  // ask: Kerosene may be asked for the keys
+    if (!g_thingKey[0] && ask && g_api) for (size_t i = 0; i < std::size(kThings); ++i) g_thingKey[i] = g_api->model_key(C(), kThings[i].model);
+    const uint64_t m = modelOf(e);
+    for (int i = 0; m && i < int(std::size(kThings)); ++i) if (g_thingKey[i] == m) return i;
+    return -1;
+}
+// Deleted the way Kerosene's own delete does it (made a mission entity of ours, DELETE_ENTITY by address), else DELETE_OBJECT; one that
+// still stands is hidden. The game's calls, not Kerosene's API: they reach what an earlier copy made too. True: it is gone.
+// quiet: Kerosene isn't used at all (the unload handler): its line goes to ViceHook.log straight.
+bool shelfRemove(const Entity& e, const char* why, bool quiet = false) {
+    if (!alive(e)) return true;
+    const int i = thingOf(e, !quiet);
+    if (shelfVh().tag) shelfVh().tag(e, nullptr);
+    ENTITY::DETACH_ENTITY(e, FALSE, FALSE);
+    ENTITY::SET_ENTITY_AS_MISSION_ENTITY(e, TRUE, TRUE);
+    alignas(16) Entity ref = e;
+    ENTITY::DELETE_ENTITY(reinterpret_cast<Any>(&ref));
+    if (ENTITY::DOES_ENTITY_EXIST(e)) ref = e, OBJECT::DELETE_OBJECT(reinterpret_cast<Any>(&ref));
+    const bool gone = !ENTITY::DOES_ENTITY_EXIST(e);
+    if (!gone) ENTITY::SET_ENTITY_VISIBLE(e, FALSE), ENTITY::SET_ENTITY_COLLISION(e, FALSE, FALSE, FALSE), ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
+    char b[200];
+    snprintf(b, sizeof b, "shelf: %s: %s %s", why, i >= 0 ? kThings[i].model : "(its model not known now)", gone ? "deleted" : "would not be deleted: hidden");
+    if (!quiet) logf("%s", b);
+    else if (shelfVh().line) {
+        char l[230];
+        snprintf(l, sizeof l, "[Living Large] %s", b), shelfVh().line(l);
+    }
+    return gone;
+}
 struct Shelf {
     enum { NO, ASK, ON, FELL } st = NO;
     int what = 0, sips = 0, tries = 0, again = 0;
@@ -30,15 +88,22 @@ void KEROSENE_CALL shelfJob(void*) {
     const int32_t rc = g_api->spawn_object(C(), j.key, j.at[0], j.at[1], j.at[2], 0.f, out);
     j.out[0] = out[0], j.out[1] = out[1];
     if (rc != KEROSENE_OK) logf("shelf: not made (%d)", rc);
+    if (j.drop.exchange(false)) {  // (0.73.25) put away meanwhile: gone at once
+        const int32_t d = rc == KEROSENE_OK && g_api ? g_api->delete_spawned(C(), out) : KEROSENE_OK;
+        logf("shelf: made after it was put away: %s", rc != KEROSENE_OK ? "not made anyway" : d == KEROSENE_OK ? "deleted at once" : "could not be deleted");
+        j.state.store(0);
+        return;
+    }
     j.state.store(rc == KEROSENE_OK ? 2 : 3);
 }
 void shelfAway() {  // at once
     Shelf& s = g_shelved;
     // (0.50.6) unloading by Insert, Kerosene's API is let go first: the thing stays where it is. Until 0.50.5 this faulted, the rest of the
     // clean-up was skipped, and the game crashed a minute later in the unloaded plugin
+    if (g_shelfJob.state.load() == 1) g_shelfJob.drop.store(true), logf("shelf: put away while it is being made: it goes as soon as it is");  // (0.73.25)
     if (g_shelfJob.state.load() == 2 && g_api) g_api->delete_spawned(C(), g_shelfJob.out);
     if (g_shelfJob.state.load() == 2) g_shelfJob.state.store(0);
-    if ((s.h[0] || s.h[1]) && g_api) g_api->delete_spawned(C(), s.h);
+    if ((s.h[0] || s.h[1]) && g_api) g_api->delete_spawned(C(), s.h), leftOnShelf(nullptr);  // (0.73.25: without the API the note stays, for the next start)
     s = Shelf{}, s.next = g_now + 60.0;
     cfit::g_shelfR.store(0.f), cfit::g_sip.store(0.f);
 }
@@ -127,6 +192,78 @@ void shelfPut(const Ped& me, const float* c, float tip, bool still) {
 }
 // Something in their hands. (On a seat the idle itself may count as one, "Item Sit Chair": only eating does then)
 bool handsBusy(const Ped& me) { return TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE) && (!cfit::g_seatPose.load(std::memory_order_relaxed) || eating(me)); }
+// (0.73.25) At start, and once more 5 s later: what an earlier copy left. Tagged as ours; the one left_on.ini names (the same game only);
+// and any of kThings' models attached to the character, or loose within 3 m of them without collision (as ours are). Only ever these
+// models, never this copy's own, never one another mod tagged as theirs, and not in a scene or while the hands hold something or the phone is
+// out (the game's own phone or snack in the hand). (Review: loose ones also only frozen, as ours are; the wait is handsBusy, not any item
+// task, which is on in every seat; the second check 5 s after the first one that ran.)
+void shelfLeftovers(const Ped& me) {
+    static int runs = 0;
+    static double first = -1;  // when the first check ran
+    if (runs >= 2 || !alive(me) || !g_api) return;
+    if (runs == 1 && g_now - first < 5.0) return;
+    if (g_scene || PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) || handsBusy(me)) return;  // (later)
+    if (++runs == 1) first = g_now;
+    leftOnRead();
+    Entity job;
+    job.a = g_shelfJob.state.load() == 2 ? g_shelfJob.out[0] : 0, job.b = g_shelfJob.state.load() == 2 ? g_shelfJob.out[1] : 0;
+    const Entity mine = g_shelved.e();
+    auto ours = [&](const Entity& e) { return (mine.valid() && e == mine) || (job.valid() && e == job); };
+    int found = 0, gone = 0;
+    auto drop = [&](const Entity& e, const char* why) { ++found, gone += shelfRemove(e, why) ? 1 : 0; };
+    if (shelfVh().tagged) {
+        Entity l[16];
+        const int n = std::min(16, shelfVh().tagged(kShelfTag, l, 16));
+        for (int i = 0; i < n; ++i) if (alive(l[i]) && !ours(l[i]) && thingOf(l[i]) >= 0) drop(l[i], "start: an earlier copy's (tagged)");
+    }
+    if (runs == 1 && g_shelfLeftWas[2] == GetCurrentProcessId()) {
+        Entity e;
+        e.a = g_shelfLeftWas[0], e.b = g_shelfLeftWas[1];
+        if (alive(e) && !ours(e) && thingOf(e) >= 0) drop(e, "start: an earlier copy's (left_on.ini)");
+    }
+    int seen = -1;
+    if (shelfVh().all) {
+        static Entity all[4096];
+        seen = std::min(int(std::size(all)), shelfVh().all(VH_WORLD_OBJECTS, all, int(std::size(all))));
+        const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+        auto theirs = [&](const Entity& e) {  // tagged by someone else (ours, or no tag: may be ours)
+            char o[72] = "";
+            return shelfVh().owner && shelfVh().owner(e, o, int(sizeof o)) > 0 && strcmp(o, kShelfTag) != 0;
+        };
+        for (int i = 0; i < seen; ++i) {
+            const Entity& e = all[i];
+            if (ours(e) || !alive(e) || thingOf(e) < 0 || theirs(e)) continue;
+            const bool on = ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY(e, me) != FALSE;
+            bool loose = false;
+            if (!on) {
+                const Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+                const float dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z;
+                loose = dx * dx + dy * dy + dz * dz < 9.f && ENTITY::IS_ENTITY_ATTACHED(e) == FALSE && ENTITY::GET_ENTITY_COLLISION_DISABLED(e) != FALSE && ENTITY::_IS_ENTITY_FROZEN(e) != FALSE;
+            }
+            if (on || loose) drop(e, on ? "start: one of its things on the body" : "start: one of its things loose by them, frozen, without collision");
+        }
+    }
+    if (g_shelfLeftWas[0] || g_shelfLeftWas[1]) g_shelfLeftWas[0] = g_shelfLeftWas[1] = g_shelfLeftWas[2] = 0;
+    logf("shelf: start check %d: %d left over found, %d deleted (%s)", runs, found, gone, seen < 0 ? "the world's objects can't be listed in this ViceHook" : "objects looked at");
+}
+// (0.73.25) ViceHook's unload handler (registered in DllMain): on the script thread just before a reload frees the mod; natives work, nothing
+// may wait. Kerosene's API is not used here (it may be going too). Must be safe to call twice.
+void shelfUnload() {
+    g_shelfUnloading = true;
+    Shelf& s = g_shelved;
+    bool all = true;
+    if (s.h[0] || s.h[1]) all = shelfRemove(s.e(), "unloading: put away", true) && all;
+    if (g_shelfJob.state.load() == 2) {
+        Entity e;
+        e.a = g_shelfJob.out[0], e.b = g_shelfJob.out[1];
+        all = shelfRemove(e, "unloading: just made, put away", true) && all;
+        g_shelfJob.state.store(0);
+    } else if (g_shelfJob.state.load() == 1) g_shelfJob.drop.store(true);
+    const bool had = s.h[0] || s.h[1] || s.st != Shelf::NO;
+    s = Shelf{};
+    cfit::g_shelfR.store(0.f), cfit::g_sip.store(0.f);
+    if (had && all) leftOnShelf(nullptr);
+}
 // Asked for, and nothing comes: why. nullptr: no reason known
 const char* shelfNo(const Ped& me, int stage, bool sits, bool quiet, float speed, bool fits) {
     if (partOf(stage) <= 0) return "their belly is too small for it (from Chubby 1 on)";
@@ -180,7 +317,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
         if (asked && g_now - g_shelfNow > 1.5) {
             if (const char* why = shelfNo(me, stage, sits, quiet, speed, fits)) { notifyf("Living Large: %s", why), logf("shelf: asked for, but: %s", why), g_shelfNow = -1; return; }
         }
-        const bool may = !g_shelfBad && upright < 0 && sits && quiet && partOf(stage) > 0 && KEROSENE_API_HAS(g_api, spawn_object) && still;
+        const bool may = !g_shelfBad && !g_shelfUnloading && upright < 0 && sits && quiet && partOf(stage) > 0 && KEROSENE_API_HAS(g_api, spawn_object) && still;
         if (s.next < 0) s.next = g_now + 20.0;
         const bool due = may && (asked || (g_shelf > 0 && g_now - s.calm > 10.0 && g_now >= s.next));
         cfit::g_shelfR.store(due ? 0.034f : 0.f, std::memory_order_relaxed);
@@ -196,7 +333,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
         if (!n) { logf("shelf: none of its things is in this game"), g_shelfBad = true; return; }
         last = pick[std::min(n - 1, int(rnd01() * float(n)))];
         ShelfJob& j = g_shelfJob;
-        j.key = g_api->model_key(C(), kThings[last].model), j.at[0] = here.x, j.at[1] = here.y, j.at[2] = here.z - 4.f, j.state.store(1);
+        j.key = g_api->model_key(C(), kThings[last].model), j.at[0] = here.x, j.at[1] = here.y, j.at[2] = here.z - 4.f, j.drop.store(false), j.state.store(1);
         alignas(16) float mn[8] = {}, mx[8] = {};
         vh::invoke<void>(0x2FAB58182347222Aull, j.key, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
         if (g_api->post_job(C(), "Belly Shelf", shelfJob, nullptr) != KEROSENE_OK) { j.state.store(0); return; }
@@ -210,6 +347,8 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
     if (s.st == Shelf::ASK && g_shelfJob.state.load() == 2 && !(s.h[0] || s.h[1])) {
         s.h[0] = g_shelfJob.out[0], s.h[1] = g_shelfJob.out[1], g_shelfJob.state.store(0);
         if (alive(s.e())) {
+            if (shelfVh().tag) shelfVh().tag(s.e(), kShelfTag);  // (0.73.25) so that the next copy knows it for ours
+            leftOnShelf(s.h);
             ENTITY::SET_ENTITY_COLLISION(s.e(), FALSE, FALSE, FALSE), ENTITY::FREEZE_ENTITY_POSITION(s.e(), TRUE);
             const uint64_t key = g_shelfJob.key;
             alignas(16) float mn[8] = {}, mx[8] = {};

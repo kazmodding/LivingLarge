@@ -608,16 +608,38 @@ constexpr int kDefaultGait = 535;
 // (0.73.5) Insert frees the mod without a word, and natives can't be called then: a gait flag or combat stance of ours stayed on in the game,
 // and the next copy took it for the game's own. Flag 535 is "no crouch": the game kept standing them up out of a crouch. So what of ours is
 // on is written down (left_on.ini) as it goes on and off, and the next copy takes it off before anything else.
-void leftOn(bool gait, bool stance) {
-    const std::wstring p = wpath(g_dir + "left_on.ini");
-    if (!gait && !stance) { DeleteFileW(p.c_str()); return; }
-    std::ofstream f(p, std::ios::trunc);
-    if (f) f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\ngait=" << int(gait) << "\nstance=" << int(stance) << "\n";
+// (0.73.25) Also the belly shelf's thing while it is out (shelf=<handle> <handle> <process id>): Insert left it on the body for good.
+bool g_leftGait = false, g_leftStance = false;
+uint64_t g_leftShelf[2] = {};     // the shelf's thing as written now
+uint64_t g_shelfLeftWas[3] = {};  // what the last copy wrote of it: the handle, and that game's process id (shelf.inc, shelfLeftovers)
+void leftOnRead() {  // once, before anything of ours is written
+    static bool done = false;
+    if (done) return;
+    done = true;
+    const auto kv = readIni(g_dir + "left_on.ini");
+    unsigned long long a = 0, b = 0, pid = 0;
+    if (kv.count("shelf") && sscanf(kv.at("shelf").c_str(), "%llx %llx %llu", &a, &b, &pid) == 3) g_shelfLeftWas[0] = a, g_shelfLeftWas[1] = b, g_shelfLeftWas[2] = pid;
 }
+void leftOnWrite() {
+    leftOnRead();
+    const std::wstring p = wpath(g_dir + "left_on.ini");
+    if (!g_leftGait && !g_leftStance && !g_leftShelf[0] && !g_leftShelf[1]) { DeleteFileW(p.c_str()); return; }
+    std::ofstream f(p, std::ios::trunc);
+    if (!f) return;
+    f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\ngait=" << int(g_leftGait) << "\nstance=" << int(g_leftStance) << "\n";
+    if (g_leftShelf[0] || g_leftShelf[1]) {
+        char b[96];
+        snprintf(b, sizeof b, "shelf=%llx %llx %lu\n", (unsigned long long)g_leftShelf[0], (unsigned long long)g_leftShelf[1], GetCurrentProcessId());
+        f << b;
+    }
+}
+void leftOn(bool gait, bool stance) { g_leftGait = gait, g_leftStance = stance, leftOnWrite(); }
+void leftOnShelf(const uint64_t* h) { g_leftShelf[0] = h ? h[0] : 0, g_leftShelf[1] = h ? h[1] : 0, leftOnWrite(); }
 void leftOnUndo(const Ped& me) {
     static bool done = false;
     if (done || !alive(me)) return;
     done = true;
+    leftOnRead();
     const auto kv = readIni(g_dir + "left_on.ini");
     // (no file: a copy before 0.73.5. The game itself only ever clears 535 (it lifts walk-only), so one found on is taken off: at worst
     // a walk-only place walks again until the run key)
@@ -2118,6 +2140,10 @@ void tick(const Ped& me, int who, double dtd) {
     {
         const bool down = runPressed(), can = foot && !swim && !special && !inScenario(me) && r.catchState < 2;
         if (down && !r.runWas && !run && !sprint && can) r.gaitOff = g_now + 20.0, r.askedRun = g_now;
+        if (down && !r.runWas && g_inCover) {  // (0.73.25) the game's own crouch-to-sprint stands them up for it: not a fault of ours
+            static int told = 0;
+            if (told++ < 40) logf("run key: pressed while crouched (the game stands them up to run)%s", g_stanceAt >= 0 ? "; our combat stance on" : "");
+        }
         {   // (0.50.7, 0.54.3) for the log only: what came of each press, every one by itself. Nothing here changes how they move
             struct Press { double at = -1; float wants, top, fast, cap, rate; int no, inside, seen, foes, aim, armed, melee, action; bool stick, enters; double scene; };
             static Press P[4];
@@ -2167,8 +2193,15 @@ void tick(const Ped& me, int who, double dtd) {
                 static int told = 0;
                 if (told++ < 20) logf("run key: a gun out, not in the combat stance: put on, so they can run");
             } else if (down && g_stanceAt >= 0) g_stanceAt = g_now;
-            if (g_stanceAt >= 0 && (!armed || g_now - g_stanceAt > 20.0 || !foot || g_inCover)) {
+            // (0.73.25) Never while they are low: switched off on the first frame of a crouch, the stance stood them up (3 crouches of 3
+            // begun with it on ended 0.11-0.68 s later). While crouched its 20 s clock waits (kept fresh); once they are up it goes
+            // off 1.5 s later if it is due then (the gun away, or 20 s since the last press). Off foot: at once.
+            static double lowAt = -1;  // when they were last seen low with our stance on
+            if (g_stanceAt >= 0 && foot && g_inCover) g_stanceAt = g_now, lowAt = g_now;
+            if (g_stanceAt >= 0 && (!foot || (!g_inCover && (!armed || g_now - g_stanceAt > 20.0) && g_now - lowAt > 1.5))) {
                 if (alive(me)) PED::SET_PED_USING_ACTION_MODE(me, FALSE, -1);
+                static int told = 0;
+                if (told++ < 40) logf("run key: our combat stance off (%s)%s", !foot ? "not on foot" : !armed ? "the gun is away" : "20 s since the last run press", lowAt > 0 && g_now - lowAt < 3.0 ? ", after a crouch" : "");
                 g_stanceAt = -1;
             }
         }

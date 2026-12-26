@@ -60,9 +60,11 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
     // is laid out as expected when at least 5 bones are evidence and at least 3/4 of them have the place within 3 cm of the pose's (review).
     int cand[2] = {}, near3[2] = {};  // (0.73.18 review) per group, butt and belly: a hem off the pose must not refuse the butt's copy
     int turnN[2] = {}, unitN[2] = {};  // (0.73.22 review) turn slots as copied, and of them those holding a unit turn (any angle): padding is refused
+    int shC = 0, shN = 0;  // (0.73.28) Belly Shape in Cloth's evidence, apart
     for (int i = 0; i < F.n; ++i) {
         const Fol& e = F.f[i];
         if (e.idx < 0 || e.idx >= kFollow || !(e.ch & 1) || e.grp == 2) continue;  // (0.73.24: Lower Sternum's bones are no evidence; they take the belly's answer)
+        const bool sh = e.grp == 3;  // (0.73.28) Belly Shape in Cloth's: counted apart (shC, shN), used only when the others have no answer
         const uint16_t ix = mapOf(map, e.bone)[0];
         if (!fits(ix, lim, 3)) continue;
         const float* t = reinterpret_cast<const float*>(to + size_t(ix) * 4);
@@ -74,12 +76,13 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
         const float* fq = reinterpret_cast<const float*>(from + size_t(iq) * 4);
         if (!same4(tq, fq)) continue;
         const int g = e.grp == 1 ? 1 : 0;
-        ++turnN[g];
+        if (!sh) ++turnN[g];
         if (!unit4(fq)) continue;
-        ++unitN[g];
+        if (!sh) ++unitN[g];
         if (std::fabs(fq[0] * e.gq[0] + fq[1] * e.gq[1] + fq[2] * e.gq[2] + fq[3] * e.gq[3]) < 0.999f) continue;
         const float gx = f[0] - e.gt[0], gy = f[1] - e.gt[1], gz = f[2] - e.gt[2];
-        ++cand[g], near3[g] += gx * gx + gy * gy + gz * gz < 9e-4f;
+        if (sh) ++shC, shN += gx * gx + gy * gy + gz * gz < 9e-4f;
+        else ++cand[g], near3[g] += gx * gx + gy * gy + gz * gz < 9e-4f;
     }
     bool lay[2];
     for (int g = 0; g < 2; ++g) lay[g] = cand[g] >= 5 && near3[g] * 4 >= cand[g] * 3;
@@ -93,6 +96,10 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
         else if (kLayoutKeep && fromFrame && turnN[g] >= 5 && unitN[g] * 4 >= turnN[g] * 3 && L.on && L.map == map && L.owner == own && L.lim == lim && g_frameTick - L.tick <= kLayoutKeepFrames)
             lay[g] = kept[g] = true;  // (0.73.22 review: only a copy of a pose frame, and 3/4 of its turn slots unit turns; the map is the owner's latest)
     }
+    // (0.73.28) Belly Shape in Cloth's bones: the belly's answer (the butt's when the belly has too few) whenever the others have one, or one was kept;
+    // when neither has 5 bones of evidence (both their sliders at 0), its own, by the same rule. Turns as well as places.
+    const bool layS = cand[0] >= 5 || cand[1] >= 5 || kept[0] || kept[1] ? lay[1] : shC >= 5 && shN * 4 >= shC * 3;
+    auto layOf = [&](int grp) { return grp == 3 ? layS : lay[grp == 0 ? 0 : 1]; };
     uint32_t ref[5] = {}, loose = 0, byKept = 0;
     for (int i = 0; i < F.n; ++i) {
         const Fol& e = F.f[i];
@@ -112,7 +119,7 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
             if (!same3(t, f)) ++no[0], ++ref[0];
             else if (!std::isfinite(f[0] + f[1] + f[2])) ++no[1], ++ref[1];
             else if (carries) ++no[1], ++ref[2];
-            else if (!lay[e.grp == 0 ? 0 : 1]) ++no[1], ++ref[3];  // (0.73.24: grp 2, Lower Sternum, the belly's)
+            else if (!layOf(e.grp)) ++no[1], ++ref[3];  // (0.73.24: grp 2, Lower Sternum, the belly's; 0.73.28: grp 3, layS)
             else if (!(g2 < lim1 * lim1)) ++no[1], ++ref[4];
             else {
                 const float v[3] = {f[0] + e.dt[0], f[1] + e.dt[1], f[2] + e.dt[2]};
@@ -121,7 +128,7 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
                 byKept += kept[e.grp == 0 ? 0 : 1];
                 if (g_dwNow.n < kDstW) {
                     DstW& x = g_dwNow.w[g_dwNow.n++];
-                    x.idx = uint16_t(e.idx), x.ix = m[0], memcpy(x.t, v, 12), memcpy(x.t0, f, 12);
+                    x.idx = uint16_t(e.idx), x.ix = m[0], x.q = false, memcpy(x.t, v, 12), memcpy(x.t0, f, 12);
                 } else g_dwNow.over = true;
             }
         }
@@ -130,6 +137,7 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
             const float* f = reinterpret_cast<const float*>(from + size_t(m[1]) * 4);
             if (!same4(t, f)) ++no[0];
             else if (!unit4(f) || std::fabs(f[0] * e.gq[0] + f[1] * e.gq[1] + f[2] * e.gq[2] + f[3] * e.gq[3]) < 0.99985f) ++no[1];  // (within 2 degrees)
+            else if (!kFollowWholeBody && !layOf(e.grp)) ++no[1];  // (0.73.28) a turn only where the layout is confirmed, as a place
             else {
                 float v[4];
                 quatMul(f, e.dq, v);
@@ -137,6 +145,10 @@ bool followCopy(const FolNow& F, uintptr_t map, uintptr_t from, uintptr_t to, ui
                 if (l > 0.9f && l < 1.1f) {
                     for (float& x : v) x /= l;
                     memcpy(r.q0, f, 16), memcpy(t, v, 16), memcpy(r.q, v, 16), r.ix[1] = m[1], did |= 2, ++w[1];
+                    if (g_dwNow.n < kDstW) {  // (0.73.28) the turn written into this very buffer, as the places
+                        DstW& x = g_dwNow.w[g_dwNow.n++];
+                        x.idx = uint16_t(e.idx), x.ix = m[1], x.q = true, memcpy(x.t, v, 16), memcpy(x.t0, f, 16);
+                    } else g_dwNow.over = true;
                 }
             }
         }
@@ -182,11 +194,14 @@ void followBack(uintptr_t from, uintptr_t to, uint32_t lim, bool fromDirty, JobR
         const DstRec& R = g_dw[di];
         for (int q = 0; q < R.n && q < kDstW; ++q) {
             const DstW& x = R.w[q];
-            if (!fits(x.ix, lim, 3)) continue;
+            if (!fits(x.ix, lim, x.q ? 4 : 3)) continue;
             float* t = reinterpret_cast<float*>(to + size_t(x.ix) * 4);
             const float* f = reinterpret_cast<const float*>(from + size_t(x.ix) * 4);
             bool did = false;
-            if (!same3(t, f)) ++ot;
+            if (x.q) {  // (0.73.28) a turn written into this buffer: the game's back where the copy carries exactly it
+                if (same4(t, f) && same4(f, x.t)) memcpy(t, x.t0, 16), did = true, ++ex;
+                else ++ot;
+            } else if (!same3(t, f)) ++ot;
             else if (same3(f, x.t)) memcpy(t, x.t0, 12), did = true, ++ex;
             else if (!std::isfinite(f[0] + f[1] + f[2])) ++nn;
             else {
@@ -258,7 +273,8 @@ int scrubIn() {
             const DstW& x = g_dw[di].w[q];
             if (x.ix & 0x8003) continue;
             const uintptr_t a = d.a + size_t(x.ix) * 4;
-            if (readable(a, 12) && memcmp(reinterpret_cast<const void*>(a), x.t, 12) == 0) memcpy(reinterpret_cast<void*>(a), x.t0, 12), ++n;
+            const size_t len = x.q ? 16 : 12;  // (0.73.28) a turn or a place
+            if (readable(a, len) && memcmp(reinterpret_cast<const void*>(a), x.t, len) == 0) memcpy(reinterpret_cast<void*>(a), x.t0, len), ++n;
         }
         g_dw[di].n = 0, g_dw[di].over = false;
         for (const FWrote& r : g_fw) {

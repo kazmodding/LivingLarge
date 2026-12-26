@@ -12,6 +12,13 @@ std::atomic<bool> g_fault{false};     // a read of ours went wrong in a worker: 
 std::atomic<float> g_folPct{0.f};     // the menu's (1: 100 %; 0: off); its saved value comes through the row's callback
 std::atomic<float> g_folK{0.f};       // how much of it now, eased by the script thread (never a jump)
 std::atomic<float> g_bellyPct{0.f}, g_bellyK{0.f};  // (0.73.18) Cloth Follows Belly's slider and how much of it now (eased the same way)
+// (0.73.28) Belly Shape in Cloth: the slider (1: 100 %; 0: off, nothing of it listed or written) and how much of it now (eased the same way);
+// g_shapeListed: its bones are in the follow's list (the script thread's; a change binds again). Those bones (kShapeShp) get 0.73.13's whole
+// change, the place and the turn, as the mod has them in the skeleton, times the slider; no sizes. kShapeTurnMost: a turn at most 30 degrees.
+std::atomic<float> g_shapePct{0.f}, g_shapeK{0.f};
+std::atomic<bool> g_shapeListed{false};
+constexpr int kShapeShp = -400;
+constexpr float kShapeTurnMost = 0.5236f;
 // (0.73.22) Cloth Room From Belly and Cloth Room From Butt: a constant room out along the skin's way out, on top of the follow's push (metres; 0: off),
 // the menu's and how much of it now (eased by the script thread, kRoomRate). Only while that follow's slider is above 0, and times its k up to 1.
 std::atomic<float> g_roomBelly{0.f}, g_roomBellyK{0.f}, g_roomButt{0.f}, g_roomButtK{0.f};
@@ -169,8 +176,9 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
     const uint32_t s = g_folSeq.load(std::memory_order_relaxed);
     FolNow& p = g_fol[(s + 1) & 3];
     const float kButt = std::max(0.f, std::min(2.f, g_folK.load(std::memory_order_relaxed))), kBelly = std::max(0.f, std::min(2.f, g_bellyK.load(std::memory_order_relaxed)));
+    const float rSh = g_shapeK.load(std::memory_order_relaxed), kShape = std::isfinite(rSh) ? std::max(0.f, std::min(2.f, rSh)) : 0.f;  // (0.73.28) Belly Shape in Cloth, eased
     const bool seen = sw && sw->skinSeen;
-    p.skel = skel, p.at = realNow(), p.k = std::max(kButt, kBelly), p.n = 0, p.listed = c.n;
+    p.skel = skel, p.at = realNow(), p.k = std::max(std::max(kButt, kBelly), kShape), p.n = 0, p.listed = c.n;
     static double lastAt = -1;  // (0.73.15) the push changes slowly: a low-pass of 0.3 s, by the time since the last pose
     const double since = lastAt < 0 ? 0.0 : std::min(0.1, std::max(0.0, p.at - lastAt));
     lastAt = p.at;
@@ -185,12 +193,13 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
         if (slot < 0) { q.seen = false; continue; }
         const float* d = reinterpret_cast<const float*>(buf + size_t(slot) * 48);
         memcpy(q.l, d, 48), q.seen = true;
+        const bool shape = !kFollowWholeBody && c.shp[i] == kShapeShp;  // (0.73.28) Belly Shape in Cloth's: the whole change, place and turn
         const bool stern = !kFollowWholeBody && c.shp[i] <= kSternShp;  // (0.73.24) Room in Clothes' Lower Sternum: under Cloth Follows Belly's slider too
-        const bool belly = !kFollowWholeBody && c.shp[i] <= -2 && !stern;  // (0.73.18) a garment's bone in front of the belly: Cloth Follows Belly's slider
-        const float k = belly || stern ? kBelly : kButt;
+        const bool belly = !kFollowWholeBody && c.shp[i] <= -2 && !stern && !shape;  // (0.73.18) a garment's bone in front of the belly: Cloth Follows Belly's slider
+        const float k = shape ? kShape : belly || stern ? kBelly : kButt;
         if (k <= 0) { q.push = 0, q.margin = 0, q.sOn = false, q.hold = 0; for (int a = 0; a < 3; ++a) q.live[a] = 0, q.rm[a] = 0; continue; }
         Fol& f = p.f[p.n];
-        f.ch = 0, f.sz = c.size[i], f.skin = 0, f.grp = belly ? 1 : stern ? 2 : 0;
+        f.ch = 0, f.sz = c.size[i], f.skin = 0, f.grp = belly ? 1 : stern ? 2 : shape ? 3 : 0;  // (0.73.28: grp 3, Belly Shape in Cloth's: the others' answer, its own only when they have none)
         if (stern) {  // (0.73.24) its own room alone, in the parent's own units (x[].rsK, the pose's), eased by kRoomRate
             const int xi = kSternShp - c.shp[i];
             if (xi < 0 || xi >= nx || x[xi].rsUp < 0) continue;
@@ -292,7 +301,7 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
             ++p.n;
             continue;
         }
-        if (!kFollowWholeBody && !kFollowSkin) continue;  // (0.73.15: the butt's own skin bones are not written)
+        if (!kFollowWholeBody && !kFollowSkin && !shape) continue;  // (0.73.15: the butt's own skin bones are not written; 0.73.28: Belly Shape in Cloth's are)
         float dt[3], ds[3];
         for (int a = 0; a < 3; ++a) dt[a] = d[4 + a] - q.b[4 + a], ds[a] = d[8 + a] - q.b[8 + a];
         const float lt = std::fabs(dt[0]) + std::fabs(dt[1]) + std::fabs(dt[2]), ls = std::fabs(ds[0]) + std::fabs(ds[1]) + std::fabs(ds[2]);
@@ -304,12 +313,19 @@ void followOut(const FollowBones& c, const Shp* x, int nx, const BellyF* bf, int
         if (std::isfinite(ls) && ls > 1e-4f && ls < 6.f && (kFollowWholeBody || (kFollowSizes && c.size[i] > 0))) {  // (0.73.14: the butt's two skin bones alone; 0.73.15: not at all, kFollowSizes)
             f.ch |= 4;
             for (int a = 0; a < 3; ++a) f.ds[a] = std::max(-1.f, std::min(1.f, ds[a] * k));  // (review: at most one size more or less)
-        }
-        if (kFollowWholeBody && unit4(q.b) && unit4(d) && quatFar(q.b, d) > 1e-7f) {  // (0.73.14: no turns unless the whole body)
+        } else if (shape) for (int a = 0; a < 3; ++a) f.ds[a] = std::isfinite(ls) && ls < 6.f ? ds[a] : 0.f;  // (0.73.28) for the report alone: the mod's size change there (not written)
+        if ((kFollowWholeBody || shape) && unit4(q.b) && unit4(d) && quatFar(q.b, d) > 1e-7f) {  // (0.73.14: no turns unless the whole body; 0.73.28: and Belly Shape in Cloth's)
             const float inv[4] = {-q.b[0], -q.b[1], -q.b[2], q.b[3]};
             float r[4];
             quatMul(inv, d, r);  // the game's, then this: ours (a turn in the bone's own frame)
-            if (unit4(r)) quatPow(r, k, f.dq), f.ch |= 2;
+            if (unit4(r)) {
+                float kt = k;
+                if (shape) {  // (0.73.28) at most kShapeTurnMost
+                    const float ang = 2.f * std::acos(std::min(1.f, std::fabs(r[3])));
+                    if (std::isfinite(ang) && ang * kt > kShapeTurnMost) kt = ang > 1e-6f ? kShapeTurnMost / ang : 0.f;
+                }
+                if (kt > 0) quatPow(r, kt, f.dq), f.ch |= 2;
+            }
         }
         if (!f.ch) continue;
         f.bone = int16_t(c.bone[i]), f.idx = int16_t(i);
@@ -353,8 +369,8 @@ Dst g_dst[16];
 // (0.73.20, the 0.73.19 review) What the follow wrote into each of those buffers, place by place: the push written there. The push now changes by up
 // to 2 cm a frame, so a buffer written a few frames ago holds an older push than the latest (g_fw): putting back takes out the one written there.
 // over: more places than kDstW were written into it (then only the latest is known, as before 0.73.20). g_dwNow: the copy being made (the owners' lock held).
-constexpr int kDstW = 160;
-struct DstW { uint16_t idx = 0, ix = 0; float t[3] = {}, t0[3] = {}; };
+constexpr int kDstW = 320;  // (0.73.28: 160 -> 320, with Belly Shape in Cloth's bones too)
+struct DstW { uint16_t idx = 0, ix = 0; bool q = false; float t[4] = {}, t0[4] = {}; };  // (0.73.28) q: a turn (16 bytes) written there, not a place (12)
 struct DstRec { int n = 0; bool over = false; DstW w[kDstW]; };
 DstRec g_dw[16], g_dwNow;
 int g_dstNext = 0;

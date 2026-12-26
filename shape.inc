@@ -10,11 +10,11 @@ struct Row { const char* key; float lo, hi; };
 const Row kRows[EXS] = {{"shape.butt_up", -50, 200}, {"shape.butt_side", -50, 200}, {"shape.butt_low", -50, 200}, {"shape.butt_back", -50, 200}, {"shape.butt_up_height", -100, 200}, {"shape.butt_low_height", -100, 200}, {"shape.hip_round", 0, 150},
                         {"shape.belly_under", -50, 200}, {"shape.belly_under_round", 0, 200},
                         {"shape.breast_size", -100, 200}, {"shape.breast_round", -100, 200},  // (not rows of a file: from body.breast_size, body.breast_round)
-                        {"shape.breast_upper_size", -100, 200}, {"shape.breast_upper_height", -100, 100}, {"shape.breast_bottom_size", -100, 200}, {"shape.breast_bottom_height", -100, 100},
+                        {"shape.breast_upper_size", -100, 300}, {"shape.breast_upper_height", -200, 200}, {"shape.breast_bottom_size", -100, 300}, {"shape.breast_bottom_height", -200, 200},  // (0.73.28: wider)
                         {"shape.left_fat", -100, 100}, {"shape.left_size", -100, 100}, {"shape.left_round", -100, 100}, {"shape.left_height", -100, 100}, {"shape.left_spacing", -100, 100},
-                        {"shape.left_upper_size", -100, 100}, {"shape.left_upper_height", -100, 100}, {"shape.left_bottom_size", -100, 100}, {"shape.left_bottom_height", -100, 100},
+                        {"shape.left_upper_size", -200, 200}, {"shape.left_upper_height", -200, 200}, {"shape.left_bottom_size", -200, 200}, {"shape.left_bottom_height", -200, 200},
                         {"shape.right_fat", -100, 100}, {"shape.right_size", -100, 100}, {"shape.right_round", -100, 100}, {"shape.right_height", -100, 100}, {"shape.right_spacing", -100, 100},
-                        {"shape.right_upper_size", -100, 100}, {"shape.right_upper_height", -100, 100}, {"shape.right_bottom_size", -100, 100}, {"shape.right_bottom_height", -100, 100}};
+                        {"shape.right_upper_size", -200, 200}, {"shape.right_upper_height", -200, 200}, {"shape.right_bottom_size", -200, 200}, {"shape.right_bottom_height", -200, 200}};
 static_assert(R_FAT - L_FAT == R_UPS - L_UPS && R_LOWH - L_LOWH == R_FAT - L_FAT && C_UPS > C_SIZE, "the breast rows' order");
 using Vals = std::array<float, EXS>;  // 1: 100 %
 // What a bone does to the skin it carries: larger by S (0: as it is), turned by tilt about x, moved by T, all about its own place.
@@ -87,12 +87,13 @@ Field breast(int side, Part p, const Vals& v) {
     // one also a little lower, as a fuller lower part sits. Height: that part higher or lower. 0: nothing.
     if (p == TOP || p == BOT) {
         const bool up = p == TOP;
-        const float S = std::min(2.5f, std::max(-1.5f, v[up ? C_UPS : C_LOWS] + v[(up ? L_UPS : L_LOWS) + o])), H = std::min(2.f, std::max(-2.f, v[up ? C_UPH : C_LOWH] + v[(up ? L_UPH : L_LOWH) + o]));
-        if (S != 0 || H != 0) {
-            f.S[0] += 0.14f * S, f.S[1] += 0.10f * S, f.S[2] += 0.12f * S;
-            for (float& a : f.S) a = std::min(0.8f, std::max(-0.35f, a));
-            f.T[1] -= 0.010f * S;
-            f.T[2] += std::min(0.03f, std::max(-0.03f, 0.015f * H)) - (up ? 0.f : 0.003f * std::max(0.f, S));
+        // (0.73.28) wider: the sum, after Breast Slider Strength, up to 4 for size (was 2.5) and 3 either way for height (was 2)
+        const float S = std::min(4.f, std::max(-1.5f, v[up ? C_UPS : C_LOWS] + v[(up ? L_UPS : L_LOWS) + o])), H = std::min(3.f, std::max(-3.f, v[up ? C_UPH : C_LOWH] + v[(up ? L_UPH : L_LOWH) + o]));
+        if (S != 0 || H != 0) {  // (0.73.27) about two and a half times as much as 0.73.21's, which was too little to see: larger by 35 % at 100 %, 2.5 cm ahead, 3.5 cm up
+            f.S[0] += 0.35f * S, f.S[1] += 0.25f * S, f.S[2] += 0.30f * S;
+            for (float& a : f.S) a = std::min(1.6f, std::max(-0.5f, a));
+            f.T[1] -= std::min(0.08f, std::max(-0.04f, 0.025f * S));
+            f.T[2] += std::min(0.09f, std::max(-0.09f, 0.035f * H)) - (up ? 0.f : 0.007f * std::max(0.f, S));
         }
     }
     return f;

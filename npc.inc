@@ -323,8 +323,9 @@ void makeCity(void* c, KeroMenu main) {
     static const char* const kWho[3] = {"Everyone", "Men Only", "Women Only"};
     saved.push_back(g_api->add_list(c, page, "Who", "Whose weight changes. The others have their own body back. Body Physics below goes by weight alone, for everyone.", kWho, 3, g_cityWho,
                                     [](void*, int32_t v) { g_cityWho = std::max(0, std::min(2, v)), ++g_cityGen, g_cityNext = 0; }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Heaviest", "Percent of the body at Max. How heavy the heaviest of them can be. Most are well below it, a few come close.",
-                                   g_cityMost, 10, 100, 5, "%d%%", [](void*, int32_t v) { g_cityMost = std::max(10, std::min(100, v)), ++g_cityGen, g_cityNext = 0; }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Heaviest", "Percent of the body at Max. How heavy the heaviest of them can be. Most are well below it, a few come close. "
+                                   "Over 100: past the body at Max, 200 twice as far from their own body (0.73.51).",
+                                   g_cityMost, 10, 200, 5, "%d%%", [](void*, int32_t v) { g_cityMost = std::max(10, std::min(200, v)), ++g_cityGen, g_cityNext = 0; }, nullptr));
     g_api->add_info(c, page, "Changed Now", "Of the adults the game has loaded near you. Nobody new changes while you are in a vehicle.", txtCity, nullptr);
     g_api->add_header(c, page, "Physics");
     saved.push_back(g_api->add_toggle(c, page, "Body Physics for People", "Belly, chest, butt and thighs of heavier people close to you swing as they move, by how heavy they are. Off: no work at all for it.", g_npcPhys ? 1 : 0,

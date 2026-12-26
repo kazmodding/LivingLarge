@@ -38,7 +38,8 @@ void saveMood() {
     f << "# Living Large: how each character feels, the weight each outfit was first worn at, favourite foods. Written by the mod.\n";
     auto put = [&](const std::string& p, const Kept& k) {
         f << p << "mood=" << k.mood << "\n" << p << "day=" << k.day << "\n" << p << "strain=" << k.strain << "\n" << p << "deficit=" << k.deficit << "\n" << p << "favourite=" << k.fav << "\n"
-          << p << "bad_night=" << int(k.badNight) << "\n" << p << "sleep=" << k.sleep << "\n" << p << "usual_size=" << k.usual << "\n" << p << "usual_said=" << k.usualSaid << "\n";  // (0.73.0)
+          << p << "bad_night=" << int(k.badNight) << "\n" << p << "sleep=" << k.sleep << "\n" << p << "usual_size=" << k.usual << "\n" << p << "usual_said=" << k.usualSaid << "\n"  // (0.73.0)
+          << p << "shape_size=" << k.lastSize << "\n" << p << "shape_food=" << k.lastFood << "\n" << p << "shape_active=" << k.lastActive << "\n" << p << "shape_minutes=" << k.lastMin << "\n";  // (0.73.50)
     };
     for (int w = 0; w < 2; ++w) {
         const std::string key = whoKey(w == 0 ? JASON : LUCIA);
@@ -69,6 +70,8 @@ void loadMood() {
         k.badNight = num(p + "bad_night", 0, 0, 1) > 0.5f;
         k.sleep = num(p + "sleep", k.badNight ? 30.f : 65.f, 0, 100), k.wokeAt = g_now - 1440.0;  // (0.67.0; a load: the night half worn off)
         k.usual = num(p + "usual_size", -1, -1, float(kStages - 1) + 0.5f), k.usualSaid = int(num(p + "usual_said", 0, -1, 1));  // (0.73.0)
+        k.lastSize = num(p + "shape_size", 0, -5, 5), k.lastFood = num(p + "shape_food", 0, 0, 3), k.lastActive = num(p + "shape_active", 0, -9, 0);  // (0.73.50)
+        k.lastMin = num(p + "shape_minutes", -1, -1, 1440);
         if (auto it = kv.find(p + "favourite"); it != kv.end()) k.fav = uint32_t(strtoul(it->second.c_str(), nullptr, 10));
         return k;
     };
@@ -540,9 +543,11 @@ void dayOver(int w, float eaten, float used, float effort, int stage) {
     Kept& k = g_kept[moodWho(w)];
     const float was = k.strain;
     Mood::dayOver(k, eaten, used, effort / 60.f, partOf(stage), rnd01(), rnd01());
-    if (g_health > 0 && on(NOTICES) && ((was < 40.f && k.strain >= 40.f) || (was < 70.f && k.strain >= 70.f)))
-        newsf(news::TOAST, "Living Large: %s feels sluggish lately (%.0f of 100). Some activity perks them up", whoName(w), k.strain);
-    logf("mood: %s's day over: strain %.0f -> %.0f, the next day %+.0f", whoName(w), was, k.strain, k.day);
+    if (g_health > 0 && on(NOTICES) && ((was < 40.f && k.strain >= 40.f) || (was < 70.f && k.strain >= 70.f)))  // (0.73.50: Out of Shape, was "sluggish")
+        newsf(news::TOAST, "Living Large: %s %s (%.0f of 100). A few active minutes a day bring it down: sprinting, climbing, swimming, running", whoName(w),
+              k.strain >= 70.f ? "is out of shape" : "is getting a bit out of shape", k.strain);
+    logf("mood: %s's day over: out of shape %.0f -> %.0f (size %+.1f, ate more than used %+.1f, %.1f active minutes %+.1f), the next day %+.0f", whoName(w), was, k.strain,
+         k.lastSize, k.lastFood, k.lastMin, k.lastActive, k.day);
 }
 double g_sleptAt = -1e9;
 // (0.67.0) How well: 0-100 from the hours, snoring (the heavier, the likelier), a full stomach, the mood and strain at bedtime, sore
@@ -558,7 +563,7 @@ void slept(int w, int hours) {  // the clock went on by some hours at once
         {-(rnd01() < 0.25f + 0.65f * part ? 12.f + 18.f * part : 0.f) * by, "snoring, awake every hour"},
         {full > 0.85f ? -14.f * by : full > 0.7f ? -7.f * by : full < 0.05f && life::weighs() ? -6.f * by : 0.f, full > 0.7f ? "a heavy meal before bed" : "went to bed hungry"},
         {k.mood < 40.f ? -(40.f - k.mood) * 0.45f * by : k.mood > 65.f ? 5.f : 0.f, k.mood < 40.f ? "a low mood kept them up" : "went to bed content"},
-        {-0.15f * k.strain * by, "sluggish and achy"},
+        {-0.15f * k.strain * by, "out of shape, achy"},
         {g_tired[moodWho(w)].sore > 60.f ? -5.f * by : 0.f, "sore feet and back"},
         {atHome() ? 8.f : -4.f * by, atHome() ? "their own bed" : "not their own bed"},
     };

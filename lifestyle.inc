@@ -38,7 +38,8 @@ double g_quietUntil = 0;  // after a load the clock jumps: not a day
 bool g_track = true, g_metab = true;
 bool g_lifeDirty = false;
 double g_saveAt = 0;
-struct SlotLife { float cond[2] = {-1, -1}, kg[2] = {-1, -1}, stomach[2] = {}; int grown[2] = {}, times[2] = {}, was[2] = {}; int day = 1; };
+struct SlotLife { float cond[2] = {-1, -1}, kg[2] = {-1, -1}, stomach[2] = {}; int grown[2] = {}, times[2] = {}, was[2] = {}; int day = 1;
+    float energy[2] = {-1, -1}; };  // (0.73.50) the kilocalories in the stomach (-1: a slot from before, energyGuess)
 std::map<int, SlotLife> g_slots;
 struct Day { int slot = -1, day = 0, who = 0, stage = -1; float metres = 0, sprint = 0, swim = 0, effort = 0, burn = 0, cond = 0, kg = 0, eaten = 0, used = 0, mood = -1; int workouts = 0; };  // (kg to workouts: 0.62.0)
 std::vector<Day> g_journal;
@@ -80,7 +81,7 @@ void saveLife() {
     for (auto& e : g_slots) {
         f << e.first << ".day=" << e.second.day << "\n";
         for (int w = 0; w < 2; ++w) f << e.first << "." << whoKey(w) << ".cond=" << e.second.cond[w] << "\n" << e.first << "." << whoKey(w) << ".kg=" << e.second.kg[w] << "\n"
-                                          << e.first << "." << whoKey(w) << ".stomach=" << e.second.stomach[w] << "\n"
+                                          << e.first << "." << whoKey(w) << ".stomach=" << e.second.stomach[w] << "\n" << e.first << "." << whoKey(w) << ".energy=" << e.second.energy[w] << "\n"
                                           << e.first << "." << whoKey(w) << ".stretched=" << e.second.grown[w] << "\n" << e.first << "." << whoKey(w) << ".stuffed=" << e.second.times[w] << "\n" << e.first << "." << whoKey(w) << ".stuffed_now=" << e.second.was[w] << "\n";
     }
     g_lifeDirty = false;
@@ -124,6 +125,7 @@ void loadLife() {
         g_cond[w] = std::min(100.f, num(p + ".cond", -1));
         t.effort = num(p + ".effort", 0), t.points = num(p + ".points", 0), t.burn = num(p + ".burn", 0), t.burnYesterday = num(p + ".burn_yesterday", 0);
         t.eaten = num(p + ".eaten", 0), t.used = num(p + ".used", 0), g_bodyOf[w].kg = num(p + ".kg", -1), g_bodyOf[w].stomach = std::max(0.f, num(p + ".stomach", 0)), g_bodyOf[w].energy = num(p + ".energy", -1);
+        if (g_bodyOf[w].energy < 0) g_bodyOf[w].energy = energyGuess(g_bodyOf[w].stomach);  // (0.73.50: was the room itself)
         g_bodyOf[w].grown = std::max(0, std::min(10, int(num(p + ".stretched", 0)))), g_bodyOf[w].times = std::max(0, std::min(20, int(num(p + ".stuffed", 0)))), g_bodyOf[w].was = num(p + ".stuffed_now", 0) != 0;
         fx::g_tired[w].sore = std::min(100.f, std::max(0.f, num(p + ".sore", 0))), fx::g_tired[w].chafe = std::min(100.f, std::max(0.f, num(p + ".chafe", 0)));
         fx::g_tired[w].deep = std::min(100.f, std::max(fx::g_tired[w].sore, num(p + ".deep", 0)));
@@ -145,6 +147,8 @@ void loadLife() {
         else if (strcmp(rest, "jason.kg") == 0) s.kg[JASON] = float(atof(e.second.c_str()));
         else if (strcmp(rest, "lucia.stomach") == 0) s.stomach[LUCIA] = float(atof(e.second.c_str()));
         else if (strcmp(rest, "jason.stomach") == 0) s.stomach[JASON] = float(atof(e.second.c_str()));
+        else if (strcmp(rest, "lucia.energy") == 0) s.energy[LUCIA] = float(atof(e.second.c_str()));  // (0.73.50)
+        else if (strcmp(rest, "jason.energy") == 0) s.energy[JASON] = float(atof(e.second.c_str()));
         for (int w = 0; w < 2; ++w) {
             const std::string p = std::string(whoKey(w)) + ".";
             const int v = std::max(0, atoi(e.second.c_str()));
@@ -159,7 +163,8 @@ void loadLife() {
 // A save written: conditioning and the day go with it. A save loaded: they come back (a save from before: from muscle).
 void keep(int slot) {
     SlotLife& s = g_slots[slot];
-    for (int w = 0; w < 2; ++w) s.cond[w] = g_cond[w], s.kg[w] = g_bodyOf[w].kg, s.stomach[w] = g_bodyOf[w].stomach, s.grown[w] = g_bodyOf[w].grown, s.times[w] = g_bodyOf[w].times, s.was[w] = g_bodyOf[w].was;
+    for (int w = 0; w < 2; ++w) s.cond[w] = g_cond[w], s.kg[w] = g_bodyOf[w].kg, s.stomach[w] = g_bodyOf[w].stomach, s.grown[w] = g_bodyOf[w].grown, s.times[w] = g_bodyOf[w].times, s.was[w] = g_bodyOf[w].was,
+        s.energy[w] = g_bodyOf[w].energy >= 0 ? g_bodyOf[w].energy : energyGuess(g_bodyOf[w].stomach);  // (0.73.50)
     s.day = g_day;
     saveLife();
     fx::moodKept(slot);
@@ -169,7 +174,10 @@ void load(int slot) {
     for (int w = 0; w < 2; ++w) {
         g_cond[w] = it != g_slots.end() ? it->second.cond[w] : -1.f;
         g_today[w] = Today{}, fx::g_tired[w] = fx::Tired{};
-        g_bodyOf[w].kg = it != g_slots.end() ? it->second.kg[w] : -1.f, g_bodyOf[w].stomach = it != g_slots.end() ? std::max(0.f, it->second.stomach[w]) : 0.f, g_bodyOf[w].energy = -1.f;
+        g_bodyOf[w].kg = it != g_slots.end() ? it->second.kg[w] : -1.f, g_bodyOf[w].stomach = it != g_slots.end() ? std::max(0.f, it->second.stomach[w]) : 0.f;
+        // (0.73.50) the slot's own kilocalories; a slot from before: guessed from the room (was -1: the room itself, as kilocalories)
+        g_bodyOf[w].energy = it != g_slots.end() && it->second.energy[w] >= 0 ? std::min(it->second.energy[w], 20000.f) : energyGuess(g_bodyOf[w].stomach);
+        g_bodyOf[w].carry = 0;
         if (it != g_slots.end()) g_bodyOf[w].grown = it->second.grown[w], g_bodyOf[w].times = it->second.times[w], g_bodyOf[w].was = it->second.was[w] != 0;
         else g_bodyOf[w].grown = g_bodyOf[w].times = 0, g_bodyOf[w].was = false;
         g_kgStage[w] = -1, g_effortKcal[w] = 0;

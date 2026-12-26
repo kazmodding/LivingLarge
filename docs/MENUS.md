@@ -3,13 +3,15 @@
 Built in 0.60.0 (2026-12-21) in heavy-weight/menu.inc (0.61.0 adds Shops and Perks to Food, and Bounce to Body in Motion): the list `kSpots` says which row stands where. Saved values are copied to their new page; the file as it was stays next to it as "values before 0.60.ini".
 
 ```
-Heavy Weight
-  Enabled, Mod Profile, Character, Fat, Other Character
+Living Large
+  Enabled, Mod Profile, Hold This Size, Held At, Character, Fat, Other Character
   The Body        Body Shapes, Body in Motion, Clothes (with Room in Clothes)
   Living Big      Weight and Measurements, Food, Movement and Strength, Steps Rest and Aches, Mood and Strangers,
                   Seats Cars and Gaps, People of the City, Goals and Journal
   The Mod         On the Screen, Tools (everything to test or read)
 ```
+Since 0.73.50 the Mood page's Long Run is **Out of Shape** and **Out of Shape Now**; the proposal below is kept as it was written.
+
 Limits of Kerosene: 32 pages (all used) and 128 rows a page. The Guide page is gone; GUIDE.md has the text.
 
 # The proposal of 2026-12-20

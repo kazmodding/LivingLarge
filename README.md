@@ -6,7 +6,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.49-blue)
+![Version](https://img.shields.io/badge/version-0.73.51-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.14.5-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -37,7 +37,7 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 - **Fullness you can see:** a big meal swells the belly for a while, and a stomach that's often stuffed slowly learns to hold more.
 - **Jiggle everywhere:** belly, chest, butt, thighs and upper arms, with a bounce on landing and a belly and chest that settle with gravity.
 - **Soft contact:** arms, thighs, chest and belly press against each other instead of passing through, and the belly really meets walls, counters and seats.
-- **Clothes that fit:** garments follow and stretch with the body, with their own room for each piece. Tight clothes may pop a button or split a seam.
+- **Clothes that fit:** garments follow and stretch with the body, with their own room for each piece, the cloth of jackets, hoodies and robes too, and a body drawn under them unless you'd rather the game hide it. Tight clothes may pop a button or split a seam.
 
 ### Living with it
 - **A heavier walk:** a waddle, a heavier posture, momentum that carries through stops, heavy steps, panting and sweat.
@@ -48,14 +48,14 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 
 ### Daily life
 - **Food that matters:** calories and prices for each food, cravings by taste, favourite foods, shop hours, regulars' discounts and burps after a big meal.
-- **Mood:** confidence, good and bad days, bad nights, comfort spots, and crash diets that take their toll.
+- **Mood:** confidence, good and bad days, bad nights, comfort spots, crash diets that take their toll, and getting out of shape after heavy days without activity.
 - **Fitness:** workouts, conditioning and streaks. A fitter body burns more at rest.
 - **Tracking:** the game's own fitness app shows the stage, plus a journal with weight, calories, measurements and a chart, and a mirror check at home.
 - **Hold This Size:** keep the body as it is while everything else goes on.
 
 ### The city
 - **People notice:** jokes, kind words, stares, and strangers stepping aside as you push through a crowd.
-- **Bodies of every size:** adults around the city get their own weights, figures and body physics.
+- **Bodies of every size:** adults around the city get their own weights, figures and body physics, up to twice past the body at Max if you like.
 
 ### Your rules
 - **Mod Profile:** Full, Visual Only (the body changes, no gameplay effects) or Static Body.
@@ -67,12 +67,12 @@ Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what
 ## What players ask for
 
 <!-- STATUS START: made by docs/status.py -->
-The mod covers **37 of the 59** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
+The mod covers **38 of the 59** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
 
 <p align="center"><img src="docs/status.svg" alt="Status of what players ask for" width="100%"></p>
 
 <details open>
-<summary><b>🟩 Finished: 37</b></summary>
+<summary><b>🟩 Finished: 38</b></summary>
 
 - Fullness meter with temporary belly growth
 - Belly and body grow with fat level
@@ -111,6 +111,7 @@ The mod covers **37 of the 59** things players most often ask for in a weight mo
 - Burps
 - Tight clothes in play: seams strain and rip, the fit holds back, heat, seats
 - Sweat that soaks the clothes, and drinks that cool
+- Belly type: firm and round, or soft and hanging
 
 </details>
 
@@ -130,9 +131,8 @@ The mod covers **37 of the 59** things players most often ask for in a weight mo
 </details>
 
 <details>
-<summary><b>⬜ Pending: 6</b></summary>
+<summary><b>⬜ Pending: 5</b></summary>
 
-- Belly type: firm and round, or soft and hanging
 - Actions in the game's own prompts
 - Photo mode poses
 - Shaping the body's own mesh

@@ -20,7 +20,8 @@ const char* const kSrcName[SRCS] = {"food", "people", "the body", "rest and slee
 enum Attitude { LOVES, MIXED, SELF_CONSCIOUS };
 int g_att[2] = {MIXED, MIXED};  // Feelings About Gaining, Jason and Lucia (moodWho order)
 struct Kept {  // (kept in mood.ini, per character)
-    float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false;
+    float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false;  // (strain: shown as Out of Shape since 0.73.50)
+    float lastSize = 0, lastFood = 0, lastActive = 0, lastMin = -1;  // (0.73.50) the last day's parts of Out of Shape (lastMin < 0: no day over yet)
     float sleep = 65;               // (0.67.0) last night's quality
     double wokeAt = -1e9;           // when (g_now), not kept: after a load the night is half worn off
     float pull[SRCS] = {};          // what moved the mood lately, fading over a quarter of an hour; not kept
@@ -129,10 +130,13 @@ struct Mood {
         return k.mood - was;
     }
     // A day over: what was eaten and used (kilocalories), the effort in minutes, the stage's share of Max; two dice, 0-1.
+    // (0.73.50) Out of Shape (it was "strain", a word Seams straining uses too; the user: "This strain moodlet is not very informative"): the same
+    // sum as before, its parts kept for the Mood page: the size, eating more than was used, the activity.
     static void dayOver(Kept& k, float eaten, float used, float minutes, float part, float r0, float r1) {
         k.day = (r0 + r1 - 1.f) * 12.f;
         const float over = used > 0 ? (eaten - used) / used : 0.f;
-        k.strain = std::min(100.f, std::max(0.f, k.strain + (part > 0 ? 1.f + 4.f * part : -5.f) + 3.f * to01(over) - std::min(9.f, 0.9f * minutes)));
+        k.lastSize = part > 0 ? 1.f + 4.f * part : -5.f, k.lastFood = 3.f * to01(over), k.lastActive = -std::min(9.f, 0.9f * minutes), k.lastMin = minutes;
+        k.strain = std::min(100.f, std::max(0.f, k.strain + k.lastSize + k.lastFood + k.lastActive));
     }
     // Calories used over some time: more used than eaten adds up.
     // (0.73.1) Only an empty stomach runs a deficit up; with food in it, what is used is paid back twice as fast. Before, only what the mood saw eaten

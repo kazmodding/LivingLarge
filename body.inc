@@ -409,7 +409,7 @@ void statusGather(int who, int s) {  // five times a second
     }
     if (const float bad = Mood::badSleep(k, g_now), good = Mood::goodSleep(k, g_now); bad > 0.05f || good > 0.3f || g_show == 3)  // (0.67.0) last night's quality
         tile(S_SLEEP, icons::SLEEP, k.sleep / 100.f, bad > 0.5f ? 2 : bad > 0.05f ? 1 : 0, k.sleep >= 80 ? "Well rested" : k.sleep >= 60 ? "Rested" : k.sleep >= 40 ? "So-so night" : k.sleep >= 20 ? "Slept badly" : "Barely slept", false);
-    simple(S_STRAIN, icons::HEART, k.strain, 40.f, 70.f, 90.f, "Strain", "A bit sluggish", "Sluggish lately", "Worn right out");
+    simple(S_STRAIN, icons::HEART, k.strain, 40.f, 70.f, 90.f, "In shape", "A bit out of shape", "Out of shape", "Badly out of shape");  // (0.73.50: was Strain, sluggish)
     if (g_soakBy > 0 && (g_soakNow > 30.f || g_show == 3)) {  // (0.73.1) sweat soaked into the clothes, and the thirst of a long soak
         const float wet = g_soakNow;
         const int l = levelOf(wet, 40.f, 70.f, 90.f, was(S_SOAK));
@@ -503,9 +503,23 @@ void txtMood(void*, char* o, uint32_t n) {
     const float m = keptNow().mood;
     snprintf(o, n, "%.0f of 100: %s%s", m, m < 20 ? "miserable" : m < 40 ? "down" : m < 60 ? "all right" : m < 80 ? "good" : "on top of the world", g_mood.craves(g_now) ? ", has a craving" : "");
 }
+// (0.73.50) Out of Shape (was Long Run, "strain"): where it stands and what the last day did to it
 void txtLong(void*, char* o, uint32_t n) {
     const Kept& k = keptNow();
-    snprintf(o, n, "strain %.0f of 100%s%s", k.strain, life::weighs() && Mood::starved(k) > 0 ? ", running on empty" : "", k.badNight ? ", slept badly" : "");
+    const char* word = k.strain >= 90.f ? "badly out of shape" : k.strain >= 70.f ? "out of shape" : k.strain >= 40.f ? "a bit out of shape" : "in shape";
+    if (k.lastMin < 0) return (void)snprintf(o, n, "%.0f of 100, %s. It changes when a game day ends", k.strain, word);
+    snprintf(o, n, "%.0f of 100, %s. Last day %+.0f: size %+.0f, ate more than used %+.0f, %.0f active minutes %+.0f", k.strain, word,
+             k.lastSize + k.lastFood + k.lastActive, k.lastSize, k.lastFood, k.lastMin, k.lastActive);
+}
+// What it does now (mood.inc: the breath from 35 with Health Over Time, the out-of-puff spells past 0.35 of it, the mood's settling, the night)
+void txtShapeFx(void*, char* o, uint32_t n) {
+    const Kept& k = keptNow();
+    const float h = Mood::by(g_health), s = Mood::to01((k.strain - 35.f) / 65.f) * h, mood = -0.06f * k.strain, night = -0.15f * k.strain * Mood::by(g_sleepBy);
+    char puff[64] = "";
+    if (h > 0 && s > 0.35f) snprintf(puff, sizeof puff, ", short out-of-puff spells after hard effort");
+    else if (h > 0 && 35.f + 22.75f / h <= 100.f) snprintf(puff, sizeof puff, ", out-of-puff spells from %.0f", std::ceil(35.f + 22.75f / h));
+    if (h <= 0) snprintf(o, n, "breath as usual (Health Over Time is off); mood %+.0f, sleep %+.0f", mood, night);
+    else snprintf(o, n, "breath runs out up to %.0f%% sooner in effort%s; mood %+.0f, sleep %+.0f", 25.f * s, puff, mood, night);
 }
 // (0.67.0) the hub, on the page: where the mood settles and why, what moved it lately, what it does now, and last night
 void txtSettle(void*, char* o, uint32_t n) {
@@ -515,7 +529,7 @@ void txtSettle(void*, char* o, uint32_t n) {
     std::string s;
     char b[48];
     auto part = [&](float v, const char* what) { if (std::fabs(v) >= 0.5f) snprintf(b, sizeof b, ", %s %+.0f", what, v), s += b; };
-    part(h.day, "the day"), part(h.size, "size"), part(h.tight, "tight clothes"), part(h.strain, "strain"), part(h.diet, "running on empty"), part(h.sleep, "last night");
+    part(h.day, "the day"), part(h.size, "size"), part(h.tight, "tight clothes"), part(h.strain, "out of shape"), part(h.diet, "running on empty"), part(h.sleep, "last night");
     snprintf(o, n, "about %.0f%s", std::min(100.f, std::max(0.f, h.all)), s.c_str());
 }
 void txtPulls(void*, char* o, uint32_t n) {
@@ -601,15 +615,19 @@ void makeMood(void* c, KeroMenu main) {
     const KeroMenu page = g_api->menu_create(c, "Living Large Mood");
     g_api->add_link(c, main, "Mood and People", "How they feel, what strangers say, food, sleep and clothes, and where the weight goes.", page);
     g_api->add_info(c, page, "Mood", "Kind words, new outfits, favourite food, training and rest lift it; jokes, stares, hunger, sore feet, tight clothes and bad nights wear it down.", txtMood, nullptr);
-    g_api->add_info(c, page, "Long Run", "Heavy days, overeating and no effort add strain; effort and lighter days take it away.", txtLong, nullptr);
+    g_api->add_info(c, page, "Out of Shape", "The heart icon. It changes when a game day ends: a day past the game's Max adds 1 to 5 (more the larger), eating more than "
+                    "they burned up to 3; activity takes up to 9 away, 0.9 an active minute (sprinting and climbing count whole, swimming 0.8, running half, cycling 0.4, "
+                    "walking not). A day at or below the game's Max takes 5 away. 40: a bit out of shape, 70: out of shape, 90: badly.", txtLong, nullptr);
+    g_api->add_info(c, page, "Out of Shape Now", "What it does now. From 35 the breath runs out sooner in effort, and further on come short out-of-puff spells after hard "
+                    "effort (both with Health Over Time). It also lowers where the mood settles, and the night's sleep.", txtShapeFx, nullptr);
     g_api->add_info(c, page, "Settles Toward", "Where the mood drifts by itself over some minutes, and what puts it there: the day's luck, how they feel about their size, "
-                    "tight clothes, strain, running on empty, last night.", txtSettle, nullptr);
+                    "tight clothes, being out of shape, running on empty, last night.", txtSettle, nullptr);
     g_api->add_info(c, page, "What Moves It", "What raised or lowered the mood in the last quarter of an hour or so: food, people, the body (hunger, sore feet, "
                     "out of breath, sweat, too full), rest and sleep, activity, looks and size.", txtPulls, nullptr);
     g_api->add_info(c, page, "Mood Effects Now", "What the mood and last night do now. Good: faster, breath back sooner and lasting longer, more from training. "
                     "Low or tired: slower (most in the morning after a bad night), short of breath, more cravings and stumbles, jokes sting more.", txtMoodFx, nullptr);
     g_api->add_info(c, page, "Last Night", "How well they slept: the hours (7 to 10 is best), snoring (the heavier, the likelier), a heavy meal or hunger at bedtime, "
-                    "the mood and strain then, sore feet, their own bed or not. It wears off over the day.", txtNight, nullptr);
+                    "the mood and how out of shape they are then, sore feet, their own bed or not. It wears off over the day.", txtNight, nullptr);
     g_api->add_header(c, page, "Food");
     g_api->add_info(c, page, "Favourite Food", "Found by itself when they have had the same thing three times, or chosen with the button below. It lifts the mood, most of all during a craving.", txtFav, nullptr);
     g_api->add_info(c, page, "Craving", "Now and then they want something: the favourite, or something sweet, salty, fried, fresh and so on, by the time of day. Eating it lifts the mood, more the longer they waited; other food only takes the edge off. Holding out costs a little.", txtCrave, nullptr);
@@ -664,7 +682,8 @@ void makeMood(void* c, KeroMenu main) {
         {"Mood Shows", "Low: slumped, a little slower, breath comes back slower. High: upright, breath comes back faster. 0: off.", &g_moodBy, 200},
         {"Cravings", "How often they want something; sooner when low or dieting hard. Giving in lifts the mood. Needs Calories and Weight. 0: off.", &g_crave, 200},
         {"Crash Diet", "Far too little food for a day or more: running on empty, grumpy, slower and hungrier; weight comes off slower and comes back faster. Needs Calories and Weight. 0: off.", &g_diet, 100},
-        {"Health Over Time", "Strain makes breath run out sooner and, after hard effort, a short puffed-out spell. 0: off.", &g_health, 200},
+        {"Health Over Time", "Being out of shape (the heart icon; the Mood page says how much) makes breath run out sooner and, after hard effort, brings a short "
+                             "puffed-out spell. 0: off.", &g_health, 200},
         {"Bad Nights", "How much sleep matters: each night gets a quality (see Last Night). A good one helps the next day, a bad one drags it; both fade by evening. 0: off.", &g_sleepBy, 200},
         {"Stumbles", "Running on with hardly any breath left, they may miss a step. They never fall. 0: off.", &g_stumble, 200},
         {"Tight Clothes", "Each outfit remembers the weight it was new at. Outgrown: less breath and a lower mood; the rows below make it felt in play. Needs Calories and Weight. 0: off (and all of those).", &g_snug, 200},
@@ -797,6 +816,6 @@ void makeStatus(void* c, KeroMenu main) {
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
     g_api->add_header(c, page, "What They Mean");
     static const char* const kMeans[][2] = {{"Scale", "weight"}, {"Fork and Knife", "how full they are"}, {"Face", "mood"}, {"Footprint", "sore feet and back"}, {"Two Legs", "chafed thighs"}, {"Shirt", "tight clothes"},
-        {"Steering Wheel", "a tight seat or gap"}, {"Burger", "a craving"}, {"Sun", "heat"}, {"Moon", "slept badly"}, {"Heart", "strain: feeling sluggish"}, {"Lungs", "breath, if the bar is off"}, {"Spiral", "food coma"}};
+        {"Steering Wheel", "a tight seat or gap"}, {"Burger", "a craving"}, {"Sun", "heat"}, {"Moon", "slept badly"}, {"Heart", "out of shape (Mood page: what adds to it)"}, {"Lungs", "breath, if the bar is off"}, {"Spiral", "food coma"}};
     for (const auto& m : kMeans) g_api->add_info(c, page, m[0], "The tile fills from below. Grey: fine, green: good, yellow, orange, red: worse.", [](void* u, char* o, uint32_t n) { snprintf(o, n, "%s", static_cast<const char*>(u)); }, const_cast<char*>(m[1]));
 }

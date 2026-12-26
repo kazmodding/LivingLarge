@@ -4,6 +4,13 @@
 // something eaten or drunk, however the game shows it, and how much. That goes into the stomach (fullness), is digested over some hours of
 // the game's clock, and what the body doesn't use becomes weight in kilograms; what it lacks is taken off. The weight picks the stage,
 // each with a margin: the way back is further than the way there. The game's own step at night is held while this is on.
+// (0.73.50) What counts is the day's balance, not each minute's. Digested, a meal comes in faster than the body uses it, so each minute of it
+// was over and went on at the gain rate, though the day as a whole was short: the user, "always gaining weight, and never losing it. Even in
+// days that I burn a lot of calories". From the log: two energy drinks, 338 kcal, on a day she used 3739, were +0.75 kg within four of the
+// game's hours. Now what was short (up to a day's use at rest) is paid back first, at the rate it came off, and only what is left over gains;
+// the other way round, effort first takes off what a meal just put on, at the rate it went on. Tested outside the game on this code: eating
+// what she uses, three meals a day for five days, was +11.6 kg, now -0.05; 870 kcal short a day for five days was +1.2 kg, now -4.3 (-4.35 by
+// the rates); 930 over a day +20.0, now +13.6 (+15.5 by the rates, the last meal not yet digested); with Hold This Size nothing changes.
 
 namespace kcal {
 constexpr float kPoint = 25.f;            // kilocalories a point of the game's balance stands for (its 100: 2500)
@@ -26,7 +33,8 @@ template <class At> int stageFor(float kg, int now, At at) {
 constexpr float kFullFat = 0.35f, kFullRound = 0.45f;
 inline float swell(float full) { return full <= 1.f ? std::pow(std::max(0.f, full), 0.8f) : std::min(2.4f, full); }  // (0.52.0: past the usual 100 a stretched stomach shows as much more)
 struct Body { float energy = -1;  // (0.69.0) kilocalories still to digest; the stomach itself counts how full (-1: as full, an older save)
-    float kg = -1, stomach = 0; int grown = 0, times = 0; bool was = false; float more = 1, pace = 1, rest = 1; };  // (rest: 0.62.0, a fitter body uses more)  // (more, pace: perks, 0.61.0)  // kilograms; kilocalories not digested yet; the stretching: tens over 100, times stuffed since the last ten, this time counted
+    float kg = -1, stomach = 0; int grown = 0, times = 0; bool was = false; float more = 1, pace = 1, rest = 1;
+    float carry = 0; };  // (0.73.50) kilocalories over (+) or short (-) lately, already in the weight: at most a day's use at rest; not kept  // (rest: 0.62.0, a fitter body uses more)  // (more, pace: perks, 0.61.0)  // kilograms; kilocalories not digested yet; the stretching: tens over 100, times stuffed since the last ten, this time counted
 // The stomach stretches (0.52.0). Full is 100 at first; stuffed is 20 over whatever full is. Stuffed so many times, and full is 10 more
 constexpr float kStuffed = 0.20f;
 inline float limit(const Body& b) { return (1.f + 0.1f * float(b.grown)) * b.more; }
@@ -55,7 +63,14 @@ inline float live(Body& b, float minutes, float effort, int stage, float gain, f
     const float got = std::min(b.stomach, holds(b, stage) * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
     const float rel = b.stomach - got < 1.f ? b.energy : b.stomach > 0 ? b.energy * got / b.stomach : 0.f, over = rel - used;  // (the calories go with the room they took)
     b.stomach -= got, b.energy = std::max(0.f, b.energy - rel);
-    b.kg += over > 0 ? over * kGain * gain : over * kLose * lose;
+    if (!(gain > 0) && !(lose > 0)) return used;  // (Hold This Size: the weight stays, and nothing is owed)
+    // (0.73.50) the day's balance: what goes the other way settles what is owed first, at the rate it was counted at
+    { const float most = need(b.kg) * b.rest; b.carry = std::isfinite(b.carry) ? std::max(-most, std::min(most, b.carry)) : 0.f; }  // (at most a day's use at rest)
+    float rest = over;
+    if (rest > 0 && b.carry < 0) { const float back = std::min(rest, -b.carry); b.kg += back * kLose * lose, b.carry += back, rest -= back; }
+    else if (rest < 0 && b.carry > 0) { const float back = std::min(-rest, b.carry); b.kg -= back * kGain * gain, b.carry -= back, rest += back; }
+    b.kg += rest > 0 ? rest * kGain * gain : rest * kLose * lose;
+    b.carry += rest;
     return used;
 }
 }  // namespace kcal
@@ -64,6 +79,10 @@ bool g_kcalOn = true;
 int g_stretchAfter = 3, g_stretchMost = 100;  // (0.52.0) times stuffed for ten more; how much more at most
 int g_gainPct = 100, g_losePct = 100, g_mealPct = 100, g_swellPct = 100;
 int g_fillPct = 200;  // (0.71.14) Fullness per Bite: how much room food takes, its calories apart (the user: a stomach took far too many items)
+// (0.73.50) The kilocalories in a stomach whose own weren't kept (a save slot from before 0.73.50): as much as food of no known kind brings for
+// that room. Before, they were taken as the room itself: her save loaded with the stomach at 123 % of full (about 3200 of room) and that came in as
+// 3200 kcal, 101.7 to 108.4 kg in the next game hours on 142 kcal eaten (the user: "It seems I'm always gaining weight, and never losing it").
+float energyGuess(float stomach) { return std::max(0.f, stomach) / std::max(0.5f, 1.2f * float(g_fillPct) / 100.f); }
 kcal::Body g_bodyOf[2];
 int g_kgStage[2] = {-1, -1};            // the stage the weight was last matched to
 float g_effortKcal[2] = {};             // not taken off yet
@@ -73,7 +92,9 @@ constexpr float kBalanceMost = 125.f, kRoomAt = 112.f, kRoomTo = 104.f;  // (104
 // (0.71.4) The game's own weight off: its balance kept in the middle, never an excess (100 and up) nor a shortfall, so the game neither
 // warns of a gain or a loss nor steps the body at night. Each meal's rise is read first. Only with the scale on, and with Enabled.
 bool g_noGame = true;
-constexpr float kKeepLow = 60.f, kKeepHigh = 90.f, kKeepTo = 75.f;
+// (0.73.50) 40 to 60, back to 50 (was 60 to 90, back to 75): the user, "it sends notifications of weight gain everytime I eat something". From
+// the log: a meal took it from 75 up to 95, five at a bite, before it was put back, close to the game's 100. Now a meal gets to about 65 at most.
+constexpr float kKeepLow = 40.f, kKeepHigh = 60.f, kKeepTo = 50.f;
 int g_useSeconds = 0;                   // how long something has been eaten, drunk or used, at the limit
 float g_balance = NAN;                  // the game's, as last read
 uintptr_t g_balanceRec = 0;
@@ -358,8 +379,8 @@ void makeScale(void* c, KeroMenu main) {
     std::vector<KeroItem> saved;
     saved.push_back(g_api->add_toggle(c, page, "Calories and Weight", "On: what they eat and do changes their weight and size as the day goes on. Off: one stage a night at most, by the game's rule, as before 0.32.",
                                       g_kcalOn ? 1 : 0, [](void*, int32_t v) { g_kcalOn = v != 0; }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Gain Speed", "Percent. 100: 300 kcal too many are 1 kg. 0: no gain.", g_gainPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_gainPct = pct300(v); }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Loss Speed", "Percent. 100: 1000 kcal too few are 1 kg. 0: no loss.", g_losePct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_losePct = pct300(v); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Gain Speed", "Percent. 100: 300 kcal more than the day uses are 1 kg. 0: no gain.", g_gainPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_gainPct = pct300(v); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Loss Speed", "Percent. 100: 1000 kcal fewer than the day uses are 1 kg. 0: no loss. A meal first pays back what the day was short, at this rate.", g_losePct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_losePct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Fullness per Bite", "Percent. How much each bite fills the stomach; its calories stay the same. 100: as before 0.71.14 (filling up took many items, "
                                    "and all their calories). 200: full on half as many, with half the calories. Needs Calories and Weight on.", g_fillPct, 50, 400, 10, "%d%%",
                                    [](void*, int32_t v) { g_fillPct = std::max(50, std::min(400, int(v))); }, nullptr));
@@ -369,7 +390,7 @@ void makeScale(void* c, KeroMenu main) {
     saved.push_back(g_api->add_int(c, page, "Most Stretch", "How far over 100 it may go. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.", g_stretchMost, 0, 100, 10, "+%d", [](void*, int32_t v) { g_stretchMost = std::max(0, std::min(100, v)); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Count Every Meal", "The game's calorie balance stops at 125 and shows no more meals then. On: it is kept a little lower (104, still an excess for the game), so every meal counts. Off: the balance is left alone.",
                                       g_room ? 1 : 0, [](void*, int32_t v) { g_room = v != 0; }, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Game's Own Weight Off", "On: only the mod's weight counts. The game's calorie balance is kept in the middle (60 to 90 of its 100), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).",
+    saved.push_back(g_api->add_toggle(c, page, "Game's Own Weight Off", "On: only the mod's weight counts. The game's calorie balance is kept in the middle (40 to 60 of its 100, back to 50), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).",
                                       g_noGame ? 1 : 0, [](void*, int32_t v) { g_noGame = v != 0; }, nullptr));
     g_api->add_header(c, page, "Try It");
     g_api->add_action(c, page, "Gain 1 kg", "1 kg more on the scale at once; the size follows once a stage's weight is passed. Needs Calories and Weight on.", [](void*) { moreKg(1.f); }, nullptr);

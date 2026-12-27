@@ -32,6 +32,41 @@ int moodWho(int who) { return who == JASON ? 0 : 1; }
 Kept& keptNow() { return g_kept[moodWho(g_run.who)]; }
 
 std::string moodPath() { return g_dir + "mood.ini"; }
+// (0.73.55) What each save carries of the long run, beside its mood: the weight each outfit was first worn at, the outfits that lost a
+// button or a seam, the rides and how often each food was had. In mood.ini with no prefix (as before); with each save in
+// progress\slot<N>.ini after "rec.". The foods' kilocalories and names are what the mod learnt of them, not of a save: they stay here.
+void writeRecords(std::ostream& f, const std::string& pre) {
+    for (int w = 0; w < 2; ++w) {
+        const std::string key = pre + whoKey(w == 0 ? JASON : LUCIA);
+        for (const auto& o : g_outfits[w]) f << key << ".outfit." << o.first << "=" << o.second << "\n";
+        for (const uint32_t b : g_burstFits[w]) f << key << ".burst." << b << "=1\n";
+        for (const uint32_t b : g_poppedFits[w]) f << key << ".popped." << b << "=1\n";  // (0.72.0)
+        for (const auto& r : g_rides[w]) f << key << ".ride." << r.first << "=" << r.second << "\n";
+        for (const auto& d : g_foods) if (d.second.times[w]) f << key << ".ate." << d.first << "=" << d.second.times[w] << "\n";
+    }
+}
+void clearRecords() {
+    for (int w = 0; w < 2; ++w) g_outfits[w].clear(), g_rides[w].clear(), g_burstFits[w].clear(), g_poppedFits[w].clear();
+    for (auto& d : g_foods) d.second.times[0] = d.second.times[1] = 0;
+}
+void readRecords(const std::map<std::string, std::string>& kv, const std::string& pre) {
+    clearRecords();
+    for (int w = 0; w < 2; ++w) {
+        const std::string key = pre + whoKey(w == 0 ? JASON : LUCIA);
+        const std::string outfit = key + ".outfit.", ride = key + ".ride.", ate = key + ".ate.", burst = key + ".burst.", popped = key + ".popped.";
+        for (const auto& e : kv) {
+            const int n = std::max(0, std::min(100000, atoi(e.second.c_str())));
+            if (e.first.compare(0, popped.size(), popped) == 0) { if (g_poppedFits[w].size() < 200) g_poppedFits[w].insert(uint32_t(strtoul(e.first.c_str() + popped.size(), nullptr, 10))); }
+            else if (e.first.compare(0, burst.size(), burst) == 0) { if (g_burstFits[w].size() < 200) g_burstFits[w].insert(uint32_t(strtoul(e.first.c_str() + burst.size(), nullptr, 10))); }
+            else if (e.first.compare(0, ride.size(), ride) == 0) { if (g_rides[w].size() < 150) g_rides[w][strtoull(e.first.c_str() + ride.size(), nullptr, 10)] = n; }
+            else if (e.first.compare(0, ate.size(), ate) == 0) g_foods[uint32_t(strtoul(e.first.c_str() + ate.size(), nullptr, 10))].times[w] = n;
+            else if (e.first.compare(0, outfit.size(), outfit) == 0 && g_outfits[w].size() < 200) {
+                const float v = strtof(e.second.c_str(), nullptr);
+                if (std::isfinite(v) && v > 0) g_outfits[w][uint32_t(strtoul(e.first.c_str() + outfit.size(), nullptr, 10))] = v;
+            }
+        }
+    }
+}
 void saveMood() {
     std::ofstream f(wpath(moodPath()), std::ios::trunc);
     if (!f) return;
@@ -45,13 +80,9 @@ void saveMood() {
         const std::string key = whoKey(w == 0 ? JASON : LUCIA);
         put("current." + key + ".", g_kept[w]);
         f << key << ".figure=" << g_fig[w] << "\n" << key << ".figure_from=" << g_figFrom[w] << "\n";
-        for (const auto& o : g_outfits[w]) f << key << ".outfit." << o.first << "=" << o.second << "\n";
-        for (const uint32_t b : g_burstFits[w]) f << key << ".burst." << b << "=1\n";
-        for (const uint32_t b : g_poppedFits[w]) f << key << ".popped." << b << "=1\n";  // (0.72.0)
-        for (const auto& r : g_rides[w]) f << key << ".ride." << r.first << "=" << r.second << "\n";
-        for (const auto& d : g_foods) if (d.second.times[w]) f << key << ".ate." << d.first << "=" << d.second.times[w] << "\n";
         for (const auto& s : g_keptSlots) put("slot" + std::to_string(s.first) + "." + key + ".", s.second[size_t(w)]);
     }
+    writeRecords(f, "");
     for (const auto& d : g_foods) {
         f << "food." << d.first << "=" << d.second.kcal << "\n";
         if (!d.second.name.empty()) f << "name." << d.first << "=" << d.second.name << "\n";
@@ -78,29 +109,18 @@ void loadMood() {
     g_keptSlots.clear();
     for (const auto& e : kv)
         if (e.first.compare(0, 4, "slot") == 0) g_keptSlots[atoi(e.first.c_str() + 4)];
+    g_foods.clear();
+    for (const auto& e : kv) {
+        if (e.first.compare(0, 5, "food.") == 0) { const float v = strtof(e.second.c_str(), nullptr); g_foods[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 10))].kcal = std::isfinite(v) ? v : 0.f; }
+        else if (e.first.compare(0, 5, "name.") == 0) g_foods[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 10))].name = e.second.substr(0, 40);
+    }
     for (int w = 0; w < 2; ++w) {
-        const std::string key = whoKey(w == 0 ? JASON : LUCIA), outfit = key + ".outfit.";
+        const std::string key = whoKey(w == 0 ? JASON : LUCIA);
         g_kept[w] = get("current." + key + ".");
         for (auto& s : g_keptSlots) s.second[size_t(w)] = get("slot" + std::to_string(s.first) + "." + key + ".");
         g_fig[w] = int(num(key + ".figure", 0, 0, 4)), g_figFrom[w] = num(key + ".figure_from", -1, -1, 1000);
-        g_outfits[w].clear(), g_rides[w].clear(), g_burstFits[w].clear(), g_poppedFits[w].clear();
-        const std::string ride = key + ".ride.", ate = key + ".ate.", burst = key + ".burst.", popped = key + ".popped.";
-        if (w == 0) g_foods.clear();
-        for (const auto& e : kv) {
-            const int n = std::max(0, std::min(100000, atoi(e.second.c_str())));
-            if (e.first.compare(0, popped.size(), popped) == 0) { if (g_poppedFits[w].size() < 200) g_poppedFits[w].insert(uint32_t(strtoul(e.first.c_str() + popped.size(), nullptr, 10))); }
-            else if (e.first.compare(0, burst.size(), burst) == 0 && g_burstFits[w].size() < 200) g_burstFits[w].insert(uint32_t(strtoul(e.first.c_str() + burst.size(), nullptr, 10)));
-            else if (e.first.compare(0, ride.size(), ride) == 0 && g_rides[w].size() < 150) g_rides[w][strtoull(e.first.c_str() + ride.size(), nullptr, 10)] = n;
-            else if (e.first.compare(0, ate.size(), ate) == 0) g_foods[uint32_t(strtoul(e.first.c_str() + ate.size(), nullptr, 10))].times[w] = n;
-            else if (w == 0 && e.first.compare(0, 5, "food.") == 0) { const float v = strtof(e.second.c_str(), nullptr); g_foods[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 10))].kcal = std::isfinite(v) ? v : 0.f; }
-            else if (w == 0 && e.first.compare(0, 5, "name.") == 0) g_foods[uint32_t(strtoul(e.first.c_str() + 5, nullptr, 10))].name = e.second.substr(0, 40);
-        }
-        for (const auto& e : kv)
-            if (e.first.compare(0, outfit.size(), outfit) == 0 && g_outfits[w].size() < 200) {
-                const float v = strtof(e.second.c_str(), nullptr);
-                if (std::isfinite(v) && v > 0) g_outfits[w][uint32_t(strtoul(e.first.c_str() + outfit.size(), nullptr, 10))] = v;
-            }
     }
+    readRecords(kv, "");  // (0.73.55: the same keys as before, read by the code each save's copy is read with)
 }
 void moodKept(int slot) { g_keptSlots[slot] = {g_kept[0], g_kept[1]}, saveMood(); }  // the game saved there
 void moodLoaded(int slot) {
@@ -111,6 +131,13 @@ void moodLoaded(int slot) {
         if (!g_kept[w].fav) g_kept[w].fav = fav;
     }
     g_mood = Mood{};
+}
+// (0.73.55) a new playthrough: each starts as a character the mod has never seen, no favourite, nothing worn or eaten yet
+void moodFresh() {
+    for (int w = 0; w < 2; ++w) g_kept[w] = Kept{};
+    g_mood = Mood{};
+    clearRecords();
+    saveMood();
 }
 
 // Recordings (0.42.0): recorded\\NAME1.wav to NAME9.wav in the addon's folder, 44100 a second, one channel, 16 bits. Without them the mod makes its own sounds.
@@ -147,10 +174,10 @@ const std::vector<std::vector<int16_t>>& recorded(const std::string& name) {
 void hear(Noise what) {
     if (g_sounds <= 0) return;
     acted("Body Sounds");  // (0.73.0)
-    static const char* const kName[NOISES] = {"sound_growl.wav", "sound_hiccup.wav", "sound_sigh.wav", "sound_button.wav", "sound_creak.wav", "sound_rip.wav", "sound_crack.wav", "sound_peel.wav", "sound_burp.wav"};
-    static int made[NOISES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
+    static const char* const kName[NOISES] = {"sound_growl.wav", "sound_hiccup.wav", "sound_sigh.wav", "sound_button.wav", "sound_creak.wav", "sound_rip.wav", "sound_crack.wav", "sound_peel.wav", "sound_burp.wav", "sound_groan.wav", "sound_scrape.wav"};
+    static int made[NOISES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::wstring path = wpath(g_dir + kName[what]);
-    static const char* const kReal[NOISES] = {"growl", "hiccup", "sigh", "button", "creak", "rip", "crack", "peel", "burp"};
+    static const char* const kReal[NOISES] = {"growl", "hiccup", "sigh", "button", "creak", "rip", "crack", "peel", "burp", "groan", "scrape"};
     static const std::vector<std::vector<int16_t>> none;
     // (hiccups and sighs are a voice: Lucia's are hiccupN.wav, Jason's hiccup_mN.wav (0.50.2); Jason has no sigh)
     const bool man = g_run.who == JASON && (what == HICCUP || what == SIGH || what == BURP);
@@ -763,10 +790,7 @@ void moodTick(const Ped& me, int who, int s, float dt, const Vector3& here, bool
         logf("mood: %s: once for this outfit", kind % 2 ? "a button pops off" : "a seam rips"), acted("Seam Strain"), tips::due(tips::RIP);
         snicker(me, here, Ped{}, 0.8f, 1.0);
     }
-    if (g_move.sat && foot && n.part >= 0.3f && !quietSeat()) {  // the seat complains (0.38.0)
-        hear(CREAK);
-        if (rnd01() < 0.3f * n.part) snicker(me, here, Ped{}, 0.6f, 1.2);
-    }
+    // (0.73.52) the seat's creak as they sit down (0.38.0) is Furniture Complains' now, with its slider (world.inc)
     if (m.tripped) acted("Stumbles");
     if (m.dizzy) acted("Health Over Time");
     if (n.comfy && g_comfort > 0) actedFor("Comfort Spots", dt);

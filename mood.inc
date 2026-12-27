@@ -372,10 +372,10 @@ const Share kFigure[] = {
 float figureBy(float kg, float from, int pct) { return from > 0 && kg > 0 ? std::min(1.5f, std::max(0.f, (kg - from) / 20.f)) * pct / 100.f : 0.f; }
 
 // ---- sounds of the body's own, made here: 22050 a second, 16 bit, one channel ------------------------------------------------
-enum Noise { GROWL, HICCUP, SIGH, POP, CREAK, RIP, CRACK, PEEL, BURP, NOISES };
+enum Noise { GROWL, HICCUP, SIGH, POP, CREAK, RIP, CRACK, PEEL, BURP, GROAN, SCRAPE, NOISES };  // (GROAN, SCRAPE: 0.73.52, furniture)
 std::vector<uint8_t> wave(Noise what, float loud) {
     constexpr int kRate = 22050;
-    static const float kLong[NOISES] = {1.5f, 0.22f, 1.1f, 0.09f, 0.55f, 0.30f, 0.42f, 0.34f, 0.32f};
+    static const float kLong[NOISES] = {1.5f, 0.22f, 1.1f, 0.09f, 0.55f, 0.30f, 0.42f, 0.34f, 0.32f, 0.95f, 0.38f};
     const int n = int(kLong[what] * kRate);
     std::vector<float> x(static_cast<size_t>(n));
     uint32_t seed = 12345u + uint32_t(what) * 7919u;
@@ -401,6 +401,16 @@ std::vector<uint8_t> wave(Noise what, float loud) {
             ph += hz / kRate;
             const float slip = ph - std::floor(ph);
             v = std::exp(-7.f * slip) * (std::sin(6.2832f * 620.f * slip / hz) + 0.6f * std::sin(6.2832f * 1130.f * slip / hz + 0.7f)) * std::sin(3.14159f * std::pow(u, 0.7f)) * (0.8f + 0.2f * noise());
+        } else if (what == GROAN) {  // (0.73.52) wood under a load: a slow, deep stick and slip that swells and dies away, with a rumble under it
+            const float hz = 11.f + 9.f * std::sin(3.14159f * u) + 3.f * std::sin(7.f * t);
+            ph += hz / kRate, a += (noise() - a) * 0.05f;
+            const float slip = ph - std::floor(ph);
+            v = (std::exp(-4.f * slip) * (std::sin(6.2832f * 310.f * slip / hz) + 0.7f * std::sin(6.2832f * 540.f * slip / hz + 0.4f) + 0.3f * std::sin(6.2832f * 980.f * slip / hz)) + 0.8f * a)
+                * std::pow(std::max(0.f, std::sin(3.14159f * std::pow(u, 0.6f))), 1.2f);
+        } else if (what == SCRAPE) {  // (0.73.52) chair legs over a floor: rough noise in quick catches, slower as it stops
+            a += (noise() - a) * 0.5f, b += (a - b) * 0.15f, ph += (95.f - 55.f * u) / kRate;
+            const float chat = ph - std::floor(ph);
+            v = (a - b) * (0.35f + 0.65f * std::exp(-6.f * chat)) * std::min(1.f, 25.f * u) * std::pow(1.f - u, 1.3f);
         } else if (what == BURP) {  // a rough low tone, falling
             ph += (105.f - 40.f * u + 7.f * noise()) / kRate, a += (noise() - a) * 0.12f;
             const float beat = ph - std::floor(ph);
@@ -423,7 +433,7 @@ std::vector<uint8_t> wave(Noise what, float loud) {
         }
         x[size_t(i)] = v, top = std::max(top, std::fabs(v));
     }
-    static const float kPeak[NOISES] = {0.55f, 0.45f, 0.30f, 0.50f, 0.35f, 0.45f, 0.75f, 0.30f, 0.45f};
+    static const float kPeak[NOISES] = {0.55f, 0.45f, 0.30f, 0.50f, 0.35f, 0.45f, 0.75f, 0.30f, 0.45f, 0.42f, 0.32f};
     std::vector<uint8_t> f(44 + size_t(n) * 2);
     auto put = [&](size_t at, uint32_t v, int bytes) { for (int i = 0; i < bytes; ++i) f[at + size_t(i)] = uint8_t(v >> (8 * i)); };
     memcpy(&f[0], "RIFF", 4), put(4, uint32_t(f.size() - 8), 4), memcpy(&f[8], "WAVEfmt ", 8), put(16, 16, 4), put(20, 1, 2), put(22, 1, 2), put(24, kRate, 4);

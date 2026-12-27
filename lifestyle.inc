@@ -18,6 +18,7 @@ namespace life {
 
 struct Today {
     float effort = 0, points = 0, burn = 0, burnYesterday = 0, metres = 0, sprint = 0, swim = 0, eaten = 0, used = 0;  // eaten, used: kilocalories
+    float kgStart = -1;  // (0.73.52) the weight as the day began, or as this save was loaded: the day's change is from it
     bool played = false;
 };
 float g_cond[2] = {-1, -1};  // -1: not known yet: taken from the game's muscle level
@@ -41,7 +42,7 @@ double g_saveAt = 0;
 struct SlotLife { float cond[2] = {-1, -1}, kg[2] = {-1, -1}, stomach[2] = {}; int grown[2] = {}, times[2] = {}, was[2] = {}; int day = 1;
     float energy[2] = {-1, -1}; };  // (0.73.50) the kilocalories in the stomach (-1: a slot from before, energyGuess)
 std::map<int, SlotLife> g_slots;
-struct Day { int slot = -1, day = 0, who = 0, stage = -1; float metres = 0, sprint = 0, swim = 0, effort = 0, burn = 0, cond = 0, kg = 0, eaten = 0, used = 0, mood = -1; int workouts = 0; };  // (kg to workouts: 0.62.0)
+struct Day { int slot = -1, day = 0, who = 0, stage = -1; float metres = 0, sprint = 0, swim = 0, effort = 0, burn = 0, cond = 0, kg = 0, eaten = 0, used = 0, mood = -1; int workouts = 0, play = 1; };  // (kg to workouts: 0.62.0; play: 0.73.55, the playthrough)
 std::vector<Day> g_journal;
 
 void measureRows(void* c, KeroMenu page);
@@ -73,7 +74,7 @@ void saveLife() {
         const std::string p = std::string("current.") + whoKey(w);
         f << p << ".cond=" << g_cond[w] << "\n" << p << ".effort=" << t.effort << "\n" << p << ".points=" << t.points << "\n"
           << p << ".burn=" << t.burn << "\n" << p << ".burn_yesterday=" << t.burnYesterday << "\n" << p << ".metres=" << t.metres << "\n" << p << ".sore=" << fx::g_tired[w].sore << "\n" << p << ".chafe=" << fx::g_tired[w].chafe << "\n" << p << ".deep=" << fx::g_tired[w].deep << "\n"
-          << p << ".sprint=" << t.sprint << "\n" << p << ".swim=" << t.swim << "\n" << p << ".eaten=" << t.eaten << "\n" << p << ".used=" << t.used << "\n" << p << ".kg=" << g_bodyOf[w].kg << "\n" << p << ".stomach=" << g_bodyOf[w].stomach << "\n" << p << ".energy=" << g_bodyOf[w].energy << "\n"
+          << p << ".sprint=" << t.sprint << "\n" << p << ".swim=" << t.swim << "\n" << p << ".eaten=" << t.eaten << "\n" << p << ".used=" << t.used << "\n" << p << ".kg=" << g_bodyOf[w].kg << "\n" << p << ".kg_start=" << t.kgStart << "\n" << p << ".stomach=" << g_bodyOf[w].stomach << "\n" << p << ".energy=" << g_bodyOf[w].energy << "\n"
           << p << ".stretched=" << g_bodyOf[w].grown << "\n" << p << ".stuffed=" << g_bodyOf[w].times << "\n" << p << ".stuffed_now=" << int(g_bodyOf[w].was) << "\n"
           << p << ".played=" << (t.played ? 1 : 0) << "\n" << p << ".streak=" << g_work[w].streak << "\n" << p << ".streak_day=" << g_work[w].lastDay << "\n"
           << p << ".workouts=" << g_work[w].today << "\n" << p << ".workouts_day=" << g_work[w].todayDay << "\n" << p << ".mirror_day=" << g_mirrorDay[w] << "\n";
@@ -95,9 +96,10 @@ void loadJournal() {
     while (std::getline(f, line)) {
         Day d;
         char who[16] = "";
-        const int got = sscanf(line.c_str(), "%d,%d,%15[^,],%d,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%d", &d.slot, &d.day, who, &d.stage, &d.metres, &d.sprint, &d.swim, &d.effort, &d.burn,
-                               &d.cond, &d.kg, &d.eaten, &d.used, &d.mood, &d.workouts);
-        if (got != 10 && got != 15) continue;  // (the header; lines before 0.62.0 have 10)
+        const int got = sscanf(line.c_str(), "%d,%d,%15[^,],%d,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%d,%d", &d.slot, &d.day, who, &d.stage, &d.metres, &d.sprint, &d.swim, &d.effort, &d.burn,
+                               &d.cond, &d.kg, &d.eaten, &d.used, &d.mood, &d.workouts, &d.play);
+        if (got != 10 && got != 15 && got != 16) continue;  // (the header; lines before 0.62.0 have 10, before 0.73.55 15: playthrough 1)
+        if (got < 16 || d.play < 1) d.play = 1;
         d.who = strcmp(who, "jason") == 0 ? JASON : LUCIA;
         g_journal.push_back(d);
     }
@@ -107,10 +109,10 @@ void appendJournal(const Day& d) {
     const bool fresh = GetFileAttributesW(wpath(journalPath()).c_str()) == INVALID_FILE_ATTRIBUTES;
     std::ofstream f(wpath(journalPath()), std::ios::app);
     if (!f) return;
-    if (fresh) f << "slot,day,who,stage,distance_m,sprint_s,swim_s,effort_s,burn,conditioning,weight_kg,eaten_kcal,used_kcal,mood,workouts\n";
-    char b[260];
-    snprintf(b, sizeof b, "%d,%d,%s,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%d\n", d.slot, d.day, whoKey(d.who), d.stage, d.metres, d.sprint, d.swim, d.effort, d.burn, d.cond,
-             d.kg, d.eaten, d.used, d.mood, d.workouts);
+    if (fresh) f << "slot,day,who,stage,distance_m,sprint_s,swim_s,effort_s,burn,conditioning,weight_kg,eaten_kcal,used_kcal,mood,workouts,playthrough\n";
+    char b[280];
+    snprintf(b, sizeof b, "%d,%d,%s,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%d,%d\n", d.slot, d.day, whoKey(d.who), d.stage, d.metres, d.sprint, d.swim, d.effort, d.burn, d.cond,
+             d.kg, d.eaten, d.used, d.mood, d.workouts, d.play);
     f << b;
     g_journal.push_back(d);
 }
@@ -130,6 +132,7 @@ void loadLife() {
         fx::g_tired[w].sore = std::min(100.f, std::max(0.f, num(p + ".sore", 0))), fx::g_tired[w].chafe = std::min(100.f, std::max(0.f, num(p + ".chafe", 0)));
         fx::g_tired[w].deep = std::min(100.f, std::max(fx::g_tired[w].sore, num(p + ".deep", 0)));
         t.metres = num(p + ".metres", 0), t.sprint = num(p + ".sprint", 0), t.swim = num(p + ".swim", 0), t.played = num(p + ".played", 0) != 0;
+        t.kgStart = num(p + ".kg_start", -1);  // (0.73.52)
         g_work[w] = Work{};
         g_work[w].streak = std::max(0, std::min(9999, int(num(p + ".streak", 0)))), g_work[w].lastDay = int(num(p + ".streak_day", -1));
         g_work[w].today = std::max(0, std::min(99, int(num(p + ".workouts", 0)))), g_work[w].todayDay = int(num(p + ".workouts_day", -1)), g_mirrorDay[w] = int(num(p + ".mirror_day", -1));
@@ -189,6 +192,13 @@ void load(int slot) {
     g_quietUntil = g_now + 15.0;
     g_lifeDirty = true;
     logf("lifestyle: slot %d: day %d, conditioning Lucia %.0f, Jason %.0f", slot, g_day, cond(LUCIA), cond(JASON));
+}
+// (0.73.55) a new playthrough: as a save the mod has never seen (day 1, conditioning from the game's muscle level, each at their stage's
+// weight, the stomach empty), and the workouts' streak and the mirror start over too
+void fresh() {
+    load(-1);
+    for (int w = 0; w < 2; ++w) g_work[w] = Work{}, g_mirrorDay[w] = -1;
+    g_lifeDirty = true;
 }
 
 #include "fitness.inc"
@@ -264,18 +274,19 @@ void endOfDay() {
             logf("lifestyle: %s barely moved today (%.0f s of effort): conditioning %.0f -> %.0f", whoName(w), t.effort, c, g_cond[w]);
         }
         Day d;
-        d.slot = g_loadedSlot, d.day = g_day, d.who = w, d.stage = stageOf(w);
+        d.slot = g_loadedSlot, d.day = g_day, d.who = w, d.stage = stageOf(w), d.play = g_play;
         d.metres = t.metres, d.sprint = t.sprint, d.swim = t.swim, d.effort = t.effort, d.burn = t.burn, d.cond = g_cond[w];
         d.kg = std::max(0.f, kgOf(w)), d.eaten = t.eaten, d.used = t.used, d.mood = fx::g_kept[fx::moodWho(w)].mood, d.workouts = g_work[w].todayDay == g_day ? g_work[w].today : 0;
         appendJournal(d);
         if (g_kcalOn) {  // (0.62.0) the day in numbers
-            const Day* before = nullptr;
-            for (auto it = g_journal.rbegin() + 1; it != g_journal.rend(); ++it) if (it->who == w && it->kg > 0) { before = &*it; break; }
+            // (0.73.52) the change is from the weight the day began with, in this save: it was from the journal's last line for them, which may be
+            // another save's (the user: "Jason ingested no calories, yet he gained 4kg": slot 14 loaded after days in another save, 88.8 there, 93.5 here)
+            const bool known = t.kgStart > 0 && d.kg > 0;
             char was[48] = "";
-            if (before && d.kg > 0) snprintf(was, sizeof was, " (%+.1f)", d.kg - before->kg);
+            if (known) snprintf(was, sizeof was, " (%+.1f)", d.kg - t.kgStart);
             logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg%s, %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
             // (0.67.0) in place of the Fitness app's own gain or loss notice, which the mod now quiets (the game's step is held)
-            const float by = before && d.kg > 0 ? d.kg - before->kg : 0.f;
+            const float by = known ? d.kg - t.kgStart : 0.f;
             const char* way = by > 0.25f ? "gaining" : by < -0.25f ? "losing" : "holding steady";
             if (std::fabs(by) > 0.25f) {  // (0.67.0) Feelings About Gaining: what the scale does to the mood
                 fx::Kept& km = fx::g_kept[fx::moodWho(w)];
@@ -415,7 +426,7 @@ void txtDay(void* u, char* o, uint32_t n) {
     const int i = int(reinterpret_cast<intptr_t>(u));
     int k = 0;
     for (auto it = g_journal.rbegin(); it != g_journal.rend(); ++it) {
-        if (it->who != pageWho()) continue;  // (0.67.0) each character's own days, across loads (it was this slot's, often not known)
+        if (it->who != pageWho() || it->play != g_play) continue;  // (0.67.0) each character's own days, across loads (it was this slot's, often not known); (0.73.55) of this playthrough
         if (k++ != i) continue;
         if (it->kg > 0)
             snprintf(o, n, "day %d, %s: %s, %.1f kg, ate %.0f / used %.0f kcal, %.1f km, %d workout%s, cond. %.0f, mood %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],

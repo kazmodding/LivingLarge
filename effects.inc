@@ -30,7 +30,7 @@
 //   underwater   SET_PED_MAX_TIME_UNDERWATER: the game's own value can't be read, so effects.ini gives it
 //   body check   GET_PED_NEARBY_PEDS and APPLY_FORCE_TO_ENTITY in world directions (Kerosene's animal hits knock peds over so)
 //   rest spots   PED::IS_PED_USING_ANY_SCENARIO / TASK::IS_PED_ACTIVE_IN_SCENARIO: sitting on a bench or chair
-//   breath bar   ViceHook's overlay (drawRect): GTA VI has no script drawing natives
+//   breath bar   (gone in 0.73.56: the game's stamina shows the mod's breath)
 //   catch breath the game's "Exhausted" scenario (Kerosene's Animations list), TASK_START_SCENARIO_IN_PLACE_HASH
 //   panting      AUDIO::PLAY_PAIN with the sound picked on the page (the game's voice lines have no known names)
 //   heavy gait   PED::_FAKE_SET_PED_LOCO_INJURED (guide name; read in the 1.0.2.1 executable): a flag held every frame and
@@ -54,6 +54,7 @@ void effort(int who, float seconds, float burn, float metres, float sprintS, flo
 }
 
 namespace fx {
+#include "crouch.inc"  // (0.73.53) the run key left alone while low; the crouch watch
 
 // ---- settings: effects.ini ----------------------------------------------------------------------------------------
 struct Cfg {
@@ -352,12 +353,12 @@ void loadCfg() {
 }
 
 // ---- switches (the Effects page) -------------------------------------------------------------------------------------
+// (BAR: the breath bar's, gone in 0.73.56; kept so the others keep their numbers)
 enum Group { MOVE, STAMINA, CLIMB, SWIM, HEALTH, CAMERA, SWEAT, BIKES, HEAT, FOOTING, MELEE, WIND, COMPANION, NOTICES, BODYCHECK, STRAIN, REST, BAR,
              CATCH, GAIT, COMA, GROUND, GROUPS };
 bool g_on = true;
 bool g_tallOut = true;  // (0.71.14) Tall Walls Out of Reach: climbs past the stage's height are given up (off: every climb the game allows)
 bool g_group[GROUPS] = {true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, true, true, true};
-float g_barX = 0.012f, g_barY = 0.085f, g_barW = 0.10f;  // the breath bar's place (the page's rows): below the game's stamina bar
 int g_pant = 0;                                          // the panting sound (PLAY_PAIN's type), 0 none
 int g_breathing = 200, g_chestAir = 100, g_waddle = 100, g_posture = 100, g_ripple = 100, g_dip = 100;
 float g_dipDelay = 1.5f;  // seconds from standing at the vehicle, getting in, to the dip (0.32.0; 0.31.2 counted from the order)  // percent (0.31.0): the moving body
@@ -432,8 +433,6 @@ struct Run {
     double strainUntil = 0;
     double nextBody = 0;
     std::vector<std::pair<Entity, double>> knocked;
-    float barAlpha = 0;
-    double barSeen = 0;
     // catching breath: 1 wanted (the next stop), 2 playing, 3 being left; panting; heavy gait; food coma
     int catchState = 0;
     double catchSince = 0, stillSince = -1, nextPant = 0, nextGait = 0, comaUntil = 0, comaTotal = 0, limpShow = 0, catchLeft = 0, nextComaLog = 0, askedRun = -1, gaitOff = 0, nextStuck = 0;
@@ -609,7 +608,8 @@ constexpr int kDefaultGait = 535;
 // and the next copy took it for the game's own. Flag 535 is "no crouch": the game kept standing them up out of a crouch. So what of ours is
 // on is written down (left_on.ini) as it goes on and off, and the next copy takes it off before anything else.
 // (0.73.25) Also the belly shelf's thing while it is out (shelf=<handle> <handle> <process id>): Insert left it on the body for good.
-bool g_leftGait = false, g_leftStance = false;
+bool g_leftGait = false, g_leftStance = false, g_leftSway = false;  // (sway: the food coma's drunk sway, 0.73.56)
+bool g_leftUndone = false;  // (0.73.56) leftOnUndo done for this start (was once per copy: a switch off and on in Kerosene skipped it)
 uint64_t g_leftShelf[2] = {};     // the shelf's thing as written now
 uint64_t g_shelfLeftWas[3] = {};  // what the last copy wrote of it: the handle, and that game's process id (shelf.inc, shelfLeftovers)
 void leftOnRead() {  // once, before anything of ours is written
@@ -623,10 +623,10 @@ void leftOnRead() {  // once, before anything of ours is written
 void leftOnWrite() {
     leftOnRead();
     const std::wstring p = wpath(g_dir + "left_on.ini");
-    if (!g_leftGait && !g_leftStance && !g_leftShelf[0] && !g_leftShelf[1]) { DeleteFileW(p.c_str()); return; }
+    if (!g_leftGait && !g_leftStance && !g_leftSway && !g_leftShelf[0] && !g_leftShelf[1]) { DeleteFileW(p.c_str()); return; }
     std::ofstream f(p, std::ios::trunc);
     if (!f) return;
-    f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\ngait=" << int(g_leftGait) << "\nstance=" << int(g_leftStance) << "\n";
+    f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\ngait=" << int(g_leftGait) << "\nstance=" << int(g_leftStance) << "\nsway=" << int(g_leftSway) << "\n";
     if (g_leftShelf[0] || g_leftShelf[1]) {
         char b[96];
         snprintf(b, sizeof b, "shelf=%llx %llx %lu\n", (unsigned long long)g_leftShelf[0], (unsigned long long)g_leftShelf[1], GetCurrentProcessId());
@@ -634,22 +634,41 @@ void leftOnWrite() {
     }
 }
 void leftOn(bool gait, bool stance) { g_leftGait = gait, g_leftStance = stance, leftOnWrite(); }
+void leftOnSway(bool on) { if (g_leftSway != on) g_leftSway = on, leftOnWrite(); }
 void leftOnShelf(const uint64_t* h) { g_leftShelf[0] = h ? h[0] : 0, g_leftShelf[1] = h ? h[1] : 0, leftOnWrite(); }
+void swayOff(const Ped& me);
 void leftOnUndo(const Ped& me) {
-    static bool done = false;
-    if (done || !alive(me)) return;
-    done = true;
+    if (g_leftUndone || !alive(me)) return;
+    g_leftUndone = true;
     leftOnRead();
     const auto kv = readIni(g_dir + "left_on.ini");
     // (no file: a copy before 0.73.5. The game itself only ever clears 535 (it lifts walk-only), so one found on is taken off: at worst
     // a walk-only place walks again until the run key)
     const bool gait = (kv.count("gait") && kv.at("gait") == "1") || PED::GET_PED_CONFIG_FLAG(me, kDefaultGait) != FALSE,
-               stance = kv.count("stance") && kv.at("stance") == "1";
-    if (!gait && !stance) return;
-    if (gait) PED::SET_PED_CONFIG_FLAG(me, kDefaultGait, FALSE);
-    if (stance) PED::SET_PED_USING_ACTION_MODE(me, FALSE, -1);
-    leftOn(false, false);
-    logf("start: the last copy left on%s%s: taken off", gait ? " the walk-only gait flag" : "", stance ? " the combat stance" : "");
+               stance = kv.count("stance") && kv.at("stance") == "1", sway = kv.count("sway") && kv.at("sway") == "1";
+    if (!gait && !stance && !sway) return;
+    if (gait) ourConfigFlag(me, kDefaultGait, FALSE);
+    if (stance) ourStance(me, FALSE, -1);
+    if (sway) swayOff(me);  // (0.73.56)
+    g_leftSway = false, leftOn(false, false);
+    logf("start: the last copy left on%s%s%s: taken off", gait ? " the walk-only gait flag" : "", stance ? " the combat stance" : "", sway ? " the food coma's drunk sway" : "");
+}
+// (0.73.56) The food coma's drunk sway off: the level to sober first, then let go, so nothing of it stays with the game. What the
+// game says of her afterwards goes in the log, to see whether its own drunkenness (and its hiccups) went with it.
+void swayOff(const Ped& me) {
+    if (!alive(me)) return;
+    PED::_SET_PED_DRUNKNESS(me, TRUE, 0.f);
+    ourSway(me, FALSE, 0.f);
+    leftOnSway(false);
+    static int told = 0;
+    if (told++ < 20) logf("effects: drunk sway let go (the game now says %.2f, drunk %d)", PED::_GET_PED_DRUNKNESS(me), int(PED::_IS_PED_DRUNK(me) != FALSE));
+}
+// (0.73.56) Insert: ViceHook's unload handler, on the script thread while natives still work. Up to now the sway stayed on in the
+// game when Insert came during a food coma (no log here: Kerosene may be gone; left_on.ini still says so if this fails)
+void swayUnload() {
+    if (!g_run.drunkSet || !alive(g_run.ped)) return;
+    PED::_SET_PED_DRUNKNESS(g_run.ped, TRUE, 0.f), PED::_SET_PED_DRUNKNESS(g_run.ped, FALSE, 0.f);
+    g_run.drunkSet = false, leftOnSway(false);
 }
 double g_gaitFlagAt = -1;  // (0.73.5: never set any more; kept for the cleanup and the cover log)
 // ---- the top-speed limit (0.71.11) ----------------------------------------------------------------------------------
@@ -681,7 +700,7 @@ void holdTop(Run& r, const Ped& me, float cap) {
                 }
                 if (g_topOffAt < 0) g_topOffAt = g_now;
                 else if (g_now - g_topOffAt > 1.0) {
-                    PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, cap);
+                    ourTopSpeed(me, cap);
                     g_topOffAt = -1, g_topSaid = false;
                     static int told = 0;
                     if (told++ < 40) logf("top speed: ours (%.1f) put back over the game's %.2f", cap, lim);
@@ -702,7 +721,7 @@ void holdTop(Run& r, const Ped& me, float cap) {
         }
     }
     g_topOffAt = -1;
-    PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, cap);
+    ourTopSpeed(me, cap);
     r.blendSet = true, r.blendCap = cap, g_topSaid = false;
     static int told = 0;
     if (told++ < 60) logf("top speed: ours held at %.1f%s", cap, had ? " (changed)" : "");
@@ -711,8 +730,8 @@ void letGoTop(Run& r, const Ped& me, const char* why) {
     char was[40];
     topSpeedText(me, was, sizeof was);  // (0.71.13) read before: whose limit it was shows in the log
     const bool theirs = r.blendSet && r.blendTheirs > 0;
-    if (theirs) PED::SET_PED_MAX_MOVE_BLEND_RATIO(me, r.blendTheirs);  // (0.71.13) theirs back, held as they had it
-    else PED::_0x213B0A1D34B279B2(me);
+    if (theirs) ourTopSpeed(me, r.blendTheirs);  // (0.71.13) theirs back, held as they had it
+    else ourTopFree(me);
     static int told = 0;
     if (told++ < 60) {
         char ours[16];
@@ -744,7 +763,7 @@ void repairTop(const Ped& me) {
         logf("top speed: found %s, nothing to repair", topSpeedText(me, now, sizeof now));
         return;
     }
-    PED::_0x213B0A1D34B279B2(me);
+    ourTopFree(me);
     if (read) logf("top speed: found %.2f HELD (left by an older version, or a script): let go; the game puts its own back from the next frame", lim > 1e30f ? 99.f : lim);
     else logf("top speed: can't be read here; let go anyway");
 }
@@ -756,17 +775,17 @@ void release(Run& r) {
     const bool here = alive(r.ped);
     cfit::g_hangAmt.store(0.f), cfit::g_deskAt.store(9.f), capsuleOff(r.ped);
     if (here) {
-        if (r.rateSet) PED::SET_PED_MOVE_RATE_OVERRIDE(r.ped, 1.0f);
+        if (r.rateSet) ourPace(r.ped, 1.0f);
         if (r.staminaSet) PED::_SET_STAMINA_DEPLETION_MULTIPLIER(r.ped, 1.0f), PED::_SET_STAMINA_RECHARGE_MULTIPLIER(r.ped, 1.0f);
         if (r.underSet) PED::SET_PED_MAX_TIME_UNDERWATER(r.ped, g_cfg.underBase);
         if (r.sweatSet) PED::SET_PED_SWEAT(r.ped, 0.f);
-        if (r.ragdoll) PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(r.ped, Hash(r.ragdoll));
-        if (r.gaitSet) PED::_FAKE_SET_PED_LOCO_INJURED(r.ped, FALSE, 0.f);
-        if (r.drunkSet) PED::_SET_PED_DRUNKNESS(r.ped, FALSE, 0.f);
-        if (g_stanceAt >= 0) PED::SET_PED_USING_ACTION_MODE(r.ped, FALSE, -1);
-        if (g_gaitFlagAt >= 0) PED::SET_PED_CONFIG_FLAG(r.ped, kDefaultGait, FALSE);
+        if (r.ragdoll) ourRagdollOff(r.ped, Hash(r.ragdoll));
+        if (r.gaitSet) ourHurtWalk(r.ped, FALSE, 0.f);
+        if (r.drunkSet) swayOff(r.ped);
+        if (g_stanceAt >= 0) ourStance(r.ped, FALSE, -1);
+        if (g_gaitFlagAt >= 0) ourConfigFlag(r.ped, kDefaultGait, FALSE);
         PED::_RESTORE_PED_STAMINA(r.ped, 100.f);  // (0.69.3) whatever an older version took of the game's stamina, back
-        if (r.catchState == 2) TASK::CLEAR_PED_TASKS(r.ped, FALSE, FALSE);
+        if (r.catchState == 2) ourClearTasks(r.ped, FALSE, FALSE);
     }
     g_stanceAt = -1, g_gaitFlagAt = -1;
     leftOn(false, false);  // (0.73.5) nothing of ours is on now
@@ -1051,29 +1070,8 @@ void startComa(int s, const char* why) {
     logf("effects: food coma for %.0f s (%s)", secs, why);
 }
 
-// The breath bar: what is left of breath, while any of it is used (fades out once full again). ViceHook's overlay.
-void drawBar() {
-    Run& r = g_run;
-    const bool want = on(BAR) && on(STAMINA) && r.deb > 0 && (r.breath > 0.5f || r.recovering || winded() || g_now < r.comaUntil);
-    if (want) r.barSeen = g_now;
-    const float target = want || g_now - r.barSeen < 1.5 ? 1.f : 0.f;
-    r.barAlpha += (target - r.barAlpha) * std::min(1.f, float(g_frameDt) / (target > r.barAlpha ? 0.25f : 0.8f));
-    if (r.barAlpha < 0.02f) return;
-    if (g_api && KEROSENE_API_HAS(g_api, get_state) && (g_api->get_state(C()) & KEROSENE_STATE_CLEAN_MODE)) return;
-    const float x = g_barX, y = g_barY, w = g_barW, h = 0.0075f, left = std::max(0.f, 1.f - r.breath / 100.f);
-    auto rgba = [&](uint32_t rgb, float a) { return (rgb << 8) | uint32_t(std::max(1.f, std::min(255.f, a * r.barAlpha * 255.f))); };
-    uint32_t col = 0xE6E6E6;
-    float a = 0.95f;
-    if (winded()) col = 0xD84A3A, a = 0.6f + 0.35f * float(std::fabs(std::sin(g_now * 5.0)));
-    else if (r.recovering) col = 0xD8783A;
-    else if (left < 0.3f) col = 0xE8B040;
-    drawRect(x - 0.002f, y - 0.003f, w + 0.004f, h + 0.006f, rgba(0x000000, 0.55f));
-    drawRect(x, y, w * left, h, rgba(col, a));
-    if (r.recovering && !winded()) drawRect(x + w * (1.f - g_cfg.recoverTo / 100.f), y - 0.002f, 0.0015f, h + 0.004f, rgba(0xFFFFFF, 0.8f));  // sprint again from here
-    const char* word = g_now < r.strainUntil ? "too hot to hurry" : g_now < r.limpUntil ? "limping" : winded() ? "out of breath" : r.catchState == 2 ? "catching breath"
-                     : r.sitting ? "resting" : g_now < r.comaUntil ? "food coma" : nullptr;
-    if (word) drawText(word, x, y + h + 0.006f, 0.018f, rgba(0xFFFFFF, 0.85f), 0);
-}
+// (0.73.56) The breath bar is gone: the user, "The breath is already created and linked to the game's own stamina. Breath bar is no longer
+// needed." The mod's breath shows in the game's stamina, and in the Breath status icon.
 
 #include "move.inc"
 #include "foods.inc"
@@ -1193,10 +1191,10 @@ void tick(const Ped& me, int who, double dtd) {
 
     // a scene: the body is the game's alone until it is over (0.34.1). Only breath comes back, and the lean goes out of the pose softly.
     if (g_scene) {
-        if (r.rateSet) PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f), r.rateSet = false;
+        if (r.rateSet) ourPace(me, 1.0f), r.rateSet = false;
         if (r.blendSet) letGoTop(r, me, "a scene");
-        if (r.gaitSet) PED::_FAKE_SET_PED_LOCO_INJURED(me, FALSE, 0.f), r.gaitSet = false;
-        if (r.drunkSet) PED::_SET_PED_DRUNKNESS(me, FALSE, 0.f), r.drunkSet = false;
+        if (r.gaitSet) ourHurtWalk(me, FALSE, 0.f), r.gaitSet = false;
+        if (r.drunkSet) swayOff(me), r.drunkSet = false;
         r.rate = 1.f, r.hitch = 1.f, r.act = 0, r.actFree = false, r.climbing = false;
         r.catchState = 0, r.turnAt = -1, r.stillSince = -1, r.askedRun = -1, r.limpHold = -1;  // (their tasks are the scene's now: not cleared)
         r.leisure = r.atWall = r.wallTired = false;
@@ -1318,7 +1316,14 @@ void tick(const Ped& me, int who, double dtd) {
         n.full = life::weighs() ? life::fullness(who) : 0.f;
         Tired& w = g_tired[who == JASON ? 0 : 1];
         const bool hic = g_now < mv.hicUntil;
+        // (0.73.56) "had them for this meal" is kept here, per character: g_move starts over each time the mod lets go and takes
+        // them back (Enabled, the profile, a scene, a switch), and with the stomach still full the hiccups began again every time.
+        // The user: "If the mod is disabled during the food coma, the hiccups keep going on forever"
+        static bool hicHad[2] = {};
+        mv.hicDone = hicHad[who == JASON ? 0 : 1];
         mv.step(n, w, rnd01());
+        hicHad[who == JASON ? 0 : 1] = mv.hicDone;
+        crouch::tick(me, player, foot, swim, mv.seated, g_inCover, speed, runPressed(), g_now < r.fightUntil);  // (0.73.53)
         cfit::g_rockSide.store(mv.rockSide(), std::memory_order_relaxed), cfit::g_rockFwd.store(mv.rockAhead() + g_quakeTilt, std::memory_order_relaxed), cfit::g_stance.store(mv.stance, std::memory_order_relaxed);
         {   // for the log, every half minute: how far it all went
             static float most[2] = {}, up = 0, down = 0, wide = 0;
@@ -1562,13 +1567,13 @@ void tick(const Ped& me, int who, double dtd) {
             const float limit = lerpf(g_cfg.climbHigh, g_cfg.climbMax, t) + 1.5f * eased;
             if (z - r.climbFromZ > limit) {
                 if (g_now - r.climbCutAt > 1.0) {
-                    TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
+                    ourClearTasks(me, FALSE, FALSE);
                     r.climbCutAt = g_now;
                     logf("effects: climb given up at %.1f m (limit %.1f m)", z - r.climbFromZ, limit), acted("Tall Walls Out of Reach");
                     static double toldAt = -100;
                     if (on(NOTICES) && g_now - toldAt > 30) newsf(news::TOAST, "Living Large: too heavy to pull up that high"), toldAt = g_now;
                 } else if (g_now - r.climbCutAt > 0.4) {
-                    TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, FALSE);  // still going: at once
+                    ourClearTasksNow(me, FALSE, FALSE);  // still going: at once
                     r.climbCutAt = g_now - 1.0;
                 }
             }
@@ -1728,7 +1733,8 @@ void tick(const Ped& me, int who, double dtd) {
         static double asked = -100, pressAt = -100;
         static float lift = 0;
         const bool down = runPressed(), runs = run || sprint;
-        if (down && !was && foot && !swim && !special && !runs && !g_inCover && stickPushed()) asked = pressAt = g_now;  // (0.71.10: not crouched, and moving)
+        // (0.71.10: not crouched, and moving; 0.73.53: a press made while low counts only once they are up, crouch.inc)
+        if (crouch::g_runEdge && foot && !swim && !special && !runs && !g_inCover && !crouch::lowNow() && stickPushed()) asked = pressAt = g_now;
         was = down;
         const bool want = asked >= 0 && g_now - asked < 1.5 && !runs && foot;
         if (!want) asked = -100;
@@ -1741,8 +1747,8 @@ void tick(const Ped& me, int who, double dtd) {
         if (saidRun && runs) { saidRun = false; if (told++ < 40) logf("run key: the pace lifted for the start (%.2f): runs %.1f s after the press", r.rate, g_now - pressAt); }
         if (saidRun && !want && !runs) { saidRun = false; if (told++ < 40) logf("run key: the pace lifted for the start (%.2f): still walking after 1.5 s", r.rate); }
     }
-    if (std::fabs(rate - 1.f) > 0.001f) PED::SET_PED_MOVE_RATE_OVERRIDE(me, rate), r.rateSet = true;
-    else if (r.rateSet) PED::SET_PED_MOVE_RATE_OVERRIDE(me, 1.0f), r.rateSet = false;
+    if (std::fabs(rate - 1.f) > 0.001f) ourPace(me, rate), r.rateSet = true;
+    else if (r.rateSet) ourPace(me, 1.0f), r.rateSet = false;
     // how fast they may go: a walk while winded or limping, no sprint while getting breath back. Held every frame, the same
     // way through the whole spell (0.28.0 let breath fall back to 75 % and sprinting came straight back: walk and sprint
     // took turns). Never in a jump, climb or fall.
@@ -1803,8 +1809,8 @@ void tick(const Ped& me, int who, double dtd) {
         r.nextFoot = g_now + 0.25;
         int flags = 0;
         if (on(FOOTING) && strengthK(who) > 0) flags = (s >= g_cfg.bumpsFrom ? 16 : 0) | (s >= g_cfg.objectsFrom ? 64 : 0) | (s >= g_cfg.punchesFrom ? 128 : 0);
-        if (r.ragdoll & ~flags) PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(me, Hash(r.ragdoll & ~flags));
-        if (flags) PED::SET_RAGDOLL_BLOCKING_FLAGS(me, flags);
+        if (r.ragdoll & ~flags) ourRagdollOff(me, Hash(r.ragdoll & ~flags));
+        if (flags) ourRagdollOn(me, flags);
         r.ragdoll = flags;
     }
 
@@ -1971,8 +1977,8 @@ void tick(const Ped& me, int who, double dtd) {
             // of an idle on the ground; its quick one only for a fight. First only the kind of ending is set; the tasks are cleared
             // a moment later if that alone didn't start it.
             const auto leave = [&](bool fast) {
-                if (fast) PED::SET_PED_SHOULD_PLAY_QUICK_SCENARIO_EXIT(me, here, 0);
-                else PED::SET_PED_SHOULD_PLAY_NORMAL_SCENARIO_EXIT(me);
+                if (fast) ourQuickExit(me, here, 0);
+                else ourNormalExit(me);
                 r.catchState = 3, r.catchLeft = g_now, r.catchFast = fast, r.catchAsked = r.catchOut = false;
             };
             if (r.recovering && r.catchState == 0 && s >= g_cfg.catchFrom && r.breath > g_cfg.recoverTo + 5.f) r.catchState = 1;
@@ -1998,7 +2004,7 @@ void tick(const Ped& me, int who, double dtd) {
             if (r.catchState == 1) {
                 static Wall turnTo_;
                 const auto atTheWall = [&](const Wall& w) {  // (no jump to the place: they walk the step or two)
-                    TASK::TASK_START_SCENARIO_AT_POSITION(me, Hash(w.hash), w.at, w.heading / kRad, -1, FALSE, FALSE, 0, -1.0f, FALSE);
+                    ourScenarioAt(me, Hash(w.hash), w.at, w.heading / kRad, -1, FALSE, FALSE, 0, -1.0f, FALSE);
                     r.atWall = true, r.turnAt = -1, r.wayTold = false, cfit::g_popMost.store(0.f);
                     r.catchHash = w.hash, r.catchLow = w.low, r.wallFaces = w.faces, r.wallStands = w.stands, r.wallGround = w.at.z - g_wallLift[w.hash];
                     r.catchState = 2, r.catchSince = g_now, r.catchKnown = false, r.catchGone = -1, r.catchDone = -1;
@@ -2007,7 +2013,7 @@ void tick(const Ped& me, int who, double dtd) {
                 };
                 if (r.turnAt >= 0) {  // turning first: from the right side the game plays its way in
                     const float left = std::fabs(turnTo(ENTITY::GET_ENTITY_HEADING(me) * kRad, turnTo_.heading));
-                    if (input || gunOut || !foot || limpBody || g_now < r.fightUntil) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE), r.turnAt = -1, r.catchState = r.leisure ? 0 : 1;
+                    if (input || gunOut || !foot || limpBody || g_now < r.fightUntil) ourClearTasks(me, FALSE, FALSE), r.turnAt = -1, r.catchState = r.leisure ? 0 : 1;
                     else if (left < 12.f || g_now - r.turnAt > 2.2) atTheWall(turnTo_);
                 } else if (!r.recovering && !r.leisure) r.catchState = 0;
                 else if (r.leisure && (input || r.stillSince < 0)) r.catchState = 0;
@@ -2032,13 +2038,13 @@ void tick(const Ped& me, int who, double dtd) {
                         const float far2 = std::sqrt((w.at.x - here.x) * (w.at.x - here.x) + (w.at.y - here.y) * (w.at.y - here.y));
                         if (far2 < 0.6f && std::fabs(turnTo(ENTITY::GET_ENTITY_HEADING(me) * kRad, w.heading)) > 25.f) {
                             turnTo_ = w, r.turnAt = g_now, r.atWall = false;
-                            TASK::TASK_ACHIEVE_HEADING(me, w.heading / kRad, 2200);
+                            ourHeading(me, w.heading / kRad, 2200);
                         } else atTheWall(w);
                     } else if (r.leisure) r.catchState = 0;
                     else r.catchHash = pickCatch(s, r.breath, r.catchLast, g_now < r.fightUntil, r.catchLow);
                     if (!r.atWall && r.turnAt < 0 && r.catchState == 1 && r.catchHash) {
                         r.wayTold = false, cfit::g_popMost.store(0.f);
-                        TASK::TASK_START_SCENARIO_IN_PLACE_HASH(me, Hash(r.catchHash), -1, TRUE, 0, -1.0f, FALSE);
+                        ourScenario(me, Hash(r.catchHash), -1, TRUE, 0, -1.0f, FALSE);
                         r.catchState = 2, r.catchSince = g_now, r.catchKnown = false, r.catchLast = r.catchHash, r.catchGone = -1, r.catchDone = -1;
                         logf("effects: catching breath (scenario %08X%s, breath %.0f%% used)", r.catchHash, r.catchLow ? ", on the ground" : "", r.breath);
                     }
@@ -2101,13 +2107,13 @@ void tick(const Ped& me, int who, double dtd) {
                     logf("effects: catching breath: out of it after %.2f s%s", t, r.catchOut ? "" : " (no way out seen)");
                     r.catchState = 0;
                 } else if (t > 8.0 || (t > most && (r.catchFast || (r.stickSince >= 0 && g_now - r.stickSince > 0.4)))) {
-                    TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, FALSE);
+                    ourClearTasksNow(me, FALSE, FALSE);
                     logf("effects: catching breath cut off %.2f s after it was left", t);
                     r.catchState = 0;
-                } else if (!r.catchAsked && !out && t > 0.2) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE), r.catchAsked = true;
+                } else if (!r.catchAsked && !out && t > 0.2) ourClearTasks(me, FALSE, FALSE), r.catchAsked = true;
             }
         } else {
-            if (r.catchState == 2) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
+            if (r.catchState == 2) ourClearTasks(me, FALSE, FALSE);
             r.catchState = 0, r.turnAt = -1;
         }
         cfit::g_wayIn.store(r.catchState == 2 && g_now - r.catchSince < 6.0 && g_now >= r.fightUntil);
@@ -2139,11 +2145,8 @@ void tick(const Ped& me, int who, double dtd) {
     // still only walks 1.5 s later though nothing here asks for a walk, all we may have set is put back and the log says how things are.
     {
         const bool down = runPressed(), can = foot && !swim && !special && !inScenario(me) && r.catchState < 2;
-        if (down && !r.runWas && !run && !sprint && can) r.gaitOff = g_now + 20.0, r.askedRun = g_now;
-        if (down && !r.runWas && g_inCover) {  // (0.73.25) the game's own crouch-to-sprint stands them up for it: not a fault of ours
-            static int told = 0;
-            if (told++ < 40) logf("run key: pressed while crouched (the game stands them up to run)%s", g_stanceAt >= 0 ? "; our combat stance on" : "");
-        }
+        if (crouch::g_runEdge && !run && !sprint && can) r.gaitOff = g_now + 20.0, r.askedRun = g_now;  // (0.73.53: not while low, crouch.inc)
+        // (0.73.25) a press while crouched was logged here; since 0.73.53 crouch.inc says so ("run key: pressed while low")
         {   // (0.50.7, 0.54.3) for the log only: what came of each press, every one by itself. Nothing here changes how they move
             struct Press { double at = -1; float wants, top, fast, cap, rate; int no, inside, seen, foes, aim, armed, melee, action; bool stick, enters; double scene; };
             static Press P[4];
@@ -2188,8 +2191,8 @@ void tick(const Ped& me, int who, double dtd) {
         {
             const bool armed = WEAPON::IS_PED_ARMED(me, 7) != FALSE, aims = PLAYER::IS_PLAYER_FREE_AIMING(player) != FALSE;
             // (0.71.10) not while crouched, nor for a press standing still: the stance stood them up out of a crouch
-            if (down && !r.runWas && can && armed && !aims && !run && !sprint && !g_inCover && stickPushed() && !PED::IS_PED_USING_ACTION_MODE(me)) {
-                PED::SET_PED_USING_ACTION_MODE(me, TRUE, -1), g_stanceAt = g_now;
+            if (crouch::g_runEdge && can && armed && !aims && !run && !sprint && !g_inCover && !crouch::lowNow() && stickPushed() && !PED::IS_PED_USING_ACTION_MODE(me)) {
+                ourStance(me, TRUE, -1), g_stanceAt = g_now;
                 static int told = 0;
                 if (told++ < 20) logf("run key: a gun out, not in the combat stance: put on, so they can run");
             } else if (down && g_stanceAt >= 0) g_stanceAt = g_now;
@@ -2199,7 +2202,7 @@ void tick(const Ped& me, int who, double dtd) {
             static double lowAt = -1;  // when they were last seen low with our stance on
             if (g_stanceAt >= 0 && foot && g_inCover) g_stanceAt = g_now, lowAt = g_now;
             if (g_stanceAt >= 0 && (!foot || (!g_inCover && (!armed || g_now - g_stanceAt > 20.0) && g_now - lowAt > 1.5))) {
-                if (alive(me)) PED::SET_PED_USING_ACTION_MODE(me, FALSE, -1);
+                if (alive(me)) ourStance(me, FALSE, -1);
                 static int told = 0;
                 if (told++ < 40) logf("run key: our combat stance off (%s)%s", !foot ? "not on foot" : !armed ? "the gun is away" : "20 s since the last run press", lowAt > 0 && g_now - lowAt < 3.0 ? ", after a crouch" : "");
                 g_stanceAt = -1;
@@ -2207,13 +2210,13 @@ void tick(const Ped& me, int who, double dtd) {
         }
         if (hadOn[1] != (g_stanceAt >= 0)) leftOn(false, g_stanceAt >= 0);  // (0.73.5)
         r.runWas = down;
-        if (r.askedRun >= 0 && (run || sprint || !can || cap < 3.f)) r.askedRun = -1;
+        if (r.askedRun >= 0 && (run || sprint || !can || cap < 3.f || crouch::lowNow())) r.askedRun = -1;  // (0.73.53: low again: nothing to put back)
         if (r.askedRun >= 0 && g_now - r.askedRun > 1.5) {
             r.askedRun = -1;
             if (stickPushed() && g_now >= r.nextStuck) {
                 r.nextStuck = g_now + 10.0, r.gaitOff = g_now + 60.0;
-                letGoTop(r, me, "asked to run, still walking"), PED::_FAKE_SET_PED_LOCO_INJURED(me, FALSE, 0.f);  // (0.71.11: was SET_..._RATIO(3.0), which held 3.0 and kept the mark on)
-                if (g_now >= r.comaUntil) PED::_SET_PED_DRUNKNESS(me, FALSE, 0.f);
+                letGoTop(r, me, "asked to run, still walking"), ourHurtWalk(me, FALSE, 0.f);  // (0.71.11: was SET_..._RATIO(3.0), which held 3.0 and kept the mark on)
+                if (g_now >= r.comaUntil) ourSway(me, FALSE, 0.f);
                 r.gaitSet = false;
                 logf("effects: asked to run, still walking (%.1f m/s): put back ours. stage %d, pace %.2f, breath %.0f%%, game stamina %.0f/%.0f, health %d, gait %d%%, "
                      "wants %.1f, interior %d", speed, s + 1, r.rate, r.breath, r.gameSt, r.gameMax, int(ENTITY::GET_ENTITY_HEALTH(me)), g_gait,
@@ -2236,11 +2239,11 @@ void tick(const Ped& me, int who, double dtd) {
             }
         }
         if (g > 0.01f) {
-            PED::_FAKE_SET_PED_LOCO_INJURED(me, TRUE, std::min(1.f, g));
+            ourHurtWalk(me, TRUE, std::min(1.f, g));
             actedFor(g_now < r.limpShow ? "Limp Strength" : s >= g_cfg.gaitFrom && g_gait > 0 && !(on(COMA) && g_now < r.comaUntil) ? "Constant Hurt Look" : "Heavy Gait", dt);
             if (!r.gaitSet && g_now >= r.nextGait) r.nextGait = g_now + 10.0, logf("effects: heavy gait %.2f%s", g, g_now < r.limpShow ? " (limping)" : "");
             r.gaitSet = true;
-        } else if (r.gaitSet) PED::_FAKE_SET_PED_LOCO_INJURED(me, FALSE, 0.f), r.gaitSet = false;
+        } else if (r.gaitSet) ourHurtWalk(me, FALSE, 0.f), r.gaitSet = false;
     }
 
     // food coma: a meal seen (eat scenarios, coma.eat_seconds of it) or Tools > Big Meal: sway, slower, no sprint for a while
@@ -2256,14 +2259,14 @@ void tick(const Ped& me, int who, double dtd) {
         if (coma) {
             const float left = float((r.comaUntil - g_now) / std::max(1.0, r.comaTotal));
             const float wob = g_stagger / 100.f * std::min(1.f, 0.2f + left * 4.f);  // whole until the last fifth, then fades out
-            PED::_SET_PED_DRUNKNESS(me, TRUE, wob), r.drunkSet = true;
+            ourSway(me, TRUE, wob), r.drunkSet = true, leftOnSway(true);
             actedFor("Food Coma", dt);
             if (wob > 0.01f) actedFor("Food Coma Stagger", dt);
             if (g_now >= r.nextComaLog) {
                 r.nextComaLog = g_now + 10.0;
                 logf("effects: food coma: drunkness set %.2f, the game has %.2f", wob, PED::_GET_PED_DRUNKNESS(me));
             }
-        } else if (r.drunkSet) PED::_SET_PED_DRUNKNESS(me, FALSE, 0.f), r.drunkSet = false;
+        } else if (r.drunkSet) swayOff(me), r.drunkSet = false;
     }
 
     // effort and burn for Lifestyle (conditioning, metabolism, the journal); heavier stages burn more
@@ -2495,7 +2498,6 @@ void tick(const Ped& me, int who, double dtd) {
                           (GetAsyncKeyState(VK_ESCAPE) & 0x8000) || (getPadState(&pad) && (pad.buttons & 0x0010));
         if (asks) hideUntil = g_now + 0.6;
         if (g_now >= hideUntil) {
-            drawBar();
             life::drawMirror();
             drawStatus(who, s);
         }
@@ -2559,9 +2561,6 @@ void onGroup(void* u, int32_t v) {
 }
 void onStrength(void*, int32_t v) { g_strength = std::max(0, std::min(200, v)); }
 void onCond(void*, int32_t v) { g_condOn = v != 0; }
-void onBarX(void*, float v) { g_barX = v; }
-void onBarY(void*, float v) { g_barY = v; }
-void onBarW(void*, float v) { g_barW = v; }
 void onGait(void*, int32_t v) { g_gait = std::max(0, std::min(100, v)); }
 int pct(int32_t v) { return std::max(0, std::min(300, v)); }
 void onChestAir(void*, int32_t v) { g_chestAir = pct(v); }
@@ -2638,8 +2637,6 @@ void makePage(void* c, KeroMenu main) {
     static const Row kMore[] = {
         {COMPANION, "Companion", "The other character, when around, walks and runs slower at their own stage."},
         {NOTICES, "Tier Notices", "A short notice when the effects move up or down a tier (Chubby, High, Max)."},
-        {BAR, "Breath Bar", "A small bar on screen while breath is used: white, amber when low, orange while you can't sprint (the tick: sprint "
-                            "again from there), red when out of breath. Where: the rows below."},
     };
     static const Row kNew[] = {
         {CATCH, "Catch Breath", "From Chubby 1, out of breath and standing still: a resting idle, a different one each time, until breath is back, which counts as rest. Walk off at any moment."},
@@ -2656,9 +2653,6 @@ void makePage(void* c, KeroMenu main) {
     rows(kBuffs, sizeof kBuffs / sizeof kBuffs[0]);
     g_api->add_header(c, page, "More");
     rows(kMore, sizeof kMore / sizeof kMore[0]);
-    saved.push_back(g_api->add_float(c, page, "Breath Bar Across", "Where the bar starts, from the left edge (share of the screen).", g_barX, 0.f, 0.9f, 0.002f, "%.3f", onBarX, nullptr));
-    saved.push_back(g_api->add_float(c, page, "Breath Bar Down", "How far down, from the top (share of the screen).", g_barY, 0.f, 0.98f, 0.002f, "%.3f", onBarY, nullptr));
-    saved.push_back(g_api->add_float(c, page, "Breath Bar Width", "How long the bar is (share of the screen).", g_barW, 0.02f, 0.5f, 0.005f, "%.3f", onBarW, nullptr));
     g_api->add_header(c, page, "Moving Body");
     saved.push_back(g_api->add_int(c, page, "Belly Breathing", "Percent. From Chubby 1 the belly moves with each breath: slow at rest, heaving when out of breath. 0: off.", g_breathing, 0, 300, 10, "%d%%", onBreathing, nullptr));
     saved.push_back(g_api->add_int(c, page, "Chest Breathing", "Percent. From Chubby 1 the rib cage rises and widens with each breath, and the clothes over it. 0: off.", g_chestAir, 0, 300, 10, "%d%%", onChestAir, nullptr));

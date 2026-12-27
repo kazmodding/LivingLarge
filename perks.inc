@@ -139,27 +139,29 @@ const char* tick(int i, int day, int minuteOfDay, float full, float mood, int st
     return say;
 }
 
-// ---- kept in perks.ini
-void save() {
-    if (!g_dirty) return;
-    g_dirty = false;
-    std::ofstream f(wpath(g_dir + "perks.ini"), std::ios::trunc);
-    f << "# Living Large: perks, written by the mod.\n";
+// ---- kept in perks.ini (0.73.55: and with each save, in progress\slot<N>.ini, the keys after "perk.")
+void write(std::ostream& f, const std::string& pre) {
     for (int i = 0; i < 2; ++i) {
         const State& s = g_s[i];
-        const std::string p = i ? "lucia." : "jason.";
+        const std::string p = pre + (i ? "lucia." : "jason.");
         f << p << "day=" << s.day << "\n" << p << "full_days=" << int(s.fullDays) << "\n" << p << "empty_run=" << int(s.emptyRun) << "\n" << p << "big=" << int(s.big) << "\n"
           << p << "light=" << int(s.light) << "\n" << p << "fresh=" << s.fresh << "\n" << p << "junk=" << int(s.junk) << "\n" << p << "kcal=" << s.kc << "\n"
           << p << "day_full=" << s.dayFull << "\n" << p << "day_mood=" << s.dayMood << "\n" << p << "comfort_day=" << s.comfortDay << "\n" << p << "comforts=" << s.comforts << "\n"
           << p << "comfort_fav=" << s.comfortFav << "\n" << p << "hearty_until=" << s.heartyUntil << "\n" << p << "hearty_at=" << s.heartyAt << "\n";
     }
 }
-void load() {
-    const auto kv = readIni(g_dir + "perks.ini");
+void save() {
+    if (!g_dirty) return;
+    g_dirty = false;
+    std::ofstream f(wpath(g_dir + "perks.ini"), std::ios::trunc);
+    f << "# Living Large: perks, written by the mod.\n";
+    write(f, "");
+}
+void read(const std::map<std::string, std::string>& kv, const std::string& pre) {
     for (int i = 0; i < 2; ++i) {
         State& s = g_s[i];
         s = State{};
-        const std::string p = i ? "lucia." : "jason.";
+        const std::string p = pre + (i ? "lucia." : "jason.");
         auto num = [&](const char* k, double def, double lo, double hi) {
             const auto it = kv.find(p + k);
             const double v = it == kv.end() ? def : atof(it->second.c_str());
@@ -172,6 +174,7 @@ void load() {
         s.heartyUntil = int(num("hearty_until", -1, -1, 2e9)), s.heartyAt = int(num("hearty_at", -100000, -100000, 2e9));
     }
 }
+void load() { read(readIni(g_dir + "perks.ini"), ""); }
 
 // ---- the menu: each perk, for the one played
 void txt(int which, char* o, uint32_t n) {

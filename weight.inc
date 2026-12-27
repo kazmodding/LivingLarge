@@ -269,6 +269,8 @@ void readBalance(int w) {
 }
 void kcalTick(int who) {  // once a second
     for (int w = 0; w < 2; ++w) matchKg(w);
+    // (0.73.52) the weight the day starts from: at midnight, or once a save has loaded and settled
+    if (g_kcalOn && g_now >= g_quietUntil) for (int w = 0; w < 2; ++w) if (g_today[w].kgStart <= 0 && g_bodyOf[w].kg > 0) g_today[w].kgStart = g_bodyOf[w].kg, g_lifeDirty = true;
     for (int w = 0; w < 2; ++w) g_kgShown[w].store(g_kcalOn && g_bodyOf[w].kg > 0 ? g_bodyOf[w].kg : 0.f, std::memory_order_relaxed);
     const int h = CLOCK::GET_CLOCK_HOURS(), m = CLOCK::GET_CLOCK_MINUTES();
     const int now = h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : -1;

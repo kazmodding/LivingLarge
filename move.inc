@@ -39,7 +39,7 @@ struct Move {
     float stance = 0, onStairs = 0, hurts = 0;  // legs apart (radians each); going up now, 0-1; how sore it feels, 0-1
     float carry = 0;  // how full the belly feels, 0-1, eased
     float knock = 0, knockUp = 0, cost = 0; int pad = 0; int planted = 0; bool passed = false;  // (planted: 1 the right foot, -1 the left; passed: one leg by the other)
-    bool sound = false, sat = false; const char* say = nullptr;
+    bool sound = false, sat = false, stood = false; const char* say = nullptr;  // (stood, 0.73.52: up from a seat, for one step)
     // kept
     bool known = false;
     float was[3] = {}, v[3] = {}, a[2] = {}, slope = 0, gapWas = 0, sitWas = 0, fullWas = 0;
@@ -53,7 +53,7 @@ struct Move {
     static float to01(float x) { return std::min(1.f, std::max(0.f, x)); }
 
     void step(const Now& n, Tired& w, float rnd) {
-        knock = knockUp = cost = 0, pad = planted = 0, passed = false, sound = sat = false, say = nullptr;
+        knock = knockUp = cost = 0, pad = planted = 0, passed = false, sound = sat = stood = false, say = nullptr;
         const float dt = std::min(0.1f, n.dt), size = n.part > 0 ? 0.35f + 0.65f * n.part : 0.f;
         if (dt <= 0) return;
         auto near_ = [&](float tau) { return 1.f - std::exp(-dt / tau); };
@@ -139,7 +139,7 @@ struct Move {
         // sitting down and getting up
         if (!seated && n.sit > 0.6f) seated = true, satSince = n.t, sat = true;
         bool heaves = false;
-        if (seated && n.sit < 0.3f) seated = false, heaves = n.t - satSince > 1.5;
+        if (seated && n.sit < 0.3f) seated = false, stood = true, heaves = n.t - satSince > 1.5;
         if (climbed && !n.climbs) heaves = true;
         climbed = n.climbs;
         heave *= std::exp(-dt / 1.6f);

@@ -44,6 +44,22 @@ void saveVisits() {
     std::ofstream f(wpath(g_dir + "visits.csv"), std::ios::trunc);
     for (const auto& v : g_visits) if (v.second.count > 0) f << v.second.count << "," << v.second.day << "," << v.first << "\n";
 }
+// (0.73.55) The visits go by the slot that was loaded. A save into another slot takes them along: that slot's are now these.
+// (Saved from slot 14 into slot 15, slot 15 had kept the counts it had when it was last loaded.)
+void forgetVisits(int slot) {
+    const std::string pre = std::to_string(slot) + "|";
+    for (auto it = g_visits.begin(); it != g_visits.end();) it = it->first.compare(0, pre.size(), pre) == 0 ? g_visits.erase(it) : std::next(it);
+    g_visitsDirty = true;
+}
+void keepVisits(int from, int to) {
+    if (from == to || to < 0) return;
+    forgetVisits(to);
+    const std::string pre = std::to_string(from) + "|", now = std::to_string(to) + "|";
+    std::vector<std::pair<std::string, Visits>> add;
+    for (const auto& v : g_visits) if (v.first.compare(0, pre.size(), pre) == 0) add.push_back({now + v.first.substr(pre.size()), v.second});
+    for (const auto& a : add) g_visits[a.first] = a.second;
+    saveVisits();
+}
 // the chain a food is from, by the game's name of it
 const char* chainOf(const char* key) {
     static const char* const kChain[][2] = {{"BURGERSHOT", "Burger Shot"}, {"PEEWEES", "Peewees"}, {"HANKS", "Hank's Waffles"}, {"CHACEYS", "Chacey's"}, {"POLLO", "Pollo"},

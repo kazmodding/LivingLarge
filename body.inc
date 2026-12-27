@@ -375,7 +375,7 @@ void statusGather(int who, int s) {  // five times a second
         Tile& t = tile(S_MOOD, l ? icons::MOOD_LOW : m >= 62.f ? icons::MOOD_HIGH : icons::MOOD_MID, m / 100.f, l, l == 3 ? "Miserable" : l == 2 ? "Down" : l ? "A bit low" : m >= 80.f ? "On top of the world" : m >= 62.f ? "Good mood" : "All right", true);
         t.good = m >= 62.f, snprintf(t.num, sizeof t.num, "%.0f", m);
     }
-    if (!on(BAR) || g_show == 3) {  // (else the breath bar shows it)
+    {  // (0.73.56: always; it was left to the breath bar while that was on)
         Tile& t = tile(S_BREATH, icons::BREATH, 1.f - r.breath / 100.f, winded() ? 3 : levelOf(r.breath, 40.f, 70.f, 92.f, std::min(2, was(S_BREATH))), winded() ? "Out of breath" : r.recovering ? "Catching breath" : "Breath", false);
         snprintf(t.num, sizeof t.num, "%.0f%%", 100.f - r.breath);
     }
@@ -702,7 +702,9 @@ void makeMood(void* c, KeroMenu main) {
         {"Belly as a Shelf", "Sitting for a while on a bench, a chair or in a car, with empty hands: a drink, a snack or the phone comes to stand on the belly, with a sip now and then. It falls if they get up with it or crash. 100: about every two minutes. 0: off.", &g_shelf, 300},
         {"Floating in Water", "Belly, chest and hips rise and drift slowly in the water, and jumping in makes a bigger splash. 0: off.", &g_waterBy, 200},
         {"Laughs and Coughs", "The belly shakes with a laugh, a cough or a fright (a car just missing them), and a little as they speak. 0: off.", &g_laughBy, 250},
-        {"Furniture Complains", "Benches, chairs and stools creak as they shift about, and sometimes one gives way: flimsy ones most, benches least. At home seats make no sound and never break. They can get up at any moment. 0: off.", &g_furnBy, 300},
+        {"Furniture Complains", "Seats creak as they sit down, more often the heavier they are, and again as they get up; a loose chair is pushed back and scrapes over the floor. "
+                                "A seat about to give way groans first, for about five seconds, with a line on the screen: get up in time and it holds. Flimsy ones give way most, benches least. "
+                                "At home seats make no sound and never break. 0: off.", &g_furnBy, 300},
         {"Pushing Through Crowds", "Whoever stands or walks in the way is pushed aside, and says so; a little slower for a moment. Never in a fight. 0: off.", &g_crowdBy, 200},
         {"Sticky Seats", "Hot or sweaty, after a while on a seat (sooner when soaked through): sweaty skin clings to it as they get up and peels off with a sound, and the first steps are a little slower. Not about fitting: see Tight Seats. 0: off.", &g_stickBy, 200},
         {"Small Cars Under Weight", "Small cars lose some speed under a heavy driver, more uphill. Needs Movement on. 0: off.", &g_smallCars, 200},

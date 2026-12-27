@@ -6,7 +6,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.51-blue)
+![Version](https://img.shields.io/badge/version-0.73.56-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.14.5-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -67,12 +67,12 @@ Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). Every version and what
 ## What players ask for
 
 <!-- STATUS START: made by docs/status.py -->
-The mod covers **38 of the 59** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
+The mod covers **43 of the 59** things players most often ask for in a weight mod, gathered from the Weight Gaming community.
 
 <p align="center"><img src="docs/status.svg" alt="Status of what players ask for" width="100%"></p>
 
 <details open>
-<summary><b>🟩 Finished: 38</b></summary>
+<summary><b>🟩 Finished: 43</b></summary>
 
 - Fullness meter with temporary belly growth
 - Belly and body grow with fat level
@@ -109,24 +109,24 @@ The mod covers **38 of the 59** things players most often ask for in a weight mo
 - City people with their own weights
 - More big people in the city
 - Burps
+- Higher max than the top stage
 - Tight clothes in play: seams strain and rip, the fit holds back, heat, seats
 - Sweat that soaks the clothes, and drinks that cool
+- Clothes reacting in real time
+- No clipping (by adjusting the fit in Room in Clothes)
+- Tiring from standing
+- Restaurant food and a regulars' perk
 - Belly type: firm and round, or soft and hanging
 
 </details>
 
 <details>
-<summary><b>🟨 In construction: 9</b></summary>
+<summary><b>🟨 In construction: 4</b></summary>
 
-- Higher max than the top stage
 - Clothes tightness you can see
-- Clothes reacting in real time
-- No clipping
 - Furniture reacting
 - Muscle and exercise
-- Phone hub
-- Tiring from standing
-- Restaurant food and a regulars' perk
+- The mod's information in the Fitness app (was: phone hub)
 
 </details>
 

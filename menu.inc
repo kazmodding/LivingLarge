@@ -18,7 +18,7 @@ const Page kPages[] = {
     {TOWN, "Living Large Around Town", "Seats, Cars and Gaps", "Furniture, homes, small cars, narrow gaps, doorways, crowds, water and tight clothes.", false},
     {CITY, "Living Large City", "People of the City", "Weights and figures of their own for the people of Vice City.", true},
     {LIFE, "Living Large Lifestyle", "Goals and Journal", "Conditioning, the day's activity, one goal at a time, and a line for each day.", true},
-    {STATUS, "Living Large Status Icons", "On the Screen", "Status icons, the breath bar, notices and the stage names.", true},
+    {STATUS, "Living Large Status Icons", "On the Screen", "Status icons, notices and the stage names.", true},
     {TOOLS, "Living Large Tools", "Tools", "Change or preview a stage, try things at once, readings, the scooter, reload files.", false},
     {JOURNAL, "Living Large Journal", "", "", false},
 };
@@ -40,7 +40,7 @@ const Spot kSpots[] = {
 
     {CLOTHES, "M/Clothes Fit"}, {CLOTHES, ">Q"}, {CLOTHES, "#Chest and Hips"}, {CLOTHES, "M/Chest Shape Under Tops"}, {CLOTHES, "M/Breast Slider Strength"}, {CLOTHES, "M/Clothes Follow Chest"}, {CLOTHES, "M/Clothes Follow Hips"}, {CLOTHES, "M/Clothes Cover Belly"}, {CLOTHES, "M/Clothes Follow Belly Swing"},
     {CLOTHES, "M/Clothes Room Behind"}, {CLOTHES, "#Cloth and Jackets"}, {CLOTHES, "M/Cloth Follows Body"}, {CLOTHES, "M/Cloth Room From Butt"}, {CLOTHES, "M/Cloth Follows Belly"}, {CLOTHES, "M/Cloth Room From Belly"}, {CLOTHES, "M/Belly Shape in Cloth"}, {CLOTHES, "M/Top Shape in Cloth"}, {CLOTHES, "M/Clothes Move Together"}, {CLOTHES, "M/Clothes Region Size"}, {CLOTHES, "M/Cloth Stretch"},
-    {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"}, {CLOTHES, "M/Jackets Hide What Is Under"},
+    {CLOTHES, "M/Cloth Stretch Between"}, {CLOTHES, "M/Cloth Stretch Below"}, {CLOTHES, "M/Jacket Edges Follow Chest"},
 
     {SCALE, "W/Calories and Weight"}, {SCALE, "W/Weight"}, {SCALE, "W/Next Sizes"}, {SCALE, "W/Fullness"}, {SCALE, "W/Stretched"}, {SCALE, "W/Today"},
     {SCALE, "#Measurements"}, {SCALE, "W/Chest"}, {SCALE, "W/Waist"}, {SCALE, "W/Belly"}, {SCALE, "W/Hips"}, {SCALE, "W/Weight by Day"}, {SCALE, "W/Waist by Day"}, {SCALE, "W/Show Chart"}, {SCALE, "L/Mirror Check"}, {SCALE, "L/Mirror Check at Home"},
@@ -64,7 +64,7 @@ const Spot kSpots[] = {
     {REST, "#Resting"}, {REST, "E/Catch Breath"}, {REST, "E/Ground Rests"}, {REST, "E/Rest Spots"}, {REST, "F/Comfort Spots"}, {REST, "E/Tired of Standing"}, {REST, "E/Wall Leaning"}, {REST, "E/Lean When Idle"}, {REST, "E/Wall Distance"},
     {REST, "#Aches"}, {REST, "E/Feet, Back and Thighs"}, {REST, "E/Sore Feet and Back"}, {REST, "E/Chafing"}, {REST, "E/Limp Strength"},
 
-    {FEEL, "F/Mood"}, {FEEL, "F/Long Run"}, {FEEL, "F/Settles Toward"}, {FEEL, "F/What Moves It"}, {FEEL, "F/Mood Effects Now"}, {FEEL, "F/Last Night"},
+    {FEEL, "F/Mood"}, {FEEL, "F/Out of Shape"}, {FEEL, "F/Out of Shape Now"}, {FEEL, "F/Settles Toward"},  /* (0.73.52: was Long Run, renamed in 0.73.50, so they fell to the end) */ {FEEL, "F/What Moves It"}, {FEEL, "F/Mood Effects Now"}, {FEEL, "F/Last Night"},
     {FEEL, "F/*: Feelings About Gaining"}, {FEEL, "F/Mood Shows"}, {FEEL, "F/Health Over Time"}, {FEEL, "F/Bad Nights"}, {FEEL, "F/Getting Used to It"}, {FEEL, "F/Usual Size"},
     {FEEL, "#Strangers"}, {FEEL, "F/How Often"}, {FEEL, "F/Jokes"}, {FEEL, "F/Kind Words"}, {FEEL, "F/Stares"}, {FEEL, "F/Step Aside"}, {FEEL, "F/Messages"}, {FEEL, "F/Lines as Game Subtitles"},
 
@@ -77,8 +77,9 @@ const Spot kSpots[] = {
 
     {STATUS, "M/Stage Names In Fitness App"}, {STATUS, "M/Fitness App Details"}, {STATUS, "E/Tier Notices"},
     {STATUS, "#Notices and Tips"}, {STATUS, "S/On-Screen Tips"}, {STATUS, "S/Minutes Between Tips"}, {STATUS, "S/Notices in the Game's Feed"}, {STATUS, "S/Notice Seconds"}, {STATUS, "S/Name in Colour"},
-    {STATUS, "#Breath Bar"}, {STATUS, "E/Breath Bar*"}, {STATUS, "#Status Icons"},
+    {STATUS, "#Status Icons"},
 
+    {TOOLS, "#Playthrough"}, {TOOLS, "T/Playthrough"}, {TOOLS, "T/Start a New Playthrough"},  // (0.73.55)
     {TOOLS, "#Stage"}, {TOOLS, "T/Gain One Stage"}, {TOOLS, "T/Lose One Stage"}, {TOOLS, "T/Back to the Game's Level"},
     {TOOLS, "#Look Only, Nothing Kept"}, {TOOLS, "T/Preview"}, {TOOLS, "T/Preview Stage"}, {TOOLS, "E/Test Stage"}, {TOOLS, "T/Preview Past Max"}, {TOOLS, "T/Past Max Now"},
     {TOOLS, "#Weight"}, {TOOLS, "W/Gain 1 kg"}, {TOOLS, "W/Lose 1 kg"}, {TOOLS, "T/Big Meal"}, {TOOLS, "W/Empty Stomach"}, {TOOLS, "W/Unstretch the Stomach"},

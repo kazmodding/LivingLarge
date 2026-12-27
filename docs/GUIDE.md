@@ -1,41 +1,59 @@
 # Living Large: where is what
-In the game: Kerosene menu > Living Large > **Guide: Where Is What** (first link). It has the same list, with a link to each page.
+In the game: Kerosene menu > Living Large. Its main page links to each page by the names used below (as of 0.73.56).
 Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slider, where 0 turns it off.
 
 | What | Where |
 |---|---|
 | Full, Visual Only or Static Body | Mod Profile (main page, under Enabled) |
-| Icons for weight, hunger, mood, sore feet, chafing... | Status Icons |
-| Breath bar | Effects > Breath Bar, Breath Bar Across / Down / Width |
+| Keep the body at one size | Hold This Size (main page) |
+| A new game: the mod from zero for it; each save keeps what the mod had for it | Tools > Playthrough, Start a New Playthrough (press twice); the slot loaded: Save (main page) |
+| Icons for weight, hunger, mood, sore feet, chafing... | On the Screen > Status Icons; what each one means: What They Mean |
+| Breath | The game's stamina shows it; On the Screen > Status Icons (Breath) |
 | Tips on the screen; the mod's lines in the game's notices at the side, how long, the name in colour | On the Screen > Notices and Tips; Tools > Reset Tips, Show a Tip Now |
-| Kilograms, calories, fullness | Weight and Calories |
-| Where the weight goes | Mood and People > Figure |
-| Favourite food, craving, name of the last food | Mood and People > Food |
-| Words over people's heads, stares, stepping aside | Mood and People > Strangers |
-| Hear or see one at once | Mood and People > Try It |
-| Mood, bad nights, heart, tight clothes, body sounds | Mood and People > How They Feel |
-| Belly resting on the thighs when seated; flesh giving way under a hand | Effects > Weight in Every Movement > Belly on the Lap, Soft Touch |
-| Arms pressing into the sides; breasts resting on the belly; thighs pressing each other out; belly flat against a wall or table | Effects > Weight in Every Movement > Arms at the Sides, Chest on the Belly, Thighs Together, Belly Against Things |
-| Seat backs, armrests and walls behind; lying on the ground or a bed; the steering wheel; people close by; a crease when sitting or bending | Effects > Weight in Every Movement > Seats and Walls Behind, Lying Down, Belly on the Wheel, Brushing Past People, Belly Folds |
-| Hand on the belly, pat, tug, stretch; looking away | Mood and People > Gestures, Gaze, Hand Distance |
-| Turning sideways through doorways; a drink, snack or phone on the belly | Mood and People > Doorways, Belly as a Shelf, On the Belly; at once: Try It > Something on the Belly |
-| Floating in water, a bigger splash | Mood and People > Floating in Water |
-| Belly shaking with a laugh, a cough, a fright | Mood and People > Laughs and Coughs; at once: Try It > Laugh, Cough, A Fright |
-| Creaking seats, chairs that give way | Mood and People > Furniture Complains; at once: Try It > The Chair Gives Way |
-| Pushing people aside | Mood and People > Pushing Through Crowds |
-| Skin sticking to a hot seat | Mood and People > Sticky Seats |
-| Tight seats, narrow gaps, small cars | Mood and People > Tight Seats, Narrow Gaps, Small Cars Under Weight |
-| Goals, conditioning, journal | Lifestyle |
-| Body sliders, physics of belly, chest, butt | Body Shapes |
-| Room in clothes, for each garment | Room in Clothes > For |
-| Her body drawn under the clothes, or hidden as the game has it | Room in Clothes > Body Under Clothes; one garment hidden anyway: Keep Its Skin Mask |
-| Garment sizes | Clothes Now Worn |
-| Slower legs, breath, jumps | Effects > Debuffs |
-| Momentum, stairs, soft sitting, sore feet, chafing | Effects > Weight in Every Movement |
-| Skin slapping with the steps | Effects > Weight in Every Movement > Skin Sounds |
+| The mod's information in the phone's Fitness app | On the Screen > Stage Names In Fitness App, Fitness App Details |
+| Kilograms, calories, fullness | Weight and Measurements (Calories and Weight, How Fast) |
+| Where the weight goes | Weight and Measurements > Where the Weight Goes |
+| Favourite food, craving, name of the last food | Food (Favourite Food, Craving, Name the Last Food); Food > What It Does > Cravings |
+| Prices, shops, regulars, perks | Food > Prices and Calories, Shops, Perks |
+| Hiccups, burps, the food coma | Food > What It Does |
+| Mood, bad nights, health over time, getting out of shape | Mood and Strangers (Mood, Out of Shape, Bad Nights, Health Over Time) |
+| Words over people's heads, stares, stepping aside | Mood and Strangers > Strangers |
+| Hear or see one at once | Tools > Hands, Shakes and Sounds, Mishaps and Tired Feet, Mood and People |
+| Swing, bounce, breathing, waddle | Body in Motion > Swing and Breathing |
+| Belly resting on the thighs when seated; flesh giving way under a hand | Body in Motion > Belly on the Lap, Soft Touch |
+| Arms pressing into the sides; breasts resting on the belly; thighs pressing each other out; belly flat against a wall or table | Body in Motion > What Touches What > Arms at the Sides, Chest on the Belly, Thighs Together, Belly Against Things |
+| Seat backs, armrests and walls behind; lying on the ground or a bed; the steering wheel; people close by; a crease when sitting or bending | Body in Motion > Sitting and Lying > Seats and Walls Behind, Lying Down, Belly on the Wheel; What Touches What > Brushing Past People, Belly Folds |
+| Hand on the belly, pat, tug, stretch; looking away | Body in Motion > Hands and Gaze > Gestures, Gaze; at once: Tools > Hands |
+| A drink, snack or phone on the belly | Body in Motion > Belly as a Shelf, On the Belly; at once: Tools > Something on the Belly |
+| Turning sideways through doorways; narrow gaps; pushing people aside; floating in water | Seats, Cars and Gaps > Tight Places > Doorways, Narrow Gaps, Pushing Through Crowds, Floating in Water |
+| Belly shaking with a laugh, a cough, a fright | Steps, Rest and Aches > Laughs and Coughs; at once: Tools > Laugh, Cough, A Fright |
+| Seats creaking as they sit and get up, a chair pushed back, a seat that groans and gives way | Seats, Cars and Gaps > Furniture Complains, Seats That Break; at once: Tools > The Chair Gives Way |
+| Where home is (seats there never break) | Seats, Cars and Gaps > Home, This Is Home, Forget Homes |
+| Skin sticking to a hot seat | Seats, Cars and Gaps > Sticky Seats |
+| Tight seats; small cars | Seats, Cars and Gaps > Tight Seats; Movement and Strength > Small Cars Under Weight |
+| Tight clothes, seams that give | Seats, Cars and Gaps > Tight Clothes, Seam Strain |
+| People of the city with weights and figures of their own | People of the City |
+| Goals, conditioning, journal | Goals and Journal |
+| Body sliders | Body Shapes |
+| How clothes follow the body; cloth, jackets | Clothes |
+| Room in clothes, for each garment | Clothes > Room in Clothes > For |
+| Her body drawn under the clothes, or hidden as the game has it | Clothes > Room in Clothes > Body Under Clothes; one garment hidden anyway: Keep Its Skin Mask |
+| Garment sizes | Clothes > Top Size, Bottoms Size, Bra Size |
+| Slower legs, breath, climbing, heat | Movement and Strength > Slower on Foot, Breath and Heat |
+| Difficulty for each character | Movement and Strength > Each Character |
+| Momentum, stairs | Movement and Strength > Momentum, Stairs and Slopes |
+| Soft sitting | Body in Motion > Soft Sitting |
+| Sore feet, chafing, resting | Steps, Rest and Aches > Aches, Resting |
+| Heavy steps; skin slapping with the steps | Steps, Rest and Aches > Heavy Steps, Skin Sounds |
+| Body sounds (a growl, a creak, a groan...); your own recordings | Steps, Rest and Aches > Body Sounds; hear them: Tools > Hear the Sounds; recordings: below |
+| Panting and effort sounds | Steps, Rest and Aches > Panting Sound, Effort Sound |
 | Tire the feet and thighs at once, to see it | Tools > Tire Feet and Thighs |
-| Panting and effort sounds | Effects > Panting Sound, Effort Sound |
-| Change or preview a stage | Tools |
+| Change or preview a stage | Tools > Stage, Look Only, Nothing Kept |
+
+## Your own sounds
+The mod makes its body sounds itself. A recording takes the place of one: put it in the addon's folder under `recorded\`, named
+`growl`, `hiccup`, `sigh`, `button`, `creak`, `rip`, `crack`, `peel`, `burp`, `groan` or `scrape`, then 1 to 9 (`creak1.wav`, `creak2.wav`...;
+several are played in turn). 44100 Hz, mono, 16-bit WAV. Jason's own hiccups and burps: `hiccup_m1.wav`, `burp_m1.wav`.
 
 ## Room for one garment
 1. Put it on and open Room in Clothes.

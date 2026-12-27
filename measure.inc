@@ -1,12 +1,14 @@
 // Living Large: measurements (0.60.0), inside namespace life, after weight.inc. Sizes in centimetres as a tape round the body shows them, from the body's own
 // surface while they stand (cfit::g_girth). One line per in-game day in measures.csv: slot,day,who,weight,chest,waist,belly,hips. Nothing here changes anything.
-struct Tape { int slot = -1, day = 0, who = 0, ago = 0; float v[5] = {}; };  // kg, then cm; 0: not known. ago: days before now (tapesOf)
+struct Tape { int slot = -1, day = 0, who = 0, ago = 0, play = 1; float v[5] = {}; };  // kg, then cm; 0: not known. ago: days before now (tapesOf). play: the playthrough (0.73.55)
 std::vector<Tape> g_tapes;
 double g_chartTill = 0;
 std::string tapePath() { return g_dir + "measures.csv"; }
 bool tapeOf(const char* line, Tape& t) {
     char who[16] = "";
-    if (sscanf(line, "%d,%d,%15[^,],%f,%f,%f,%f,%f", &t.slot, &t.day, who, &t.v[0], &t.v[1], &t.v[2], &t.v[3], &t.v[4]) != 8) return false;
+    const int got = sscanf(line, "%d,%d,%15[^,],%f,%f,%f,%f,%f,%d", &t.slot, &t.day, who, &t.v[0], &t.v[1], &t.v[2], &t.v[3], &t.v[4], &t.play);
+    if (got < 8) return false;
+    if (got < 9 || t.play < 1) t.play = 1;  // (a line from before 0.73.55: playthrough 1)
     for (float& v : t.v) if (!std::isfinite(v) || v < 0 || v > 900) v = 0;
     t.who = strcmp(who, "jason") == 0 ? JASON : LUCIA;
     return true;
@@ -26,7 +28,7 @@ float sizeNow(int w, int what) {
 }
 void tapeDay(int w) {  // the day is over
     Tape t;
-    t.slot = g_loadedSlot, t.day = g_day, t.who = w;
+    t.slot = g_loadedSlot, t.day = g_day, t.who = w, t.play = g_play;
     bool any = false;
     for (int i = 0; i < 5; ++i) t.v[i] = sizeNow(w, i), any |= t.v[i] > 0;
     if (!any) return;
@@ -34,9 +36,9 @@ void tapeDay(int w) {  // the day is over
     const bool fresh = GetFileAttributesW(wpath(tapePath()).c_str()) == INVALID_FILE_ATTRIBUTES;
     std::ofstream f(wpath(tapePath()), std::ios::app);
     if (!f) return;
-    if (fresh) f << "slot,day,who,weight_kg,chest_cm,waist_cm,belly_cm,hips_cm\n";
+    if (fresh) f << "slot,day,who,weight_kg,chest_cm,waist_cm,belly_cm,hips_cm,playthrough\n";
     char b[160];
-    snprintf(b, sizeof b, "%d,%d,%s,%.1f,%.0f,%.0f,%.0f,%.0f\n", t.slot, t.day, whoKey(w), t.v[0], t.v[1], t.v[2], t.v[3], t.v[4]);
+    snprintf(b, sizeof b, "%d,%d,%s,%.1f,%.0f,%.0f,%.0f,%.0f,%d\n", t.slot, t.day, whoKey(w), t.v[0], t.v[1], t.v[2], t.v[3], t.v[4], t.play);
     f << b;
 }
 // The last days of this character, the latest first (a day loaded again and played twice: its latest line). (0.67.0) By character
@@ -44,7 +46,7 @@ void tapeDay(int w) {  // the day is over
 std::vector<Tape> tapesOf(int w, size_t most) {
     std::vector<Tape> out;
     for (auto it = g_tapes.rbegin(); it != g_tapes.rend() && out.size() < most; ++it) {
-        if (it->who != w || (it->slot == g_loadedSlot && it->day == g_day)) continue;  // today is "now"
+        if (it->who != w || it->play != g_play || (it->slot == g_loadedSlot && it->day == g_day)) continue;  // today is "now"; (0.73.55) this playthrough's
         bool seen = false;
         for (const Tape& o : out) seen |= o.slot == it->slot && o.day == it->day;
         if (seen) continue;

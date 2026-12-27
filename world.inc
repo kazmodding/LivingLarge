@@ -155,8 +155,13 @@ void quakeTick(const Ped& me, int who, float dt, const Vector3& here, bool foot,
     g_quakeTilt = std::fabs(q.tilt) < 0.0005f ? 0.f : q.tilt;
 }
 
-// ---- furniture: it creaks as they shift about, and a flimsy chair may give way
-struct Chair { uint64_t key = 0; Entity e; double since = -1, creak = -1, gives = -1, sitOn = -1; int warned = 0, kind = 0; bool looked = false; float was[3] = {}; } g_chair;
+// ---- furniture: it creaks as they sit down and get up, a loose chair is pushed back, and a flimsy one may give way
+// (0.73.52) Tied to what they do (the user: furniture "does not really seem that interesting"): one creak as they drop onto the seat,
+// more likely the heavier; getting up, a loose chair is pushed back a little and scrapes, or the seat creaks once more. No creaks on a
+// timer while they sit any more. A seat that will give way groans first, about five seconds, with a line on the screen: up in time, it holds.
+struct Chair { uint64_t key = 0; Entity e; double since = -1, creak = -1, gives = -1, sitOn = -1; int warned = 0, kind = 0; bool looked = false, lined = false; float was[3] = {}; } g_chair;
+struct Scoot { Entity e; double at = -1; float was[2] = {}; bool creak = false; } g_scoot;  // (0.73.52) a chair pushed back as they got up
+constexpr double kChairWarn = 5.0;  // seconds of groaning before a seat gives way
 double g_chairAsk = -1, g_chairCalm = 0;
 // What kind of seat (0.52.0): 0 none that may break, 1 a flimsy chair or a stool, 2 a sturdier chair, 3 a bench. Sofas, loungers and beds never do
 int seatKind(uint64_t key) {
@@ -250,9 +255,27 @@ bool under(const Ped& me, const Vector3& here, Entity* e) {  // what they sit on
     e->a = ent[0], e->b = ent[1];
     return alive(*e);
 }
+void scootTick() {  // (0.73.52) a chair pushed back: it scrapes if it moved; one fixed to the floor doesn't, and then the seat creaks instead
+    Scoot& s = g_scoot;
+    if (s.at < 0) return;
+    if (!alive(s.e)) { s.at = -1; return; }
+    const Vector3 p = ENTITY::GET_ENTITY_COORDS(s.e, FALSE);
+    const float moved = std::hypot(p.x - s.was[0], p.y - s.was[1]);
+    static int told = 0;
+    if (moved > 0.015f) {
+        hear(SCRAPE), acted("Furniture Complains");
+        if (told++ < 30) logf("furniture: the chair slides back as they get up (%.0f mm after %.2f s)", moved * 1000.f, g_now - s.at);
+        s.at = -1;
+    } else if (g_now - s.at > 0.5) {
+        if (s.creak) hear(CREAK), acted("Furniture Complains");
+        if (told++ < 30) logf("furniture: the chair stays put as they get up (fixed to the floor)");
+        s.at = -1;
+    }
+}
 void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float part) {
     Chair& c = g_chair;
     homeTick(me, here);
+    scootTick();
     Run& r = g_run;
     const bool asked = g_chairAsk > 0 && g_now - g_chairAsk < 3.0;
     if (c.sitOn > 0) {  // it gave way a moment ago: down on the ground. Any step and they get up as after a rest there
@@ -269,38 +292,61 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
         }
         c = Chair{};
         if (may && r.catchState == 0 && !g_cfg.catchGround.empty() && on(GROUND)) {
-            TASK::TASK_START_SCENARIO_IN_PLACE_HASH(me, Hash(g_cfg.catchGround[0]), -1, TRUE, 0, -1.0f, FALSE);
+            ourScenario(me, Hash(g_cfg.catchGround[0]), -1, TRUE, 0, -1.0f, FALSE);
             r.catchHash = g_cfg.catchGround[0], r.catchLow = true, r.leisure = true, r.atWall = false, r.turnAt = -1, r.wayTold = false, cfit::g_popMost.store(0.f);
             r.catchState = 2, r.catchSince = g_now, r.catchKnown = false, r.catchGone = -1, r.catchDone = -1;
             logf("furniture: on the ground now");
         }
         return;
     }
+    const float by = std::min(3.f, g_furnBy / 100.f);
+    if (g_move.stood && c.looked && may && part >= 0.15f && g_furnBy > 0 && !quietSeat()) {  // (0.73.52) getting up
+        const char* what = c.kind == 3 ? "bench" : c.kind ? "chair" : "seat";
+        if (c.gives > 0 && c.lined) {  // it groaned, and they got up in time
+            g_chairCalm = std::max(g_chairCalm, g_now + 120.0);
+            logf("furniture: up in time, %.1f s before it would have given way: the %s holds", c.gives - g_now, what);
+            if (on(NOTICES)) newsf(news::TOAST, "Living Large: up in time: the %s holds", what);
+        }
+        const bool creak = rnd01() < std::min(1.f, (0.25f + 0.5f * part) * by);
+        if ((c.kind == 1 || c.kind == 2) && alive(c.e)) {  // a chair or a stool: pushed back a little as they stand (a bench is too heavy)
+            const Vector3 p = ENTITY::GET_ENTITY_COORDS(c.e, FALSE), f = ENTITY::GET_ENTITY_FORWARD_VECTOR(me);
+            const float k = (0.5f + 0.8f * part) * std::min(1.5f, by) * (c.kind == 1 ? 1.f : 0.7f);
+            ENTITY::APPLY_FORCE_TO_ENTITY(c.e, 1, vec3(-f.x * k, -f.y * k, 0.f), vec3(0.f, 0.f, 0.f), 0, FALSE, TRUE, TRUE, FALSE, TRUE);
+            g_scoot.e = c.e, g_scoot.at = g_now, g_scoot.was[0] = p.x, g_scoot.was[1] = p.y, g_scoot.creak = creak;
+        } else if (creak) hear(CREAK), acted("Furniture Complains");
+    }
     if (!may || !g_move.seated || r.catchState != 0 || part < 0.15f || (g_furnBy <= 0 && !asked)) {
         if (asked) notifyf("Living Large: sit down first (a bench, a chair)"), g_chairAsk = -1;
         c = Chair{};
         return;
     }
-    const float by = std::min(3.f, g_furnBy / 100.f);
-    if (c.since < 0) c.since = g_now, c.creak = g_now + (6.0 + 10.0 * rnd01()) / std::max(0.3f, by);
+    if (c.since < 0) c.since = g_now, c.creak = -1;
+    if (g_move.sat && !asked && !quietSeat() && rnd01() < std::min(1.f, (0.4f + 0.6f * part) * by)) {  // (0.73.52) dropping onto it
+        hear(CREAK), shake(0, 0.2f, -1.f, 0.22f + 0.30f * part), acted("Furniture Complains");
+        if (rnd01() < 0.3f * part) snicker(me, here, Ped{}, 0.6f, 1.2);
+    }
     if (!c.looked && g_now - c.since > 0.8) {
         c.looked = true;
         if (under(me, here, &c.e)) c.key = modelOf(c.e), c.kind = seatKind(c.key);
         static int told = 0;
         if (told++ < 30) logf("furniture: they sit on model %016llX, %s%s", static_cast<unsigned long long>(c.key), c.kind == 1 ? "a flimsy chair or stool" : c.kind == 2 ? "a chair" : c.kind == 3 ? "a bench" : c.key ? "not a chair, stool or bench" : "part of the map", g_homeHere ? ", at home: never breaks" : g_indoors && g_homes.empty() ? ", indoors and no home known yet: doesn't break" : "");
-        if (mayBreak(c.kind) && g_now >= g_chairCalm && rnd01() < (0.08f + 0.32f * part) * by * (c.kind == 1 ? 1.f : c.kind == 2 ? 0.5f : 0.3f)) c.gives = g_now + 5.0 + 9.0 * rnd01(), c.creak = c.gives - 3.2;
+        if (mayBreak(c.kind) && g_now >= g_chairCalm && rnd01() < (0.08f + 0.32f * part) * by * (c.kind == 1 ? 1.f : c.kind == 2 ? 0.5f : 0.3f)) c.gives = g_now + 9.0 + 9.0 * rnd01(), c.creak = c.gives - kChairWarn;  // (0.73.52: was 5-14 s, groaning the last 3.2)
     }
     if (asked && g_homeHere) { g_chairAsk = -1; notifyf("Living Large: they are at home: seats never break here"); return; }
     if (asked && !c.looked) return;  // (which seat it is comes first)
-    if (quietSeat() && !asked && c.warned == 0) { c.gives = -1, c.creak = g_now + (6.0 + 10.0 * rnd01()) / std::max(0.3f, by); return; }  // no creak, nobody laughs, nothing breaks
-    if (asked) g_chairAsk = -1, c.gives = g_now + 2.4, c.creak = g_now + 0.2, c.warned = 1;
-    if (g_now >= c.creak) {
-        hear(CREAK), shake(0, 0.2f, -1.f, 0.22f + 0.20f * part), acted("Furniture Complains");
-        if (c.gives > 0) ++c.warned, c.creak = g_now + 1.4;
-        else {
-            c.creak = g_now + (14.0 + 26.0 * rnd01()) / std::max(0.3f, by);
-            if (rnd01() < 0.12f * part) snicker(me, here, Ped{}, 0.5f, 0.8);
-        }
+    if (quietSeat() && !asked && c.warned == 0) { c.gives = -1, c.creak = -1; return; }  // no creak, nobody laughs, nothing breaks
+    if (asked) g_chairAsk = -1, c.gives = g_now + 3.5, c.creak = g_now + 0.2, c.warned = 1;  // (0.73.52: 3.5 s, was 2.4: the groan and the line first)
+    if (c.creak > 0 && g_now >= c.creak) {  // (0.73.52) only before it gives way: a groan, then groans and creaks in turn
+        if (c.gives > 0) {
+            hear(!c.lined || c.warned % 2 == 0 ? GROAN : CREAK), shake(0, 0.2f, -1.f, 0.30f + 0.25f * part), acted("Furniture Complains");
+            if (!c.lined) {
+                c.lined = true;
+                const char* what = c.kind == 3 ? "bench" : "chair";
+                logf("furniture: the %s groans: %.1f s to get up before it gives way", what, c.gives - g_now);
+                if (on(NOTICES)) newsf(news::TOAST, "Living Large: the %s groans: get up before it gives way", what);
+            }
+            ++c.warned, c.creak = g_now + 1.5;
+        } else c.creak = -1;
     }
     if (c.gives > 0 && g_now >= c.gives) {
         hear(CRACK), shake(0, -0.2f, -1.f, 2.2f + 1.2f * part);
@@ -312,7 +358,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
             ENTITY::FREEZE_ENTITY_POSITION(c.e, FALSE), ENTITY::SET_ENTITY_HAS_GRAVITY(c.e, TRUE), PHYSICS::ACTIVATE_PHYSICS(c.e);
             ENTITY::APPLY_FORCE_TO_ENTITY(c.e, 1, vec3(-f.x * 2.6f, -f.y * 2.6f, 1.2f), vec3(0.f, 0.f, 0.3f), 0, FALSE, TRUE, TRUE, FALSE, TRUE);
         }
-        TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
+        ourClearTasks(me, FALSE, FALSE);
         Mood::add(g_kept[moodWho(who)], -4.f * Mood::hurtBy(g_kept[moodWho(who)], g_now), SRC_LOOKS), snicker(me, here, Ped{}, 0.95f, 0.8);
         tips::due(tips::SEAT);  // (0.73.5)
         if (on(NOTICES)) newsf(news::TOAST, "Living Large: the %s gave way", c.kind == 3 ? "bench" : "chair");

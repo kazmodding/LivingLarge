@@ -1162,8 +1162,19 @@ std::vector<void**> g_patched;
 volatile LONG g_inHook = 0;
 CRITICAL_SECTION g_evLock;
 bool g_evLockInit = false;
-struct SaveEvent { bool load; int slot; ULONGLONG t; };  // t: the real time, as the ticks stop in the pause menu
+struct SaveEvent { bool load; int slot; ULONGLONG t; bool kept = false; };  // t: the real time, as the ticks stop in the pause menu
 std::vector<SaveEvent> g_events;
+// (0.73.54) The pause menu stops our frames, and a save was kept on the next frame: so a save made in the menu was kept only once
+// the game went on, and one made just before quitting never was (2026-12-26: the day-24 game saved into slot 14 at 21:25:36, the
+// window closed at 21:25:41; loaded again, slot 14 had the stages from ten days before and no weight, and Lucia came back four
+// stages and 22 kg lighter). Now, while no frame of ours runs and the last one was in play, a save is kept at once, here, on the
+// game's own thread: what is kept is what the last frame left, which is what the game saved. Only our own files are written
+// (saves.ini, lifestyle.ini, mood.ini): no game call and nothing of Kerosene's, as the game's script thread may be waiting.
+CRITICAL_SECTION g_frameLock;  // held while our tick runs (tick()), so the two never overlap
+bool g_frameLockInit = false;
+std::atomic<ULONGLONG> g_lastFrameAt{0}, g_lastPlayAt{0};  // the last frame of ours; the last one with the game in play
+std::atomic<bool> g_keepHere{false};  // the addon is running: set as it starts, cleared first as it stops
+bool keepInMenu(int slot);  // below, after keepStages
 
 int slotOf(const wchar_t* path) {
     const wchar_t* s = wcsstr(path, L"\\saves\\");
@@ -1189,9 +1200,10 @@ void noteFile(const wchar_t* path, DWORD access, DWORD disp) {
     const bool reading = (access & (GENERIC_READ | GENERIC_ALL | FILE_READ_DATA)) != 0;
     const bool load = !writing && reading && wcscmp(leaf, L"0") == 0;
     if (!writing && !load) return;
+    const bool kept = writing && g_keepHere.load() && !g_detaching && keepInMenu(slot);  // (0.73.54)
     EnterCriticalSection(&g_evLock);
     if (g_events.size() >= 64) g_events.erase(g_events.begin());  // (the last ones count)
-    g_events.push_back({load, slot, GetTickCount64()});
+    g_events.push_back({load, slot, GetTickCount64(), kept});
     LeaveCriticalSection(&g_evLock);
 }
 HANDLE WINAPI hookCreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl) {
@@ -1208,6 +1220,7 @@ HANDLE WINAPI hookCreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURIT
 bool hookSaves() {
     if (!g_patched.empty()) return true;  // since the module was loaded
     if (!g_evLockInit) InitializeCriticalSection(&g_evLock), g_evLockInit = true;
+    if (!g_frameLockInit) InitializeCriticalSection(&g_frameLock), g_frameLockInit = true;  // (0.73.54)
     const HMODULE exe = GetModuleHandleW(nullptr);
     void* k32 = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateFileW"));
     HMODULE kbm = GetModuleHandleW(L"kernelbase.dll");
@@ -1252,23 +1265,53 @@ void burnUsed(int w);
 // Each slot's stages: saves.ini, "<slot>.<who>=<vanilla>,<extra>".
 std::map<int, std::pair<int, int>> g_slot[2];
 int g_loadedSlot = -1;
+// (0.73.55) Playthroughs. The game's saves don't say which game they belong to (the header of each holds the time, sizes and the last
+// mission's name), so the mod numbers them: each save carries the number of the playthrough it was made in (saves.ini, <slot>.playthrough;
+// a save from before: 1), a load makes its number the one played, and Tools > Start a New Playthrough begins a new one from nothing.
+// What each save had of perks, outfits, rides and foods goes with it too (playthrough.inc). The user: "a new campaign 2 will start from 0".
+int g_play = 1;                  // the playthrough played now
+int g_playMost = 1;              // the highest number given
+std::map<int, int> g_slotPlay;   // each save slot's
+int slotPlay(int slot) { const auto it = g_slotPlay.find(slot); return it != g_slotPlay.end() ? it->second : 1; }
+// A new game shows as the world coming back, or the game starting, with no save loaded: then the mod asks (it never starts over by itself)
+ULONGLONG g_moduleAt = 0;                          // when this copy of the mod was loaded (DllMain)
+ULONGLONG g_gapEndAt = 0, g_gapLen = 0;            // the last time our frames stood 5 s or more (a loading screen, or the pause menu), and how long
+bool g_gapFaded = false;                           // the screen faded in after it (a loading screen does; the pause menu doesn't)
+ULONGLONG g_newPending = 0;                        // the played character changed then with no save loaded: looked at again 3 s on
+int g_newWhy = 0;                                  // 1: after the frames stood; 2: the game's first character, no save loaded
+int g_suspect = 0;                                 // the same, once taken for a new game: shown in Tools > Playthrough until a load or a new one
+void progressKeep(int slot);                       // playthrough.inc
+void progressLoad(int slot, int was);
+void newGameMaybe(bool first, bool loaded);
 void loadSlots() {
     auto kv = readIni(g_dir + "saves.ini");
+    int keptSlot = -1;
     for (auto& e : kv) {
+        if (e.first == "current.playthrough") { g_play = std::max(1, atoi(e.second.c_str())); continue; }  // (0.73.55)
+        if (e.first == "playthroughs") { g_playMost = std::max(1, atoi(e.second.c_str())); continue; }
+        if (e.first == "current.slot") { keptSlot = atoi(e.second.c_str()); continue; }
         int slot = -1;
         char who[16] = "";
         if (sscanf(e.first.c_str(), "%d.%15s", &slot, who) != 2 || slot < 0) continue;
+        if (strcmp(who, "playthrough") == 0) { g_slotPlay[slot] = std::max(1, atoi(e.second.c_str())); continue; }
         int v = -1, x = 0;
         if (sscanf(e.second.c_str(), "%d,%d", &v, &x) != 2) continue;
         const int w = strcmp(who, "jason") == 0 ? JASON : strcmp(who, "lucia") == 0 ? LUCIA : -1;
         if (w >= 0) g_slot[w][slot] = {v, x};
     }
+    // (0.73.55) the slot played, kept over Insert (which loads no save): only in the same run of the game (a new start has loaded none yet)
+    const auto run = kv.find("current.run");
+    if (run != kv.end() && strtoul(run->second.c_str(), nullptr, 10) == GetCurrentProcessId()) g_loadedSlot = keptSlot;
 }
 void saveSlots() {
     std::ofstream f(wpath(g_dir + "saves.ini"), std::ios::trunc);
-    f << "# Living Large per save slot (SARC number): <slot>.<who>=<vanilla level>,<added stages>\n";
+    f << "# Living Large per save slot (SARC number): <slot>.<who>=<vanilla level>,<added stages>; <slot>.playthrough=<the playthrough it was made in>\n";
     for (int w = 0; w < 2; ++w)
         for (auto& s : g_slot[w]) f << s.first << "." << whoKey(w) << "=" << s.second.first << "," << s.second.second << "\n";
+    g_playMost = std::max(g_playMost, g_play);  // (0.73.55)
+    f << "current.playthrough=" << g_play << "\n" << "playthroughs=" << g_playMost << "\n" << "current.slot=" << g_loadedSlot << "\n"
+      << "current.run=" << GetCurrentProcessId() << "\n";
+    for (auto& s : g_slotPlay) f << s.first << ".playthrough=" << s.second << "\n";
 }
 // A load is told apart from the load menu: the menu may read every slot's save at once, a load reads one slot's, and only
 // a load rebuilds the played ped afterwards. So one slot read alone becomes a candidate, applied when the played ped changes
@@ -1282,6 +1325,8 @@ bool g_firstPedSeen = false;
 std::set<int> g_heldSaves;    // written while a candidate waited: whose stages they get is known once it is decided
 constexpr ULONGLONG kAlone = 750, kConfirm = 120000;
 void applyLoad(int slot) {
+    const int was = g_play;  // (0.73.55)
+    g_play = slotPlay(slot), g_newPending = 0, g_suspect = 0;
     g_loadedSlot = slot;
     for (int w = 0; w < 2; ++w) {
         auto it = g_slot[w].find(slot);
@@ -1296,13 +1341,40 @@ void applyLoad(int slot) {
     g_shownStage[0] = g_shownStage[1] = -2;
     liveInvalidate(8.0);  // the world was rebuilt: new record objects
     life::load(slot);
-    logf("save slot %d loaded: Lucia vanilla %d extra %d, Jason vanilla %d extra %d", slot, g_st[LUCIA].vanilla,
-         g_st[LUCIA].extra, g_st[JASON].vanilla, g_st[JASON].extra);
+    progressLoad(slot, was);  // (0.73.55) its perks, outfits, rides and foods
+    saveSlots();  // (the playthrough and the slot played, for Insert)
+    logf("save slot %d loaded: Lucia vanilla %d extra %d, Jason vanilla %d extra %d, playthrough %d%s", slot, g_st[LUCIA].vanilla,
+         g_st[LUCIA].extra, g_st[JASON].vanilla, g_st[JASON].extra, g_play, was != g_play ? (" (was " + std::to_string(was) + ")").c_str() : "");
 }
 void keepStages(int slot) {
     for (int w = 0; w < 2; ++w) g_slot[w][slot] = {g_st[w].vanilla, g_st[w].extra};
+    g_slotPlay[slot] = g_play;  // (0.73.55)
     saveSlots();
     life::keep(slot);
+    progressKeep(slot);
+}
+// (0.73.54) a save written while the pause menu is up (see g_frameLock): kept now, once for the save's several files
+bool keepGuarded(int slot) {
+    __try {
+        keepStages(slot);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool keepInMenu(int slot) {
+    if (!g_frameLockInit || !TryEnterCriticalSection(&g_frameLock)) return false;  // our tick is running: it keeps it
+    static int lastSlot = -1;
+    static ULONGLONG lastAt = 0;
+    bool kept = false;
+    const ULONGLONG now = GetTickCount64(), f = g_lastFrameAt.load(), p = g_lastPlayAt.load();
+    // no frame for 0.4 s, the last one in play (not a loading screen), and no load waiting to be told apart from the menu
+    if (g_keepHere.load() && f && p && now - f > 400 && f - p < 400 && g_candidate < 0) {
+        kept = slot == lastSlot && now - lastAt < 5000 ? true : keepGuarded(slot);
+        if (kept) lastSlot = slot, lastAt = now;
+    }
+    LeaveCriticalSection(&g_frameLock);
+    return kept;
 }
 void dropCandidate() {
     g_candidate = -1;
@@ -1310,14 +1382,16 @@ void dropCandidate() {
     g_heldSaves.clear();
 }
 // Called when the played ped changed: a pending load is applied now. first: the session's first one, however long it took to come.
-void loadConfirm(bool first = false) {
-    if (g_candidate >= 0 && (first || GetTickCount64() - g_candidateT < kConfirm)) applyLoad(g_candidate);
+bool loadConfirm(bool first = false) {
+    const bool apply = g_candidate >= 0 && (first || GetTickCount64() - g_candidateT < kConfirm);
+    if (apply) applyLoad(g_candidate);
     dropCandidate();
+    return apply;
 }
 void pedChanged() {
     const bool first = !g_firstPedSeen;
     g_pedChangeT = GetTickCount64(), g_firstPedSeen = true;
-    loadConfirm(first);
+    newGameMaybe(first, loadConfirm(first));  // (0.73.55)
 }
 void closeBurst() {
     if (g_burst.size() == 1) {
@@ -1341,6 +1415,11 @@ void takeSaveEvents() {
             g_burstLast = e.t;
         } else {
             g_burst.erase(e.slot);  // (read for the writing)
+            if (e.kept) {  // (0.73.54) kept already, in the pause menu, as it was written
+                if (e.slot != lastSaved || g_now - lastSavedAt > 5) logf("save slot %d written in the pause menu: stages kept with it at once", e.slot);
+                lastSaved = e.slot, lastSavedAt = g_now;
+                continue;
+            }
             if (g_candidate == e.slot && e.t - g_candidateT < 5000) dropCandidate();
             if (g_candidate >= 0) g_heldSaves.insert(e.slot);
             else keepStages(e.slot);
@@ -6302,7 +6381,9 @@ Face stageFace(int who, int stage) {
 // A garment's bone: GM_ and a layer (L00.., U00.., BRA, or SRFL: things worn on top of clothes), or GM_CULL (0.57.0): the shell jackets bring along,
 // by its name and place what hides the clothes and the skin under them. The game keeps it on the body's shape as it does the clothes; left out of ours,
 // it stood 4 cm behind the jacket at the chest.
-std::atomic<bool> g_shell{true};  // the menu's
+// (0.73.56) Off for good, its row (Jackets Hide What Is Under) gone: the user, "This is already handled by the newer function for masking
+// or unmasking for each garment. It should be removed." (Body Under Clothes and Keep Its Skin Mask.) Off is how they played it.
+std::atomic<bool> g_shell{false};
 bool shellName(const char* s) { return _strnicmp(s, "gm_cull_", 8) == 0; }
 bool garmentName(const char* s) {
     if (_strnicmp(s, "gm_", 3) != 0) return false;
@@ -8980,6 +9061,7 @@ void freeLookTick(const Ped& me, bool there) {
 }
 #include "effects.inc"
 #include "lifestyle.inc"
+#include "playthrough.inc"  // (0.73.55)
 // (0.63.0) Fitness App Details: the lines under the body line, each started with ~n~. False: nothing to add.
 bool fitDetails(int who, char* o, size_t n) {
     if (who < 0) return false;
@@ -9120,7 +9202,9 @@ void tick(void* u, double dt) {
     w.outside += c0 - lastEnd;
     const int64_t t0 = perf::ticks();
     g_frameParts = false;
+    if (g_frameLockInit) EnterCriticalSection(&g_frameLock);  // (0.73.54) a save in the pause menu waits for the frame to end
     tickBody(u, dt);
+    if (g_frameLockInit) LeaveCriticalSection(&g_frameLock);
     const double ms = perf::msOf(perf::ticks() - t0);
     const uint64_t c1 = callcount::g_total.load(std::memory_order_relaxed), calls = c1 - c0;
     lastEnd = c1;
@@ -9313,6 +9397,10 @@ void tick() {
 #include "newstick.inc"  // (0.73.5)
 void tickBody(void*, double dt) {
     g_tickThread = GetCurrentThreadId();
+    {  // (0.73.54) the last frame; (0.73.55) a stand of 5 s or more: a loading screen or the pause menu (playthrough.inc tells them apart)
+        const ULONGLONG at = GetTickCount64(), was = g_lastFrameAt.exchange(at);
+        if (was && at - was >= 5000) g_gapEndAt = at, g_gapLen = at - was, g_gapFaded = false;
+    }
     menuTickOver();
     g_now += dt;
     const bool stands = stillTick();
@@ -9339,7 +9427,9 @@ void tickBody(void*, double dt) {
     }
     subtest::tick();  // (0.73.0) Tools > Test Game Subtitles: only while the game is in play
     notest::tick();  // (0.73.1) Tools > Test Game Notices
+    g_lastPlayAt.store(GetTickCount64());  // (0.73.54) a frame in play: a save after it, in the pause menu, is kept at once
     if (g_evLockInit) takeSaveEvents();
+    playTick();  // (0.73.55) a new game, and Tools > Start a New Playthrough
     if (!g_hookTried) {
         g_hookTried = true;
         if (hookSetter()) logf("body values go in as the game writes them (setter hooked)");
@@ -9614,8 +9704,8 @@ void txtDetail(void*, char* o, uint32_t n) {
     snprintf(o, n, "the game's %s, %+d stage%s added", s.vanilla < 0 ? "?" : kVanillaName[s.vanilla], s.extra, std::abs(s.extra) == 1 ? "" : "s");
 }
 void txtSlot(void*, char* o, uint32_t n) {
-    if (g_loadedSlot < 0) snprintf(o, n, "none loaded yet");
-    else snprintf(o, n, "slot %d", g_loadedSlot);
+    if (g_loadedSlot < 0) snprintf(o, n, "none loaded yet (playthrough %d)", g_play);
+    else snprintf(o, n, "slot %d (playthrough %d)", g_loadedSlot, g_play);
 }
 
 void onGain(void*) {
@@ -10288,6 +10378,7 @@ bool effectsOffGuarded() {
 DWORD cleanUp() {
     if (!g_running) return 0;
     g_running = false;
+    g_keepHere = false;  // (0.73.54) before anything is let go of
     const DWORD t0 = GetTickCount();
     cfit::clothOff("switching off");  // (0.73.12; the hooks are let go of right after, and the game copies its frames again)
     cfit::detach();
@@ -10393,7 +10484,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.51");
+    snprintf(out->version, sizeof out->version, "0.73.56");
     return KEROSENE_OK;
 }
 
@@ -10422,7 +10513,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                   txtStage, nullptr);
     api->add_info(c, page, "Levels", "The game's own fat level (Low, Medium, High or Max: the game's four, not the mod's stages) and how many stages the mod added on top.", txtDetail, nullptr);
     api->add_info(c, page, "Other Character", "The one you aren't playing: shown at its own stage when it is around.", txtOther, nullptr);
-    api->add_info(c, page, "Save", "The save slot loaded: stages are kept per slot when the game saves.", txtSlot, nullptr);
+    api->add_info(c, page, "Save", "The save slot loaded, and the playthrough it belongs to: what the mod keeps goes with each save when the game saves.", txtSlot, nullptr);
     api->add_info(c, page, "Game Record", "What the game's fitness script has on record for each character: its own level (Low, Medium, High or Max, the game's four, not the mod's "
                   "stages) and the change it will make tonight. From the game's High on, tonight's gain becomes one more stage of the mod and the game stays at High. \"looking\": still being found.", txtLive, nullptr);
     const KeroItem en = api->add_toggle(c, page, "Enabled", "Off: the game's own body.", 1, onEnabled, nullptr);
@@ -10461,8 +10552,6 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const KeroItem je = api->add_float(c, page, "Jacket Edges Follow Chest", "The edges of an open jacket and what lies between the breasts go out with the chest. Only over another top. Below 0: the other way. "
                                        "0: as before 0.59.", 100.f, -200.f, 200.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_frontMuch.store(std::isfinite(v) ? std::max(-200.f, std::min(200.f, v)) * 0.01f : 1.f); }, nullptr);
-    const KeroItem jc = api->add_toggle(c, page, "Jackets Hide What Is Under", "A jacket's hidden shell goes with the mod's shape and swing as the jacket does, so the shirt and the skin below don't come through at the chest. Off: as before 0.57.", 1,
-                                        [](void*, int32_t on) { cfit::g_shell = on != 0, cfit::g_refreshAt = 0, cfit::g_checkAt = 0; }, nullptr);
     const KeroItem fh = api->add_float(c, page, "Clothes Follow Hips", "The same for the hips and the butt.", 100.f, 0.f, 200.f, 5.f, "%.0f%%",
                                        [](void*, float v) { cfit::g_followHips.store(std::isfinite(v) ? std::max(0.f, std::min(200.f, v)) * 0.01f : 1.f); }, nullptr);
     const KeroItem cb = api->add_float(c, page, "Clothes Cover Belly", "Clothes below and over the front of the belly (trousers' waist, a top's hem) are kept outside its skin "
@@ -10507,7 +10596,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                                         [](void*, float v) { cfit::cloth::g_topPct.store(std::isfinite(v) ? std::max(0.f, std::min(200.f, v)) * 0.01f : 0.f); }, nullptr);  // (0.73.45)
     const KeroItem hp = api->add_toggle(c, page, "Arms Avoid Hips", "Each arm is pushed softly off its own hip, butt and thigh when they come too close. How close they may come: "
                                         "Body Shapes. Needs Clothes Fit on.", 1, onHips, nullptr);
-    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, jc, fh, cb, fw, rb, cfb, crt, cfl, crl, bsc, tsc, hp}) api->item_set_saved(c, i, 1);
+    for (KeroItem i : {en, pr, hs, nm, fd, cf, bp, ut, bs, fc, jm, jf, so, sm, sl, je, fh, cb, fw, rb, cfb, crt, cfl, crl, bsc, tsc, hp}) api->item_set_saved(c, i, 1);
     fx::makePage(c, page);
     life::makeScale(c, page);
     life::makePage(c, page);
@@ -10557,6 +10646,12 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
 
     api->add_action(c, tools, "Tire Feet and Thighs", "Sore feet and back, and chafed thighs, at 90 % at once, for both characters: to see Sore Feet and Back and Chafing without the long walk.", [](void*) { for (auto& w : fx::g_tired) w.sore = w.chafe = 90.f; }, nullptr);
     api->add_action(c, tools, "Rest Feet and Thighs", "Sore feet and back, and chafed thighs, back to none at once, for both characters.", [](void*) { for (auto& w : fx::g_tired) w = fx::Tired{}; }, nullptr);
+    api->add_info(c, tools, "Playthrough", "Which playthrough is played. Each save carries the number of the one it was made in (the saves from before 0.73.55: 1), "
+                  "and loading a save makes its number the one played. After a new game it says so here when no save was loaded.", txtPlay, nullptr);  // (0.73.55)
+    api->add_action(c, tools, "Start a New Playthrough", "For a new game: the mod starts from zero for it. Both characters at the game's own level with no stages added, "
+                    "each at that stage's weight, day 1, fitness from the game's muscle level, an empty stomach, a fresh mood, and no perks, restaurant visits, "
+                    "outfits, rides or foods yet. Your settings stay. Nothing is deleted: each save keeps what the mod had for it, and loading one brings its "
+                    "playthrough back. The next save carries the new number. Press twice within 10 seconds.", play::onNew, nullptr);
     api->add_action(c, tools, "Gain One Stage", "The played character one stage heavier now, kept like a real gain. With Calories and Weight on, the scale goes to that stage's weight. Works with Hold This Size too.", onGain, nullptr);
     api->add_action(c, tools, "Lose One Stage", "The played character one stage lighter now, kept. With Calories and Weight on, the scale goes with it.", onLose, nullptr);
     api->add_action(c, tools, "Back to the Game's Level", "Takes off every stage the mod added: the played character goes back to the game's own level (Levels shows both). Kept. With Calories and Weight on, the scale goes back with it.", onResetExtra, nullptr);
@@ -10598,10 +10693,12 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->subscribe(c, KEROSENE_EVENT_EFFECTS_OFF, onEffectsOff, nullptr);
     api->register_tick(c, tick, nullptr);
     g_running = true;
+    g_keepHere = true;  // (0.73.54)
+    fx::g_leftUndone = false;  // (0.73.56) what an earlier start left on is looked for again (a switch off and on in Kerosene too)
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.73.51 started (data: %s)", dir);
+    logf("Living Large 0.73.56 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 
@@ -10615,12 +10712,13 @@ KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void) {
 // we put into the game is taken out here. Kerosene may be gone already: nothing of its API is used.
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
     if (reason == DLL_PROCESS_ATTACH) {
+        g_moduleAt = GetTickCount64();  // (0.73.55) at the game's start the menus come before the first character; on Insert it comes at once
         hookSaves();  // "Continue" reads its save before Kerosene starts the addon
         // (0.73.25) ViceHook's unload handler (0.10.0 on, looked up): on the script thread just before a reload frees this copy, while natives
         // still work. The belly shelf's thing is deleted there (shelf.inc)
         using Reg = void (*)(HMODULE, void (*)());
         if (const HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
-            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::shelfUnload(); });
+            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::shelfUnload(), fx::swayUnload(); });  // (0.73.56: and the food coma's sway)
     } else if (reason == DLL_PROCESS_DETACH && !exiting) {
         g_detaching = true;
         g_api = nullptr;

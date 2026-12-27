@@ -10,7 +10,7 @@ Living Large
                   Seats Cars and Gaps, People of the City, Goals and Journal
   The Mod         On the Screen, Tools (everything to test or read)
 ```
-Since 0.73.50 the Mood page's Long Run is **Out of Shape** and **Out of Shape Now**; the proposal below is kept as it was written.
+Since 0.73.50 the Mood page's Long Run is **Out of Shape** and **Out of Shape Now** (back at the top of the page, under Mood, in 0.73.52); the proposal below is kept as it was written.
 
 Limits of Kerosene: 32 pages (all used) and 128 rows a page. The Guide page is gone; GUIDE.md has the text.
 
@@ -63,11 +63,12 @@ Heavy Weight
                                    Furniture, Sticky Seats, Tight Clothes, Stumbles, Body Sounds, Laughs and Coughs
   — Screen —
   Status Icons ›                   (as now)
-  Breath Bar ›                     On/off, Across, Down, Width
+  (Breath Bar: gone in 0.73.56, the game's stamina shows the breath)
   Stage Names in Fitness App, Tier Notices
   Guide ›   Tools ›
 
 Tools
+  — Playthrough —  Playthrough, Start a New Playthrough (0.73.55)
   — Stage —      Gain One Stage, Lose One Stage, Back to the Game's Level, Preview, Preview Stage, Effects Test Stage
   — Weight —     Gain 1 kg, Lose 1 kg, Empty Stomach, Big Meal
   — Try It —     Good News, Bad News, Crave Now, Somebody Speaks, Hand on the Belly, Something on the Belly, Laugh,

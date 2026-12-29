@@ -5,6 +5,13 @@ namespace news {
 constexpr bool kAllAsTips = true;  // (0.73.17) every line from play in the tip box (kind 4), one at a time, not as side toasts (kind 11)
 using Notice = int (*)(int, const char*, float);
 Notice g_fn = nullptr;
+// (0.73.67) The user: "the game has that fitness app template ready, we want to use the same notification system... the game sends the
+// fitness app notification with our own information inside of it." The game's card for a message from an app or a contact (the small
+// card at the side, with a sender and its picture), through ViceHook's hudTextCard (ViceHook 0.33.0 on: Kerosene 0.15.0's; looked up,
+// so an older ViceHook keeps the notice at the side). The Fitness app's lines (tier changes, the day, a new stage) go there, with
+// "Fitness" as the sender; the rest stay notices.
+using Card = int (*)(const char*, const char*, uint64_t, float, int);
+Card g_card = nullptr;
 bool g_tried = false, g_refusedSaid = false;
 double g_toastEnd[2] = {-1e9, -1e9};  // the two toasts that may be up
 double g_lastSend = -1e9, g_kind4Until = -1e9, g_lastTip = -1e9, g_welcomeAt = -1, g_play = 0;
@@ -26,7 +33,7 @@ int send(int kind, const char* text, float secs) {
     return g_fn(kind, text, secs);
 }
 void refused(const char* what) {
-    if (!g_refusedSaid) g_refusedSaid = true, logf("notices: the game's notices refused %s (id 0): Kerosene instead", what);
+    if (!g_refusedSaid) g_refusedSaid = true, logAlways("notices: the game's notices refused %s (id 0): Kerosene instead", what);
 }
 // Everything in the queue let go (loading, the mod off, Turn Everything Off); WHY for the log
 void drop(const char* why) {
@@ -61,6 +68,8 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
         const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         g_fn = vh ? reinterpret_cast<Notice>(GetProcAddress(vh, "hudNotice")) : nullptr;
         logf("notices: %s", g_fn ? "lines from play go to the game's notices at the side (hudNotice)" : "this ViceHook has no hudNotice: lines from play stay in Kerosene's box");
+        g_card = vh ? reinterpret_cast<Card>(GetProcAddress(vh, "hudTextCard")) : nullptr;
+        logf("notices: %s", g_card ? "the Fitness app's lines go in the game's phone card (hudTextCard)" : "this ViceHook has no hudTextCard (0.33.0 on): the Fitness app's lines stay notices");
     }
     if (!tips::g_read && !g_dir.empty()) tips::load();
     if (tips::g_showAsk.exchange(false)) {  // Tools > Show a Tip Now: the next one in the list, at once, not marked as seen
@@ -143,6 +152,21 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
         const bool ms = (pick.style & MILESTONE) != 0, box = ms || kAllAsTips;
         const float secs = ms ? 8.f : float(g_secs + ((pick.style & LONG) ? 2 : 0));
         char text[256];
+        // (0.73.67) the Fitness app's own card: the sender "Fitness", the line without its "Fitness:" in front
+        if ((pick.style & FITNESS) && g_cards && g_card && onScriptThread()) {
+            const char* body = pick.text;
+            if (!strncmp(body, "Fitness:", 8)) body += 8;
+            while (*body == ' ') ++body;
+            char b[256];
+            snprintf(b, sizeof b, "%s", body);
+            const int cid = g_card("Fitness", b, 0, 8.f, 0);
+            static int toldCard = 0;
+            if (toldCard++ < 40) logf("notices: Fitness card \"%.60s\" %s", b, cid ? "shown" : "refused: as a notice");
+            if (cid) {
+                g_kind4Until = g_now + 8.0, g_lastSend = g_now;
+                goto sent;
+            }
+        }
         compose(text, sizeof text, pick.text, pick.style, g_colour, "Living Large");
         const int id = send(box ? 4 : 11, text, secs);
         if (id) {
@@ -157,6 +181,7 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
         static int told = 0;
         if (told++ < 60) logf("notices: %s \"%.60s\" %s", ms ? "milestone" : "line", pick.text, id ? (box ? "in the tip box" : "at the side") : "in Kerosene's box");
     }
+sent:
 
     // the tips, once a second
     static double next = 0;
@@ -169,7 +194,7 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
     if (!tips::g_on || !tips::g_read || !inPlay || g_play < 90.0 || clean || menuOpen || waiting > 0) return;
     if (g_now < g_kind4Until || toastsUp() > 0 || g_now - lastToastEnd() < 3.0 || g_now - g_lastSend < 3.0) return;
     if (g_now - g_lastTip < 60.0 * tips::g_gapMin || g_now < fx::g_run.fightUntil) return;
-    if (PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0) return;
+    if (fx::wantedNow(me) > 0) return;
     if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE)) {
         const Vehicle v = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
         if (v.valid() && ENTITY::DOES_ENTITY_EXIST(v) && ENTITY::GET_ENTITY_SPEED(v) > 8.f) return;

@@ -392,7 +392,7 @@ void shelfTick(const Ped& me, int stage, float dt, const Vector3& here, bool sit
     };
     auto tipOf = [&](float sip) { return -lies * (1.f - sip) + (s.what == 1 ? 0.75f * sip * sip : 0.f); };
     if (s.st == Shelf::ASK) {
-        if (g_now - s.from > 8.0) { (void)(s.wanted && (notifyf("Living Large: the hand couldn't get to the belly in this seat"), true)), logf("shelf: the hand couldn't get there (%.0f%% of the way, the thing %s)", there * 100.f, made ? "made" : "not made"); return shelfAway(); }
+        if (g_now - s.from > 8.0) { (void)(s.wanted && (notifyf("Living Large: the hand couldn't get to the belly in this seat"), true)), logAlways("shelf: the hand couldn't get there (%.0f%% of the way, the thing %s)", there * 100.f, made ? "made" : "not made"); return shelfAway(); }
         hand();
         if (known && there > 0.97f) s.st = Shelf::ON, s.from = g_now, s.next = g_now + 12.0 + 14.0 * rnd01(), shelfPut(me, c, tipOf(0), still);
         return;

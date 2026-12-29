@@ -140,7 +140,7 @@ void toStage(int w) {  // the weight may have gone over to another size
     g_st[w].extra = to - g_st[w].vanilla, g_dirty = true, g_kgStage[w] = to;
     logf("weight: %s at %.1f kg: %s -> %s", whoName(w), g_bodyOf[w].kg, kStageName[s], kStageName[to]);
     if (to > kVanillaMax) tips::due(tips::BELLY);  // (0.73.5)
-    if (fx::on(fx::NOTICES)) newsf(news::MILESTONE, "%s is %s now, at %.1f kg.", whoName(w), kStageName[to], g_bodyOf[w].kg);
+    if (fx::on(fx::NOTICES)) newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: %s is %s now, at %.1f %s.", whoName(w), kStageName[to], wtv(g_bodyOf[w].kg), wtu());
 }
 // (0.69.0) How much room a food takes, from its calories as the game's table has them and its kind: meat, bread and fish fill most,
 // fruit and juice well, fried and salty about as much as their calories, sweets less; fizzy drinks and alcohol take less (the bubbles go)
@@ -190,10 +190,12 @@ void bite(int w, float pts) {
     static float since = 0;  // the game's points since the item was counted
     static int counted = 0;  // items counted in this run
     static uint32_t runItem = 0;
+    static int runHands = 0;  // (0.73.58) the most held in this run, taken at its bites: g_handsMost is the next run's by its first bite
     const bool run = g_biteRun == fd::g_itemRun && g_now - g_biteAt < 25.0;
-    if (!run && counted == 1 && fd::g_handsMost <= 1 && since > 0) fd::learnPts(runItem, since, "eaten alone");  // the run before: one item, whole
-    const auto known = fd::g_pts.find(fd::g_item);
-    const bool full = run && pts > 0 && known != fd::g_pts.end() && since >= known->second - 0.1f;
+    if (!run && counted == 1 && runHands <= 1 && since > 0) fd::learnPts(runItem, since, "eaten alone");  // the run before: one item, whole
+    runHands = run ? std::max(runHands, fd::g_handsMost) : fd::g_handsMost;
+    const float one = fd::ptsOf(fd::g_item);
+    const bool full = run && pts > 0 && one > 0 && since >= one - 0.1f;
     const bool hand = run && fd::g_next;
     if (hand && since > 0) fd::learnPts(fd::g_item, since, "one hand done");
     const bool same = run && !hand && !full;
@@ -330,14 +332,14 @@ int pageWho();
 void txtKg(void*, char* o, uint32_t n) {
     const int w = pageWho(), s = stageOf(w);
     if (s < 0 || g_bodyOf[w].kg <= 0) return (void)snprintf(o, n, "not known yet");
-    snprintf(o, n, "%s: %.1f kg, %s", whoName(w), g_bodyOf[w].kg, kStageName[s]);
+    snprintf(o, n, "%s: %.1f %s, %s", whoName(w), wtv(g_bodyOf[w].kg), wtu(), kStageName[s]);
 }
 void txtNext(void*, char* o, uint32_t n) {
     const int w = pageWho(), s = stageOf(w);
     if (s < 0) return (void)snprintf(o, n, "-");
     char down[64] = "smallest", up[64] = "largest";
-    if (s > 0) snprintf(down, sizeof down, "%s below %.1f kg", kStageName[s - 1], stageKg(w, s) - kcal::kOver * (stageKg(w, s) - stageKg(w, s - 1)));
-    if (s + 1 < kStages) snprintf(up, sizeof up, "%s above %.1f kg", kStageName[s + 1], stageKg(w, s) + kcal::kOver * (stageKg(w, s + 1) - stageKg(w, s)));
+    if (s > 0) snprintf(down, sizeof down, "%s below %.1f %s", kStageName[s - 1], wtv(stageKg(w, s) - kcal::kOver * (stageKg(w, s) - stageKg(w, s - 1))), wtu());
+    if (s + 1 < kStages) snprintf(up, sizeof up, "%s above %.1f %s", kStageName[s + 1], wtv(stageKg(w, s) + kcal::kOver * (stageKg(w, s + 1) - stageKg(w, s))), wtu());
     snprintf(o, n, "%s; %s", down, up);
 }
 void txtFull(void*, char* o, uint32_t n) {

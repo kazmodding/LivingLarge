@@ -291,8 +291,7 @@ void furnitureTick(const Ped& me, const Vector3& here, int who, bool may, float 
             }
         }
         c = Chair{};
-        if (may && r.catchState == 0 && !g_cfg.catchGround.empty() && on(GROUND)) {
-            ourScenario(me, Hash(g_cfg.catchGround[0]), -1, TRUE, 0, -1.0f, FALSE);
+        if (may && r.catchState == 0 && !g_cfg.catchGround.empty() && on(GROUND) && ourScenario(me, Hash(g_cfg.catchGround[0]), -1, TRUE, 0, -1.0f, FALSE)) {
             r.catchHash = g_cfg.catchGround[0], r.catchLow = true, r.leisure = true, r.atWall = false, r.turnAt = -1, r.wayTold = false, cfit::g_popMost.store(0.f);
             r.catchState = 2, r.catchSince = g_now, r.catchKnown = false, r.catchGone = -1, r.catchDone = -1;
             logf("furniture: on the ground now");
@@ -414,7 +413,7 @@ void crowdTick(const Ped& me, float dt, const Vector3& here, bool may, float spe
 struct Stick { double since = -1, peelAt = -100, left = -100; bool on = false; float hold = 0; } g_sticky;
 void stickTick(float dt, bool hot, bool foot, bool special, float part) {
     Stick& k = g_sticky;
-    const float sit = g_inCover ? 0.f : cfit::g_sitNow.load(std::memory_order_relaxed);
+    const float sit = g_crouched ? 0.f : cfit::g_sitNow.load(std::memory_order_relaxed);
     float to = 0;
     if (g_stickBy <= 0 || special || part <= 0) k.on = false, k.since = -1;
     else if (sit > 0.6f) {

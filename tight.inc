@@ -686,7 +686,7 @@ void findStart() {
 }
 
 // ---- the bind's side: what she wears, with each garment's values ----
-void want(const Skel& s, const room::Each& more, const RoomsBy& by) {
+void want(const Skel& s, const room::Each& more, const RoomsBy& by, const std::vector<std::pair<uintptr_t, std::string>>& bare = {}) {
     if (g_dead) return;
     if (s.sig != g_sig || g_names.empty()) names(s), g_sig = s.sig;
     g_skel = s.obj;
@@ -708,6 +708,21 @@ void want(const Skel& s, const room::Each& more, const RoomsBy& by) {
         for (int i = 0; i < room::kN; ++i) a.v[size_t(i)] = val(v, i);
         now.push_back(a);
     });
+    // (0.73.60) and a garment with no part of its own (the compression romper: all of it on the skin's bones), from her look list (bareOf)
+    for (const auto& b : bare) {
+        bool had = false;
+        for (const Ask& a : now) had = had || a.draw == b.first;
+        if (had || b.first < 0x10000) continue;
+        Ask a;
+        a.draw = b.first, a.model = b.second;
+        const room::Vals* own = nullptr;
+        const std::string g = garmentOf(b.second);
+        for (const auto& e : by) if (!g.empty() && e.first == g) own = &e.second;
+        const uint8_t ls = clothLayers(b.second);
+        const room::Vals& v = own ? *own : more[size_t(ls & bitOf(TOP) ? TOP : ls & bitOf(BOTTOM) ? BOTTOM : BRA)];
+        for (int i = 0; i < room::kN; ++i) a.v[size_t(i)] = val(v, i);
+        now.push_back(a);
+    }
     g_ask = std::move(now), g_asked = true;
 }
 

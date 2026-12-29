@@ -63,7 +63,7 @@ void seamTick(const Ped& me, const Vector3& here, int who, float dt, const Feels
     if (n.foot) {
         if (sprinting) up += 0.025f;
         if (g_run.climbing) up += 0.05f;
-        if (g_inCover) up += 0.03f;
+        if (g_crouched) up += 0.03f;
         if (sitting) up += 0.004f * Mood::by(g_tightSeat);
         if (n.counts && n.full > 0.85f) up += 0.004f;
     }

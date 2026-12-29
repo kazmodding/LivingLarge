@@ -78,14 +78,59 @@ namespace {
 
 const KeroseneApiV1* g_api = nullptr;
 void* C() { return g_api->context; }
-void logf(const char* fmt, ...) {
+// (0.73.66, for 1.0) Two kinds of lines. logf: what the features did and found, for finding what went wrong (most of the log); Tools >
+// Detailed Log turns them off (on while in development, the user's wish). logAlways: the start, and what failed: these stay.
+// Every line goes out with the user's own folder (USERPROFILE, which holds the Windows user name) as %USERPROFILE%, so a log can be shared.
+std::atomic<bool> g_detailLog{true};
+void hideUser(char* b, size_t cap) {
+    static std::vector<std::string> homes;
+    static bool made = false;
+    if (!made) {
+        made = true;
+        wchar_t w[MAX_PATH] = {}, sh[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableW(L"USERPROFILE", w, MAX_PATH);
+        const DWORD ns = n && n < MAX_PATH ? GetShortPathNameW(w, sh, MAX_PATH) : 0;  // (its short form, C:\Users\ABCDEF~1, shows the name too)
+        if (n && n < MAX_PATH)
+            for (const wchar_t* from : {static_cast<const wchar_t*>(w), ns && ns < MAX_PATH ? static_cast<const wchar_t*>(sh) : L""})
+            for (const UINT cp : {UINT(CP_UTF8), UINT(CP_ACP)}) {
+                char u[MAX_PATH * 4] = {};
+                if (!*from || WideCharToMultiByte(cp, 0, from, -1, u, sizeof u, nullptr, nullptr) <= 1) continue;
+                std::string h = u, f = h;
+                for (char& ch : f) if (ch == '\\') ch = '/';
+                for (const std::string& x : {h, f}) if (x.size() > 3 && std::find(homes.begin(), homes.end(), x) == homes.end()) homes.push_back(x);
+            }
+    }
+    for (const std::string& h : homes) {
+        std::string s = b;
+        bool hit = false;
+        for (size_t at = s.find(h); at != std::string::npos; at = s.find(h, at + 13)) s.replace(at, h.size(), "%USERPROFILE%"), hit = true;
+        if (hit) snprintf(b, cap, "%s", s.c_str());
+    }
+}
+void logv(bool always, const char* fmt, va_list a) {
+    if (!g_api || (!always && !g_detailLog.load(std::memory_order_relaxed))) return;
     char b[512];
+    vsnprintf(b, sizeof b, fmt, a);
+    hideUser(b, sizeof b);
+    g_api->log(C(), KEROSENE_LOG_INFO, b);
+}
+void logf(const char* fmt, ...) {
     va_list a;
     va_start(a, fmt);
-    vsnprintf(b, sizeof b, fmt, a);
+    logv(false, fmt, a);
     va_end(a);
-    if (g_api) g_api->log(C(), KEROSENE_LOG_INFO, b);
 }
+void logAlways(const char* fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    logv(true, fmt, a);
+    va_end(a);
+}
+// (0.73.67) On the Screen > Weight in Pounds (the user: "an option to activate weight in lbs throughout the mod"): what is shown to the
+// player in pounds; the files and the log stay in kilograms.
+std::atomic<bool> g_lbs{false};
+float wtv(float kg) { return g_lbs.load(std::memory_order_relaxed) ? kg * 2.20462f : kg; }
+const char* wtu() { return g_lbs.load(std::memory_order_relaxed) ? "lb" : "kg"; }
 void notifyf(const char* fmt, ...) {
     char b[256];
     va_list a;
@@ -454,7 +499,7 @@ void loadShapes() {
         if (!fileVals(bodyFile(w), w, v)) {
             from = "default";
             if (fileVals(g_dir + kShipped[w].old, w, v)) oldCap(v, w);
-            else if (!fileVals(g_dir + "defaults\\" + kShipped[w].file, w, v)) logf("shape file missing: defaults\\%s", kShipped[w].file);
+            else if (!fileVals(g_dir + "defaults\\" + kShipped[w].file, w, v)) logAlways("shape file missing: defaults\\%s", kShipped[w].file);
         }
         g_body[w].v = v, g_body[w].s = compile(v, w), g_bodyDirty[w] = false;
         const ShapeFile& s = g_body[w].s;
@@ -668,7 +713,7 @@ void pinModule(const char* why) {
     if (g_detaching) return;
     HMODULE m = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&pinModule), &m);
-    logf("unload: %s: this copy stays in memory", why);
+    logAlways("unload: %s: this copy stays in memory", why);
 }
 // Threads inside one of our hooks (the unload waits for them).
 struct InHook {
@@ -2576,7 +2621,7 @@ bool textSetup() {
 // (0.63.0) Fitness App Details: the body line with more lines under it, which change as they play. Each new text goes into the next of
 // kLive slots of one block that is never freed, so a text the game may still be reading is not written over for a long while.
 constexpr int kLive = 256;
-constexpr size_t kLiveEach = 512;
+constexpr size_t kLiveEach = 768;  // (0.73.75: 512 before)
 char* g_live = nullptr;
 int g_liveAt = -1;
 std::string g_liveText;
@@ -2650,7 +2695,7 @@ void namesTick(int who) {
     bool found = false;
     const char* want = nullptr;
     if (on && g_words && g_wordsFrom == g_fitSeen) want = g_words + stageOf(who) * kWordsEach;
-    char more[320] = "";
+    char more[560] = "";  // (0.73.75: 320 before; more lines)
     if (want && g_fitMore && fitDetails(who, more, sizeof more)) {
         if (!g_live) g_live = static_cast<char*>(VirtualAlloc(nullptr, kLive * kLiveEach, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
         const std::string text = std::string(want) + more;
@@ -2666,7 +2711,7 @@ void namesTick(int who) {
     }
     if (!textLocked(want, &found)) {
         g_txt.state = -1;
-        return logf("Fitness app names: a game call failed: the game's text stays");
+        return logAlways("Fitness app names: a game call failed: the game's text stays");
     }
     // first sight of the game's text (or a new one): make our texts, set them next second
     if (found && g_fitSeen[0] && g_wordsFrom != g_fitSeen) {
@@ -3195,7 +3240,7 @@ struct BellyF { int bone = -1, nf = 0; int8_t fr[4] = {}, fc[4] = {}; float fw[4
     int up = -1; float share = 0, mix = 0; float live[3] = {}; bool liveOn = false; int8_t from = 0;
     float front = 0, scale = 1; };  // (0.73.20) how far the belly's front swings there now (the skeleton's space, metres; from 3), its parent's size (for the log)
 constexpr int kBellyF = 64;
-struct OwnShape { int nx = 0, nr = 0, nRs = 0; Shp x[kShps];  /* (nRs, 0.73.24: how many of x have Lower Sternum room) */ Rest r[kChain]; BellyF bf[kBellyF]; int nbf = 0; bool folWanted = false; float round = 0, bround = 0; bool cover = false, butt = false; const shape::Rounder* rounder = nullptr; const shape::BellyRounder* brounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
+struct OwnShape { float bustR[2][3] = {}, bustC[2][3] = {};  /* (0.73.78) each breast's size along right, ahead, up added by Breast Upper, Front and Bottom, and its middle moved (metres): the arms' ellipsoid */ int nx = 0, nr = 0, nRs = 0; Shp x[kShps];  /* (nRs, 0.73.24: how many of x have Lower Sternum room) */ Rest r[kChain]; BellyF bf[kBellyF]; int nbf = 0; bool folWanted = false; float round = 0, bround = 0; bool cover = false, butt = false; const shape::Rounder* rounder = nullptr; const shape::BellyRounder* brounder = nullptr; const RingPoint (*skin)[kRingPoints] = nullptr; float skinAt[kRings + 1][kRingPoints][kRingShares][3] = {}; };
 struct Life;
 #include "span.inc"
 // (0.73.12) the bones Tools > Probe Cloth Copies looks at (cloth.inc, cloth_tick.inc): the played body's alone. fol: its place in FollowBones (-1: none)
@@ -3314,8 +3359,9 @@ std::atomic<int> g_turned{0};  // for the log
 // push soft is that the angle is evened out over time (hipAngles).
 // A hand on the hip is meant to be there: the push goes as the elbow bends, sooner than Arms Out does.
 constexpr float kHipEase = 1.5f, kHipBend = 35.f, kHipNoBend = 65.f;
-bool turnOut(float* q, const float* f, float side, float turn, float hip, float more = 0) {  // more: further out than all that, for a side that is wide (press.inc; 0.47.0)
-    if ((turn <= 0 && hip <= -90.f && more <= 0) || !unit(q) || !unit(f) || marked(q)) return false;
+// by: how much of it is shown (0.73.59: none while the gun is up, g_gunUp)
+bool turnOut(float* q, const float* f, float side, float turn, float hip, float more = 0, float by = 1.f) {  // more: further out than all that, for a side that is wide (press.inc; 0.47.0)
+    if ((turn <= 0 && hip <= -90.f && more <= 0) || !(by > 0.001f) || !unit(q) || !unit(f) || marked(q)) return false;
     const float ex[3] = {1.f, 0.f, 0.f};
     float d[3];
     rotate(q, ex, d);
@@ -3333,7 +3379,7 @@ bool turnOut(float* q, const float* f, float side, float turn, float hip, float 
     const float wh = d[1] < 0 ? fade(fwd, 50.f, 80.f) : 1.f;  // (y is back)
     const float to = (hip > -90.f && wh > 0 ? std::max(least, hip + kHipEase - (1.f - wh) * kArmFades) : least) + std::max(0.f, more) * (1.f - w) * fade(fwd, 30.f, 55.f);
     if (!(out < to - 0.01f)) return false;
-    const float h = 0.5f * side * std::min(to - out, 60.f) * kDeg, sn = std::sin(h), cs = std::cos(h);
+    const float h = 0.5f * side * std::min(to - out, 60.f) * std::min(1.f, by) * kDeg, sn = std::sin(h), cs = std::cos(h);
     const float r[4] = {cs * q[0] + sn * q[2], cs * q[1] + sn * q[3], cs * q[2] - sn * q[0], cs * q[3] - sn * q[1]};  // (0, sn, 0, cs) * q
     memcpy(q, r, 16);
     uint32_t b[3];
@@ -3343,11 +3389,11 @@ bool turnOut(float* q, const float* f, float side, float turn, float hip, float 
     return true;
 }
 // The same in a frame, where it holds both rotations. lim: its size in bytes.
-bool turnFrame(uintptr_t frame, uintptr_t map, int bone, int fore, float side, float turn, float hip, size_t lim, float more = 0) {
+bool turnFrame(uintptr_t frame, uintptr_t map, int bone, int fore, float side, float turn, float hip, size_t lim, float more = 0, float by = 1.f) {
     if (bone < 0 || fore < 0) return false;
     const uint16_t a = reinterpret_cast<const uint16_t*>(map + size_t(bone) * 12)[1], b = reinterpret_cast<const uint16_t*>(map + size_t(fore) * 12)[1];
     if (((a | b) & 0x8000) || ((a | b) & 3) || size_t(a) * 4 + 16 > lim || size_t(b) * 4 + 16 > lim) return false;
-    return turnOut(reinterpret_cast<float*>(frame + size_t(a) * 4), reinterpret_cast<const float*>(frame + size_t(b) * 4), side, turn, hip, more);
+    return turnOut(reinterpret_cast<float*>(frame + size_t(a) * 4), reinterpret_cast<const float*>(frame + size_t(b) * 4), side, turn, hip, more, by);
 }
 
 std::atomic<float> g_swung{0.f};  // the belly's furthest swing since the last log line (metres)
@@ -3374,7 +3420,10 @@ double clockNow() {
     if (const int64_t t = g_stopAt.load(std::memory_order_acquire)) return double(t) * 1e-6;
     const double real = realNow();
     // no update for a quarter of a second, but still posed: the game's scripts stand still
-    if (const int64_t beat = g_beat.load(std::memory_order_relaxed); beat && g_photoStill.load(std::memory_order_relaxed) && real - double(beat) * 1e-6 > 0.25) {
+    // (0.73.63) Noticed after 0.12 s (was 0.25): until then the body went on breathing and swinging while the hair (the game's) had stopped,
+    // so in the photo mode the hair stood a few cm off the head, any way the body had moved. (Set back to the last update instead, the springs
+    // here take time going back as a fresh start and the body would jump.) A long frame of 0.12 s or more only stops the body's clock for it.
+    if (const int64_t beat = g_beat.load(std::memory_order_relaxed); beat && g_photoStill.load(std::memory_order_relaxed) && real - double(beat) * 1e-6 > 0.12) {
         clockStop(real);
         if (const int64_t t = g_stopAt.load(std::memory_order_acquire)) return double(t) * 1e-6;
     }
@@ -3554,6 +3603,8 @@ std::atomic<int64_t> g_footAt{0};
 std::atomic<float> g_leanSide{0.f}, g_leanFwd{0.f};
 // For the log: how often the torso jumped from one frame to the next, by what we add, and by what the game has; the largest of each (degrees).
 struct Jumps { std::atomic<int> ours{0}, game{0}; std::atomic<float> most{0.f}, gameMost{0.f}; } g_jumps;
+std::atomic<int> g_spineJumps[3] = {};  // (0.73.69) our part of each spine bone over 1.5 deg in a frame, in the bone's own space
+std::atomic<float> g_spineMost{0.f};
 struct LeanKeep { uintptr_t skel = 0; bool seen[4] = {}; float b[4][4] = {}, l[4][4] = {}; };  // the game's rotation, and ours, last written
 // The lean in the pose's copies (0.31.1): hair (and loose cloth) is worked out from copies of the frame, so a lean that is only in the skeleton
 // moved the head and left the hair's roots where the head would have been. The copies made from a frame the body was posed from get it as
@@ -3743,11 +3794,20 @@ std::atomic<float> g_carry{0.f};  // how much a hanging arm is carried as somebo
 std::atomic<bool> g_handsFree{false};  // nothing in the hands: the fingers may be moved
 std::atomic<int> g_armHolds{0};        // (0.73.5) the pose saw a hand that holds something (counted; the script reads and clears it)
 std::atomic<bool> g_armLetGo{false};   // (0.73.5) the phone or a weapon came out: the arms let go fast
+// (0.73.59) The gun is up: aimed (free or locked on), fired, reloaded, from cover or a car (the tick, every frame; 1 at once, back to 0
+// slowly from half a second after it went down). The game points the arms, the back, the head and the hips at the target itself, and
+// whatever of ours is on them then turned the gun away from where it aims: the lean (limp, waddle, rocking, posture, breath), the turn
+// in a doorway, Arms Out and the hip's push, the carried arm, a gesture. Shots didn't go. While it is up the played body's are left out.
+std::atomic<float> g_gunUp{0.f};
 std::atomic<int> g_armBusy{0}, g_armDone{0};  // for the log: not shown as the game uses the arm; shown
 // Breathing, the waddle and the posture of the played character (0.31.0). From the tick: how much breath is used (0-1), how strong the
 // breathing (1: usual), how far the waddle leans at most, and the posture's lean ahead (radians; below 0: back).
 // Sitting (0.36.0): found by the body itself, the thighs no longer in line with the torso. g_sitAmt: how much the body spreads; g_sitNow: the played one sits (0-1).
 std::atomic<float> g_sitAmt{0.f}, g_sitNow{0.f};
+// (0.73.78) Sitting or lying, the played one (0-1): seated by the body itself (g_sitNow) or the torso laid back. The arms' angles are the
+// game's alone then (the user: "While the character is sitting, laying on a bed, on a couch etc, I'd rather have the arm angle adjustments
+// turned off... The arm is contorted into the leg"): turnOut, turnFrame and the gestures go by 1 - this.
+std::atomic<float> g_armsAtRest{0.f};
 std::atomic<bool> g_seatPose{false};                  // the game has them in an idle on a seat (0.49.3)
 std::atomic<float> g_hipsLow{1.f}, g_sitPose{0.f};    // how high the hips are over the lower foot, in legs (standing about 1); what the thighs alone say: for the log
 std::atomic<float> g_seatWide{0.f};  // for the log: the widest they have spread
@@ -3867,7 +3927,7 @@ struct Life {
     struct Leg { bool seen[5] = {}; float b[5][4] = {}, l[5][4] = {}, w = 0, roll = 0, yaw = 0; double at = -10; } leg;  // thighs, feet, pelvis
     LeanShare share;
     float by[4] = {0, 0, 0, 1}, base[4] = {0, 0, 0, 1}, gap = 0;  // (by, base, jumpAt: for Jumps)
-    float upright = 1, sit = 0, spread = 0;  // (sit: 0-1; spread: as shown)
+    float upright = 1, sit = 0, spread = 0, rest = 0;  // (sit: 0-1; spread: as shown; rest: sitting or lying, for the arms, 0.73.78)
     double sitAt = -10;
     double jumpAt = 0, gapAt = -1, uprightAt = -10;
     std::atomic<float> waddle{0.f};  // a double's, by how it walks itself
@@ -4347,6 +4407,8 @@ std::atomic<int> g_fitSays{0};       // for the log: which gesture was laid on i
 std::atomic<int> g_fitHow[6];
 std::atomic<float> g_wrist{0.f};     // degrees
 std::atomic<float> g_lapAmt{0.f}, g_giveAmt{0.f};    // soft parts pressing on each other (press.inc): the belly on the thighs, flesh under a hand (1: 100 %)
+std::string g_roomChestLine;  // (0.73.76) for the log: the chest bones of the worn tops, their rest place and how far the rows move them
+std::atomic<float> g_foreAmt{0.f}, g_foreMost[2] = {};  // (0.73.74) Arms Into the Belly; how deep the upper arm and the forearm were in, for the log
 std::atomic<float> g_armChest{0.f}, g_armChestMost{0.f}, g_sideAmt{0.f}, g_chestOn{0.f}, g_legsAmt{0.f}, g_wallAmt{0.f};  // 0.46.0: arms at the sides, breasts on the belly, thighs together, the belly against things
 std::atomic<float> g_wallGap3[3] = {9.f, 9.f, 9.f}; std::atomic<int64_t> g_wallSeen{0};       // what is straight ahead: how far, and when that was last looked at
 std::atomic<bool> g_fallFeet{false};
@@ -4402,6 +4464,7 @@ std::atomic<float> g_deskN[2] = {}, g_deskAt{9.f}, g_deskTop{0.f}, g_deskMost{0.
 std::atomic<float> g_hipTurn{0.f}, g_landHard{0.f}, g_hangAmt{0.f}, g_reachOut{0.f}, g_capNow{0.f}, g_chinDown{0.f};  // 0.51.0: the hips turned in a doorway; a landing; soft upper arms; the belly from the middle of the body; the body's radius we ask for (0: the game's); looking down
 std::atomic<int> g_landings{0}, g_chinWho{-1};
 std::atomic<bool> g_chinOn{true};
+std::atomic<int> g_chinBy{200};  // (0.73.67) Double Chin Strength, percent (the user: "very subtle. And needs a slider"); 100 = as before
 std::atomic<float> g_doorTuck{0.f}, g_torsoTurn{0.f};                  // a narrow way: how tight (0-1); the torso turned to the left (radians)
 std::atomic<float> g_pressMore[6] = {};  // for the log: seat or wall behind, sides, ground, wheel, people, crease
 std::atomic<float> g_pressMost[4] = {};  // for the log: the furthest of each (metres)
@@ -4447,6 +4510,39 @@ template <class SlotNow> bool surfaceNow(const arms::TouchRig& t, uintptr_t buf,
 }
 // The gestures of the played character: each arm over to where arms::aimOf wants the hand, as far as it is faded in; only an arm that hangs or lies in the
 // lap (one that holds a phone or a drink is the game's). Into the frame as well, where it holds what was just read, so that sleeves go along.
+// (0.73.69) How far our part of her arm moves from one frame to the next, bone by bone (the bone's own space: the animation's own swing
+// isn't counted), for the log: the user saw "small snaps in the animations, especially in her torso and arms" while she walks.
+// (0.73.70: an offset of ours put on the bone's parent (wrist rolls, the lean) counted the animation's own swing as a jump in 0.73.69;
+// now both ways are measured and the smaller taken, and every frame is counted, with and without a copy, so the shares can be told.)
+struct ArmJumps { std::atomic<int> n{0}, copies{0}, frames{0}, copyFrames{0}, bone[10] = {}; std::atomic<float> most{0.f}; } g_armJumps;
+// Our part of a bone from one frame to the next, both ways (on the bone, on its parent); the smaller, in degrees. last: 8 floats kept.
+inline float ourStep(const float* shown, const float* game, float* last, bool have) {
+    const float inv[4] = {-game[0], -game[1], -game[2], game[3]};
+    float r[4], l[4];
+    quatMul(inv, shown, r), quatMul(shown, inv, l);
+    float deg = 0;
+    if (have) {
+        auto ang = [](const float* a, const float* b) { return 2.f * std::acos(std::min(1.f, std::fabs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) / kDeg; };
+        deg = std::min(ang(r, last), ang(l, last + 4));
+    }
+    memcpy(last, r, 16), memcpy(last + 4, l, 16);
+    return deg;
+}
+void armJump(int side, int j, const float* shown, const float* game, bool byCopy, double now) {
+    static float last[2][10][8] = {};
+    static double at[2][10] = {};
+    if (side < 0 || side > 1 || j < 0 || j > 9 || !unit(game) || !unit(shown)) return;
+    const double gone = now - at[side][j];
+    if (!(gone > 0.002 || gone < 0)) return;  // (the same frame again)
+    const float deg = ourStep(shown, game, last[side][j], gone > 0 && gone < 0.1);
+    at[side][j] = now;
+    if (j == 3) g_armJumps.frames.fetch_add(1, std::memory_order_relaxed), g_armJumps.copyFrames.fetch_add(byCopy ? 1 : 0, std::memory_order_relaxed);
+    if (deg > 2.5f) {
+        g_armJumps.n.fetch_add(1, std::memory_order_relaxed), g_armJumps.bone[j].fetch_add(1, std::memory_order_relaxed);
+        if (byCopy) g_armJumps.copies.fetch_add(1, std::memory_order_relaxed);
+        if (deg > g_armJumps.most.load(std::memory_order_relaxed)) g_armJumps.most.store(deg, std::memory_order_relaxed);
+    }
+}
 template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uintptr_t buf, int n, SlotNow slotNow, const Feel& feel, const float* ride, uintptr_t& frame, uintptr_t& map, int& asked) {
     bool wrote = false;
     const double now = clockNow();
@@ -4467,12 +4563,13 @@ template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uint
         const double gone = now - m.at;
         const bool again = gone >= 0 && gone < 0.002;  // the same frame posed again
         const float dt = gone > 0 && gone < 0.25 ? float(gone) : 0.f;
-        int want = g_gesture[i].load(std::memory_order_relaxed);
+        const float gun = k.played ? g_gunUp.load(std::memory_order_relaxed) : 0.f;  // (0.73.59)
+        int want = gun > 0.f || (k.played && g_armsAtRest.load(std::memory_order_relaxed) > 0.5f) ? 0 : g_gesture[i].load(std::memory_order_relaxed);  // (0.73.78: none sitting or lying)
         if (want < 0 || want >= arms::WHATS) want = 0;
         if (!again) m.at = now;
         {
-            const float to = stands && feel.up[2] > 0.75f ? g_carry.load(std::memory_order_relaxed) : 0.f;
-            if (!again) m.carry += (to - m.carry) * (1.f - std::exp(-dt / 0.45f));
+            const float to = stands && feel.up[2] > 0.75f && gun <= 0.f ? g_carry.load(std::memory_order_relaxed) : 0.f;
+            if (!again) m.carry = gun > 0.f ? 0.f : m.carry + (to - m.carry) * (1.f - std::exp(-dt / 0.45f));
             if (!std::isfinite(m.carry) || (to == 0.f && m.carry < 0.004f)) m.carry = 0;
         }
         if (want == 0 && m.w < 0.8f) L.press.leave(i);
@@ -4577,7 +4674,7 @@ template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uint
         if (grips) g_armHolds.fetch_add(1, std::memory_order_relaxed);
         if (is && (m.w <= 0.f || m.what == want)) m.began = m.w <= 0.f || m.what != want ? now : m.began, m.what = want, m.from = from;
         const float to = is && m.what == want ? 1.f : 0.f;
-        if (!again) m.w += std::max(-dt / (grips || g_armLetGo.load(std::memory_order_relaxed) ? 0.15f : 0.80f), std::min(dt / 0.95f, to - m.w)), m.w = std::min(1.f, std::max(0.f, m.w));  // (0.73.5: a hand wanted by the game: let go in 0.15 s)
+        if (!again) m.w += std::max(-dt / (grips || gun > 0.f || g_armLetGo.load(std::memory_order_relaxed) ? 0.15f : 0.80f), std::min(dt / 0.95f, to - m.w)), m.w = std::min(1.f, std::max(0.f, m.w));  // (0.73.5: a hand wanted by the game: let go in 0.15 s)
         const float w = m.w * m.w * m.w * (m.w * (6.f * m.w - 15.f) + 10.f);  // (starts and ends without a jerk)
         worn.way = w;
         auto put = [&](int j, const float* q) {
@@ -4589,7 +4686,9 @@ template <class SlotNow> bool poseArms(SkelSet& k, Life& L, uintptr_t skel, uint
                 for (int a = 0; a < 3; ++a) b[a] = (b[a] & ~0xFFu) | kMark[a];
                 memcpy(t, b, 12);
             }
+            const bool byCopy = worn.on && (worn.has & (1u << j)) != 0;
             worn.show(j, t);
+            if (k.played) armJump(i, j, t, base[j], byCopy, now);  // (0.73.69: the user: "small snaps in the animations, especially in her torso and arms")
             memcpy(d[j], t, 16), memcpy(m.l[j], t, 16), m.seen[j] = true, wrote = true;
             if (asked == 0) asked = jobFrame(skel, frame, map) ? 1 : -1;
             const uint16_t ix = asked > 0 ? reinterpret_cast<const uint16_t*>(map + size_t(bone[j]) * 12)[1] : uint16_t(0x8000);
@@ -4932,8 +5031,8 @@ template <class SlotNow> bool poseLegs(SkelSet& k, Life& L, uintptr_t skel, uint
     const double now = clockNow(), gone = now - m.at;
     const float dt = gone > 0 && gone < 0.25 ? float(gone) : 0.f, to = side > 0 ? g_stance.load(std::memory_order_relaxed) : 0.f;
     if (!(gone >= 0 && gone < 0.002)) m.at = now, m.w += (to - m.w) * (1.f - std::exp(-dt / 0.25f)),
-        m.yaw += ((side > 0 && k.hipUp >= 0 ? g_hipTurn.load(std::memory_order_relaxed) : 0.f) - m.yaw) * (1.f - std::exp(-dt / 0.05f)),
-        m.roll += ((side > 0 && k.hipUp >= 0 ? -0.080f * std::tanh(kHipShare * L.alive.side / 0.080f) : 0.f) - m.roll) * (1.f - std::exp(-dt / 0.05f));
+        m.yaw += ((side > 0 && k.hipUp >= 0 ? g_hipTurn.load(std::memory_order_relaxed) : 0.f) * (1.f - g_gunUp.load(std::memory_order_relaxed)) - m.yaw) * (1.f - std::exp(-dt / 0.05f)),
+        m.roll += ((side > 0 && k.hipUp >= 0 ? -0.080f * std::tanh(kHipShare * L.alive.side / 0.080f) : 0.f) * (1.f - g_gunUp.load(std::memory_order_relaxed)) - m.roll) * (1.f - std::exp(-dt / 0.05f));  // (0.73.59: the gun up, neither)
     if (!std::isfinite(m.w + m.roll + m.yaw)) m.w = m.roll = m.yaw = 0;
     bool wrote = false, any = m.w > 0.002f || std::fabs(m.roll) > 0.0005f || std::fabs(m.yaw) > 0.0005f;
     if (!any && !m.seen[0] && !m.seen[1] && !m.seen[2] && !m.seen[3] && !m.seen[4]) return false;
@@ -5103,9 +5202,15 @@ void pose(uintptr_t skel) {
                     w.seatEpoch = feel.on ? epoch : -1, memcpy(w.seatV, V, 12);
                     w.seat.step(dt, w.sit, g_sitAmt.load(std::memory_order_relaxed), dV);
                 }
+                {   // (0.73.78) the arms at rest: seated, or the torso laid back (up[2] under 0.80: fully at 0.55, a bed or a couch's back)
+                    const float lie = 1.f - std::min(1.f, std::max(0.f, (feel.up[2] - 0.55f) / 0.25f));
+                    const float to2 = std::max(std::min(1.f, std::max(0.f, (w.sit - 0.25f) / 0.35f)), feel.up[2] > -2.f ? lie : 0.f);
+                    w.rest += (to2 - w.rest) * (1.f - std::exp(-dt / (to2 > w.rest ? 0.12f : 0.45f)));
+                    if (!std::isfinite(w.rest)) w.rest = 0;
+                }
                 w.sitAt = now;
             }
-            if (k->played) g_sitNow.store(w.sit, std::memory_order_relaxed);
+            if (k->played) g_sitNow.store(w.sit, std::memory_order_relaxed), g_armsAtRest.store(w.rest, std::memory_order_relaxed);
         }
         const float *L = placeOf(k->bAnchor[0]), *Rr = placeOf(k->bAnchor[1]);
         if (L && Rr) feel.side = Rr[0] >= L[0] ? 1.f : -1.f;
@@ -5153,7 +5258,7 @@ void pose(uintptr_t skel) {
                     const float* f = reinterpret_cast<const float*>(buf + size_t(fore) * 48);
                     float q[4];
                     memcpy(q, d, 16);
-                    if (turnOut(d, f, e.side, k->turn, hips ? k->swing->hip[e.side > 0 ? 0 : 1] : -90.f, L && k->played ? L->press.elbow[e.side > 0 ? 0 : 1] : 0.f)) {
+                    if (turnOut(d, f, e.side, k->turn, hips ? k->swing->hip[e.side > 0 ? 0 : 1] : -90.f, L && k->played ? L->press.elbow[e.side > 0 ? 0 : 1] : 0.f, k->played ? (1.f - g_gunUp.load(std::memory_order_relaxed)) * (1.f - g_armsAtRest.load(std::memory_order_relaxed)) : 1.f)) {  // (0.73.78: and sitting or lying)
                         wrote = true;
                         g_turned.fetch_add(1, std::memory_order_relaxed);
                         // the frame only where it holds what the routine has just read
@@ -5302,6 +5407,7 @@ void pose(uintptr_t skel) {
                 for (int i = 0; i < 2; ++i) pr.lapTo[i] = std::isfinite(lift[i]) ? std::min(0.060f + 0.035f * much, 0.95f * much * lift[i]) * sits : 0.f;
                 const float dt = gone > 0 && gone < 0.25 ? float(gone) : 0.f;
                 {   // 0.46.0: arms against the sides, what is ahead, how thick the thighs are
+                    const float byFore = g_foreAmt.load(std::memory_order_relaxed);  // (0.73.74) Arms Into the Belly
                     const float bySide = g_sideAmt.load(std::memory_order_relaxed), byWall = g_wallAmt.load(std::memory_order_relaxed), g = 1.f - std::exp(-dt / 0.08f);
                     float Q[arms::kTouchRows][arms::kTouchCols][3];
                     pressSkin.ok = false;
@@ -5348,12 +5454,31 @@ void pose(uintptr_t skel) {
                                 float p[3], out[3];
                                 if (arms_ && bySide > 0 && Press::arm(pressSkin, J[0], J[1], J[2], k->part, p, out, &deep, &upper)) {
                                     touches = true;
-                                    pr.touch(2 + i, p, out, std::min(0.035f, 0.60f * deep * bySide), 0.f, dt);
+                                    if (byFore <= 0) pr.touch(2 + i, p, out, std::min(0.035f, 0.60f * deep * bySide), 0.f, dt);  // (as before 0.73.74)
                                     for (int a = 0; a < 3; ++a) pr.armWay[i][a] += (out[a] - pr.armWay[i][a]) * g;
                                     if (k->played && deep * bySide > g_pressMost[0].load(std::memory_order_relaxed)) g_pressMost[0].store(deep * bySide, std::memory_order_relaxed);
                                 }
                             }
                         }
+                        // (0.73.74) Arms Into the Belly: the upper arm and the forearm each their own dent, all round the belly and the waist (the
+                        // two were one, between them, and 3.5 cm deep at most: aiming, the upper arm was 8 cm and more into her side, the 0.73.71
+                        // log). As deep as the arm is in, up to 3.5 cm at the first stages and 11 at Max, so the flesh takes the arm in
+                        bool upIn = false, foreIn = false;
+                        if (byFore > 0 && arms_ && wristOk[i] && pr.armOk[i]) {
+                            const float fat = std::min(1.f, k->part), cap = 0.035f + 0.075f * fat, gain = 0.85f * std::min(2.f, byFore);
+                            float p2[3], o2[3], d2 = 0;
+                            if (Press::segment(pressSkin, pr.armAt[i][0], pr.armAt[i][1], 0.044f + 0.016f * fat, 0.040f + 0.008f * fat, 0.45f, p2, o2, &d2) && d2 > 0.002f) {
+                                pr.touch(2 + i, p2, o2, std::min(cap, gain * d2), 0.f, dt), upIn = true;
+                                if (k->played && d2 > g_foreMost[0].load(std::memory_order_relaxed)) g_foreMost[0].store(d2, std::memory_order_relaxed);
+                            }
+                            if (Press::segment(pressSkin, pr.armAt[i][1], wrist[i], 0.038f + 0.006f * fat, 0.028f, 0.08f, p2, o2, &d2) && d2 > 0.002f) {
+                                pr.touch(6 + i, p2, o2, std::min(cap, gain * d2), 0.f, dt), foreIn = true;
+                                if (k->played && d2 > g_foreMost[1].load(std::memory_order_relaxed)) g_foreMost[1].store(d2, std::memory_order_relaxed);
+                            }
+                            if (upIn || foreIn) touches = true;
+                        }
+                        if (byFore > 0 && !upIn) pr.leave(2 + i);
+                        if (!foreIn) pr.leave(6 + i);
                         if (!touches) pr.leave(2 + i);
                         {   // more than flesh gives way: the arm itself goes further out, until it is only that deep (turnOut, next frame)
                             const float d = touches ? deep : 0.f, more = d > 0.030f ? (d - 0.030f) * 150.f * bySide : d < 0.020f ? -pr.elbow[i] : 0.f;
@@ -5392,7 +5517,7 @@ void pose(uintptr_t skel) {
                         float gap[3], least = 9.f;  // (seen from the middle of the skeleton, the pelvis is a little off that)
                         for (int i = 0; i < 3; ++i) gap[i] = g_wallGap3[i].load(std::memory_order_relaxed) - arms::dot(O, pf.ahead), least = std::min(least, gap[i]);
                         if (k->played) g_reachOut.store(Press::body(pressSkin, 0.f, 0.05f) + arms::dot(O, pf.ahead), std::memory_order_relaxed);
-                        if (g_capNow.load(std::memory_order_relaxed) > 0) pr.ahead(pressSkin, gap, std::min(1.f, byWall), dt, 1.10f, 0.018f, 0.10f);  // (0.51.0: they really get there, so no more than what is in the way)
+                        if (g_capNow.load(std::memory_order_relaxed) > 0) pr.ahead(pressSkin, gap, std::min(1.f, byWall), dt, 1.45f, 0.040f, 0.14f);  // (0.51.0: they really get there, so no more than what is in the way; 0.73.63: more, was 1.10, 0.018, 0.10)
                         else pr.ahead(pressSkin, gap, byWall, dt);
                         if (least < g_frontGap.load(std::memory_order_relaxed)) g_frontGap.store(least, std::memory_order_relaxed), g_frontReach.store(Press::body(pressSkin, 0.f, 0.05f), std::memory_order_relaxed);
                         for (float q : pr.wall) if (q > g_pressMost[3].load(std::memory_order_relaxed)) g_pressMost[3].store(q, std::memory_order_relaxed);
@@ -5406,7 +5531,7 @@ void pose(uintptr_t skel) {
                             const float t = (dAt - q[0] * dn[0] - q[1] * dn[1]) / go;
                             if (t > 0.05f && q[2] + pf.ahead[2] * t < dTop + 0.01f) gap[i] = t;
                         }
-                        pr.ahead(pressSkin, gap, std::min(1.f, byWall), dt, 1.0f, 0.010f, 0.10f);
+                        pr.ahead(pressSkin, gap, std::min(1.f, byWall), dt, 1.4f, 0.025f, 0.14f);  // (0.73.63: more, was 1.0, 0.010, 0.10)
                         for (float q : pr.wall) if (q > g_pressMost[3].load(std::memory_order_relaxed)) g_pressMost[3].store(q, std::memory_order_relaxed);
                     } else pr.noWall(dt);
                     // behind: the back of a vehicle's seat, where a slim back would be; on foot or on a chair what the ray has seen. Beside: the rays
@@ -5484,7 +5609,7 @@ void pose(uintptr_t skel) {
                     }
                     {   // the crease: sitting, or the torso bent ahead
                         const float bent = std::max(sits2, Press::ease(U[1] * -1.f, 0.25f, 0.70f) * (1.f - lies));
-                        pr.fold += (0.030f * part * g_foldAmt.load(std::memory_order_relaxed) * bent - pr.fold) * (1.f - std::exp(-dt / 0.25f)), note(5, pr.fold);
+                        pr.fold += (0.050f * part * g_foldAmt.load(std::memory_order_relaxed) * bent - pr.fold) * (1.f - std::exp(-dt / 0.25f)), note(5, pr.fold);
                         if (pr.fold < 0.0002f) pr.fold = 0;
                     }
                 }
@@ -5763,8 +5888,12 @@ void pose(uintptr_t skel) {
                         rotate(P, in, q);
                         for (int a = 0; a < 3; ++a) v[a] = to[i][a] + q[a] + w.bOff[i][a] - pelvisAt[a];
                         c[0] = arms::dot(v, pf.right) + pr.chest[i][0], c[1] = arms::dot(v, pf.ahead) + pr.chest[i][1], c[2] = arms::dot(v, pf.up) + pr.chest[i][2], r = 0.058f * big;
+                        for (int a = 0; a < 3; ++a) c[a] += k->bustC[i][a];  // (0.73.78) the ellipsoid's middle
                     }
-                    pr.arms2(i, c, r, std::min(1.f, k->part), byArms, dt);
+                    // (0.73.78) the breast's own shape, and last frame's gesture only as far as ours is still allowed on the arm
+                    const float rad[3] = {r + k->bustR[i][0], r + k->bustR[i][1], r + k->bustR[i][2]};
+                    const float byNow = (1.f - g_gunUp.load(std::memory_order_relaxed)) * (1.f - g_armsAtRest.load(std::memory_order_relaxed));
+                    pr.arms2(i, c, r, std::min(1.f, k->part), byArms, dt, rad, pr.limbBy > 0.02f ? byNow / pr.limbBy : 0.f);
                     back(pr.onArm[i], pr.onArmW[i]);
                     const float far3 = std::sqrt(arms::dot(pr.onArm[i], pr.onArm[i]));
                     if (k->played && far3 > g_armChestMost.load(std::memory_order_relaxed)) g_armChestMost.store(far3, std::memory_order_relaxed);
@@ -5937,6 +6066,7 @@ void pose(uintptr_t skel) {
             const bool ok = L->press.limbOk[i] && armChain(i, pelvisAt, J);
             for (int j = 0; j < 3; ++j) for (int a = 0; a < 3; ++a) L->press.limbMore[i][j][a] = ok ? std::min(0.8f, std::max(-0.8f, J[j][a] - L->press.limb[i][j][a])) : 0.f;
         }
+        if (chained) L->press.limbBy = (1.f - g_gunUp.load(std::memory_order_relaxed)) * (1.f - g_armsAtRest.load(std::memory_order_relaxed));  // (0.73.78)
         wrote = poseLegs(*k, *L, skel, buf, n, slotNow, feel.side, frame, map, asked) || wrote;
     }
     if (!quiet && L) {  // (0.71.0: gameplay only)
@@ -5954,11 +6084,13 @@ void pose(uintptr_t skel) {
         L->rock.om = 34.f, L->rock.cap = 0.024f;
         const float rockS = g_rockSide.load(std::memory_order_relaxed), rockA = g_rockFwd.load(std::memory_order_relaxed);
         if (std::isfinite(rockS + rockA)) L->rock.step(rockS * shows, rockA * shows);
-        const float side = std::min(0.42f, std::max(-0.42f, L->steady.x[0] + L->rock.x[0])), ahead = std::min(0.50f, std::max(-0.42f, L->steady.x[1] + L->rock.x[1]));
+        // (0.73.59) the gun up: the back, the twist and the head the game's alone, as it aims (the springs go on underneath)
+        const float keep = k->played ? 1.f - g_gunUp.load(std::memory_order_relaxed) : 1.f;
+        const float side = keep * std::min(0.42f, std::max(-0.42f, L->steady.x[0] + L->rock.x[0])), ahead = keep * std::min(0.50f, std::max(-0.42f, L->steady.x[1] + L->rock.x[1]));
         L->shown[0] = side, L->shown[1] = ahead;
         LeanKeep& m = L->keep;
         if (m.skel != skel) m = LeanKeep{}, m.skel = skel;
-        const float twist = k->played ? g_torsoTurn.load(std::memory_order_relaxed) * shows : 0.f, yaw = k->played ? g_gazeYaw.load(std::memory_order_relaxed) * shows - 0.85f * twist : 0.f, down = k->played ? (g_gazeDown.load(std::memory_order_relaxed) - 0.075f * hicHead(clockNow())) * shows : 0.f;
+        const float twist = k->played ? g_torsoTurn.load(std::memory_order_relaxed) * shows * keep : 0.f, yaw = k->played ? g_gazeYaw.load(std::memory_order_relaxed) * shows * keep - 0.85f * twist : 0.f, down = k->played ? (g_gazeDown.load(std::memory_order_relaxed) - 0.075f * hicHead(clockNow())) * shows * keep : 0.f;
         if (std::isfinite(side + ahead + yaw + down + twist) && (std::fabs(twist) > 0.0004f || std::fabs(side) > 0.0004f || std::fabs(ahead) > 0.0004f || std::fabs(yaw) > 0.0004f || std::fabs(down) > 0.0004f)) {
             int parts = 0;
             for (int i = 0; i < 3; ++i) parts += slotNow(k->lean[i]) >= 0 && slotNow(k->leanUp[i]) >= 0;
@@ -6017,6 +6149,16 @@ void pose(uintptr_t skel) {
                     }
                     memcpy(L->by, add, 16), memcpy(L->base, q, 16), L->jumpAt = now;
                 }
+                if (k->played && i < 3) {  // (0.73.69) our part of each spine bone; (0.73.70) both ways, the smaller
+                    static float last[3][8] = {};
+                    static double at[3] = {};
+                    const double tnow = clockNow(), gone = tnow - at[i];
+                    if (gone > 0.002 || gone < 0) {
+                        const float deg = ourStep(t, q, last[i], gone > 0 && gone < 0.1);
+                        at[i] = tnow;
+                        if (deg > 1.5f) g_spineJumps[i].fetch_add(1, std::memory_order_relaxed), g_spineMost.store(std::max(deg, g_spineMost.load(std::memory_order_relaxed)), std::memory_order_relaxed);
+                    }
+                }
                 memcpy(d, t, 16), memcpy(m.l[i], t, 16), m.seen[i] = true;
                 wrote = true;
                 // the frame as well, for the clothes worked out from its copies; only where it holds what was just read
@@ -6040,7 +6182,9 @@ void pose(uintptr_t skel) {
             float d[4], f[3];
             quatMul(H, un, d), rotate(d, y, f);
             const float bend = std::asin(std::min(1.f, std::max(-1.f, -arms::dot(f, feel.up)))) + g_gazeDown.load(std::memory_order_relaxed);
-            const float to = std::isfinite(bend) ? Press::ease(bend, 0.21f, 0.66f) : 0.f;
+            // (0.73.71) from 4 deg down, all of it at 23 (was 12 to 38): the user, "I've tested it at both max and minimum, and there is no difference"; the log: a head
+            // bent as it is in play gave the chin 5-19 % of its shape
+            const float to = std::isfinite(bend) ? Press::ease(bend, 0.07f, 0.40f) : 0.f;
             L->chinDown += (to - L->chinDown) * (gone > 0 && gone < 0.5 ? 1.f - std::exp(-float(gone) / 0.22f) : 1.f), L->chinAt = now;
             g_chinDown.store(L->chinDown, std::memory_order_relaxed);
         }
@@ -6224,7 +6368,8 @@ bool putArms(uintptr_t frame, size_t lim, const Owner& o) {
         if (rest != 2 && moved != 2) continue;
         if (rest == 2) memcpy(f[0], o.to[0], 12), memcpy(f[1], o.to[1], 12);
         bool turned = false;
-        for (int s = 0; s < 2 && (o.turn > 0 || o.hips); ++s) turned = turnFrame(frame, o.map[m], o.bone[s], o.fore[s], o.side[s], o.turn, o.hips ? o.hips->hip[o.side[s] > 0 ? 0 : 1] : -90.f, lim, o.hips ? o.hips->more[o.side[s] > 0 ? 0 : 1] : 0.f) || turned;
+        const float by = o.played ? (1.f - g_gunUp.load(std::memory_order_relaxed)) * (1.f - g_armsAtRest.load(std::memory_order_relaxed)) : 1.f;  // (0.73.59; 0.73.78: and sitting or lying)
+        for (int s = 0; s < 2 && (o.turn > 0 || o.hips); ++s) turned = turnFrame(frame, o.map[m], o.bone[s], o.fore[s], o.side[s], o.turn, o.hips ? o.hips->hip[o.side[s] > 0 ? 0 : 1] : -90.f, lim, o.hips ? o.hips->more[o.side[s] > 0 ? 0 : 1] : 0.f, by) || turned;
         return turned || rest == 2;
     }
     return false;
@@ -6709,6 +6854,24 @@ bool topSpeedOf(const Ped& p, float& limit, bool& held) {
     held = mark != 0;
     return true;
 }
+// (0.73.57) A ped's stance, read only, from the same motion component: +0x14 the one it is in, +0x18 the one asked for (0 standing,
+// 1 crouched; seen live on the played character, 2026-12-27). The game's request (game+A00F00) writes +0x18 and marks +0x40 while
+// the change is under way; its own readers take +0x18 then (game+57BFDD0 reads [A + [A+0x40]*4 + 0x14]).
+bool stanceOf(const Ped& p, int& in, int& asked) {
+    if (!gameOk() || !p.valid()) return false;
+    const uintptr_t ped = guardedResolve(p.a, p.b);
+    uint32_t ecs = 0, stride = 0;
+    uintptr_t table = 0, pool = 0, arr = 0, size = 0;
+    uint16_t ix = 0xFFFF;
+    int32_t a = 0, b = 0;
+    if (!ped || !rd(ped + kEcsOff, ecs) || (ecs & 0x3E0000) != 0x60000 || !rd(g_base + 0x0ABBEECC, stride) || !rd(g_base + 0x0ABBEED8, table) ||
+        !rd(g_base + 0x0ABBEEE8, pool) || !rd(table + 2 * uint64_t((ecs & 0x1FFFF) * stride + 0x2C), ix) || ix == 0xFFFF || !rd(pool + 0x2C0, arr) ||
+        !rd(pool + 0x2C8, size) || !arr || size < 0x20 || !rd(arr + ix * size + 0x14, a) || !rd(arr + ix * size + 0x18, b))
+        return false;
+    if (a < 0 || a > 5 || b < 0 || b > 5) return false;  // (the request takes 0-5 only: anything else is not this)
+    in = a, asked = b;
+    return true;
+}
 // As the log shows it: "3.00 (not held)", "1.25 (HELD)", "none" (the game's FLT_MAX before anything set it), "?".
 const char* topSpeedText(const Ped& p, char* out, size_t n) {
     float lim = 0;
@@ -6732,6 +6895,8 @@ const Cat kCats[] = {
     {"costume", "costume", bitOf(TOP) | bitOf(BOTTOM)}, {"pants", "pants", bitOf(BOTTOM)}, {"shorts", "shorts", bitOf(BOTTOM)},
     {"skirts", "skirt", bitOf(TOP) | bitOf(BOTTOM)}, {"basebottoms", "basebottom", bitOf(BOTTOM)}, {"bras", "bra", bitOf(BRA)},
     {"lingerie", "lingerie", bitOf(BRA)}, {"swimsuit", "swimsuit", bitOf(TOP) | bitOf(BOTTOM) | bitOf(BRA)},
+    {"fullbody", "fullbody", bitOf(TOP) | bitOf(BOTTOM)},  // (0.73.60) rompers, overalls, boiler suits, bodysuits: fullbodyromper_fr1_003
+    {"fullbody", "bodysuit", bitOf(TOP) | bitOf(BOTTOM)},  // (0.73.60) bodysuitsport_fr1_000, the same kind of one-piece
 };
 bool isCat(uint32_t h, const Cat& c) {
     const std::string n = c.name;
@@ -6768,6 +6933,7 @@ struct Dressed {
     std::string jacket;          // (0.73.38) a jacket's model (or a coat's, a cardigan's, a zip hoodie's), whatever owns the top
     std::string top;             // (0.73.47) the top's garment that is no jacket, strap or bag: Room in Clothes' Top or Dress
     std::vector<std::string> worn;  // (0.73.38) every garment part's garment
+    std::vector<std::pair<uintptr_t, std::string>> bare;  // (0.73.60) garments drawn with no part of their own: their drawable and model (bareOf)
     std::string others[LAYERS];  // garments sharing it
     Fit fit[LAYERS];
     bool has[LAYERS] = {};
@@ -6895,19 +7061,35 @@ void listDrawn(const Skel& s, uintptr_t ped, const OwnShape* k = nullptr) {
 }
 // (0.73.36) Room in Clothes > Keep Its Skin Mask: the garment models she has on, each by the game's name64 of its name (what a worn
 // piece holds as its drawable) and its garment, for the skin mask test
+std::vector<std::pair<uintptr_t, std::string>> bareOf(uintptr_t ped, const std::vector<uintptr_t>& holders);  // (0.73.60, below)
 std::vector<std::pair<uint64_t, std::string>> garmentModels(uintptr_t ped) {
     std::vector<std::pair<uint64_t, std::string>> out;
     Skel s;
     if (!openSkel(ped, s)) return out;
+    std::vector<uintptr_t> holders;
     eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t, uint32_t) {
         char a[32];
         if (!boneName(list, a, sizeof a) || !garmentName(a)) return;
-        const std::string m = modelName(part);
+        uintptr_t holder = 0;
+        const std::string m = modelName(part, &holder);
+        if (holder && std::find(holders.begin(), holders.end(), holder) == holders.end()) holders.push_back(holder);
         if (m.empty()) return;
         const uint64_t h = skinmask::name64(m);
         for (const auto& o : out) if (o.first == h) return;
         out.emplace_back(h, garmentOf(m));
     });
+    // (0.73.60) and those with no part of their own (the romper). Its worn piece names the whole model ("_full"); under a jacket the game draws
+    // its cull model ("_cull_00") instead: both are taken.
+    for (const auto& b : bareOf(ped, holders)) {
+        std::vector<std::string> names{b.second};
+        if (const size_t c = b.second.rfind("_cull_"); c != std::string::npos) names.push_back(b.second.substr(0, c) + "_full");
+        for (const std::string& m : names) {
+            const uint64_t h = skinmask::name64(m);
+            bool had = false;
+            for (const auto& o : out) had = had || o.first == h;
+            if (!had) out.emplace_back(h, garmentOf(m));
+        }
+    }
     return out;
 }
 // (0.73.38) what Room in Clothes' For lists as Jacket
@@ -6925,8 +7107,112 @@ bool strapKind(const std::string& name) {
         if (starts(k, p)) return true;
     return false;
 }
-Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
+// (0.73.60) Clothes with no part on her skeleton. The user: "The overall was not detected in the room in clothes page." The compression
+// romper (fullbodyromper_fr1_003_compression_ws00; the game's "fullbody" category: rompers, overalls, boiler suits, bodysuits) hangs on her
+// body's own bones alone (its model: 91 of her bones and no GM_ bone, read with vicerpf), so the game gives it no part on the skeleton (its
+// drawable's +0x18 is 0, read in the running game 2026-12-27), and everything here that goes by the skeleton's parts never saw it: Room in
+// Clothes' For ("nothing known is worn there"), Tight Clothes' vertices, Keep Its Skin Mask. What the game draws on each character is in that
+// character's look list (1.0.2.1, read in the running game): game+0x0AAF4228 holds 128 of them; a list is 0x28-byte entries, +0 the drawable
+// (+0xA8 its name, +0x18 its part or 0), the first unused one 0. Hers held her head, teeth, skin, brows, lashes, hair, nails, the romper's cull
+// model (under the zip hoodie), the hoodie, sneakers, bandana, glasses, earrings, bangle, watch, cap and bag strap, the same drawables her
+// skeleton's parts belong to. Hers: the list with the most of her skeleton's drawables; with none (nothing on her has a part), the most of her
+// worn pieces' models by name64 (another character in the same outfit draws the same drawables, so either does). From it, each drawable with
+// no part whose kind is clothing (kCats' kinds, the longest that fits), never an accessory or a strap.
+constexpr uintptr_t kLooks = 0x0AAF4228;
+constexpr int kLookN = 128, kLookMost = 96;
+std::string drawName(uintptr_t d) {
+    uintptr_t p = 0;
+    char s[112] = {};
+    if (d < 0x10000 || !rd(d + 0xA8, p) || p < 0x10000 || !peek(p, s, sizeof s - 1)) return "";
+    const char* dot = strstr(s, ".#");
+    if (!dot || dot == s) return "";
+    for (const char* c = s; c < dot; ++c) if (*c <= 32 || *c >= 127) return "";
+    return std::string(static_cast<const char*>(s), dot);
+}
+uint8_t clothLayers(const std::string& m) {
+    if (m.empty() || accessory(m) || strapKind(m)) return 0;
+    const std::string k = kindOf(m);
+    uint8_t ls = 0;
+    size_t best = 0;
+    for (const Cat& c : kCats) if (const size_t n = strlen(c.kind); n > best && starts(k, c.kind)) best = n, ls = c.layers;
+    return ls;
+}
+// (0.73.65) Found by her worn pieces, not by which list is hers. 0.73.60 picked one list as hers (the most of her skeleton's drawables), and
+// that went wrong twice in play: the game's look lists are all empty at times (seen while paused and after a restart: then nothing was found
+// and the romper fell out of Room in Clothes), and at one load it picked another woman's list. What she wears is in her worn pieces (each
+// holds the game's name64 of its model's full name, read in the running game), and those are there whether the game draws or not. So every
+// list is looked through, and a drawable counts only when its model is one of her worn pieces' (its cull model "_cull_NN" by its "_full"
+// name): another character in the same garment draws the same drawable, so it doesn't matter whose list it is in. Each one found is kept
+// by name, and stays while it still reads as itself (its name at +0xA8, no part): when the lists are empty, what was found stands.
+struct BareSeen { uintptr_t d; uint64_t key; double at; };
+std::map<std::string, BareSeen> g_bareSeen;  // by model name (the same name in two lists: the first found stays)
+bool bareStill(uintptr_t d, const std::string& m) {
+    uintptr_t part = 1;
+    return d >= 0x10000 && rd(d + 0x18, part) && !part && drawName(d) == m;
+}
+uint64_t bareKey(const std::string& m) {
+    if (const size_t c = m.rfind("_cull_"); c != std::string::npos) return skinmask::name64(m.substr(0, c) + "_full");
+    return skinmask::name64(m);
+}
+std::vector<std::pair<uintptr_t, std::string>> bareOf(uintptr_t ped, const std::vector<uintptr_t>& /*holders: 0.73.60's way, no longer used*/) {
+    std::vector<std::pair<uintptr_t, std::string>> out;
+    if (!g_base || !ped) return out;
+    std::vector<uint64_t> draws;
+    for (const skinmask::Piece& p : skinmask::piecesOf(ped)) if (p.draw) draws.push_back(p.draw);
+    auto hers = [&](uint64_t k) { return std::find(draws.begin(), draws.end(), k) != draws.end(); };
+    // every list, every drawable with no part of its own whose model is clothing
+    int lists = 0, drawn = 0;
+    std::vector<std::string> now;  // her models drawn at this moment
+    for (int i = 0; i < kLookN; ++i) {
+        uintptr_t L = 0;
+        if (!rd(g_base + kLooks + size_t(i) * 8, L) || L < 0x10000) continue;
+        bool any = false;
+        for (int e = 0; e < kLookMost; ++e) {
+            uintptr_t d = 0, part = 1;
+            if (!rd(L + size_t(e) * 0x28, d) || d < 0x10000) break;
+            any = true, ++drawn;
+            if (!rd(d + 0x18, part) || part) continue;
+            const std::string m = drawName(d);
+            if (!clothLayers(m)) continue;
+            const uint64_t k = bareKey(m);
+            if (!hers(k)) continue;
+            auto it = g_bareSeen.find(m);
+            if (it == g_bareSeen.end() || !bareStill(it->second.d, m)) g_bareSeen[m] = BareSeen{d, k, g_now};
+            else it->second.at = g_now;
+            if (std::find(now.begin(), now.end(), m) == now.end()) now.push_back(m);
+        }
+        lists += any;
+    }
+    // what is hers: drawn now; with the lists empty, what was found before for her worn pieces
+    for (auto it = g_bareSeen.begin(); it != g_bareSeen.end();) {
+        if (!bareStill(it->second.d, it->first)) { it = g_bareSeen.erase(it); continue; }
+        const bool drawnNow = std::find(now.begin(), now.end(), it->first) != now.end();
+        if (hers(it->second.key) && drawnNow) out.emplace_back(it->second.d, it->first);
+        ++it;
+    }
+    if (!lists)  // the last one drawn for each of her pieces (the full model or, under a jacket, its cull model: never both)
+        for (const auto& [m, b] : g_bareSeen) {
+            if (!hers(b.key)) continue;
+            bool newer = false;
+            for (const auto& [m2, b2] : g_bareSeen) newer = newer || (b2.key == b.key && b2.at > b.at);
+            if (!newer) out.emplace_back(b.d, m);
+        }
+    if (g_bareSeen.size() > 64) g_bareSeen.clear();
+    static std::map<uintptr_t, std::string> said;  // (by character: her double and Jason have their own)
+    std::string line;
+    for (const auto& o : out) line += (line.empty() ? "" : ", ") + o.second;
+    if (said.size() > 16) said.clear();
+    if (auto it = said.find(ped); it == said.end() || it->second != line) {
+        said[ped] = line;
+        if (lists) logf("clothes: drawn with no part of their own: %s (by %d worn pieces' models, in %d of the game's look lists, %d drawn)", line.empty() ? "none" : line.c_str(),
+                        int(draws.size()), lists, drawn);
+        else logf("clothes: drawn with no part of their own: %s (the game's look lists are empty now: as found before)", line.empty() ? "none" : line.c_str());
+    }
+    return out;
+}
+Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn, uintptr_t ped = 0) {
     Dressed d;
+    std::vector<uintptr_t> holders;  // (0.73.60) her skeleton's drawables: which look list is hers (bareOf)
     bool main[LAYERS] = {}, mainTop = false;
     std::string under;  // (0.73.49) a top worn under a jacket
     eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t n, uint32_t) {
@@ -6938,7 +7224,9 @@ Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
         // its own and Top or Dress had nothing to show (the user, with the denim jacket over the crew-neck T-shirt). Its garment's own values now,
         // and Top or Dress when the skeleton has no other top; never a layer's owner (it is the top under the jacket), whatever Jackets Hide What Is Under says.
         if (shellName(a)) {
-            const std::string m = modelName(part);
+            uintptr_t holder = 0;
+            const std::string m = modelName(part, &holder);
+            if (holder && std::find(holders.begin(), holders.end(), holder) == holders.end()) holders.push_back(holder);
             if (!m.empty() && !jacketKind(m) && !strapKind(m) && !accessory(m)) {
                 const std::string g = garmentOf(m);
                 if (std::find(d.worn.begin(), d.worn.end(), g) == d.worn.end()) d.worn.push_back(g);
@@ -6947,7 +7235,9 @@ Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
             return;
         }
         if (!garmentName(a) || _strnicmp(a, "gm_srfl", 7) == 0) return;
-        const std::string m = modelName(part);  // (0.73.47: read once, for all three below)
+        uintptr_t holder = 0;
+        const std::string m = modelName(part, &holder);  // (0.73.47: read once, for all three below)
+        if (holder && std::find(holders.begin(), holders.end(), holder) == holders.end()) holders.push_back(holder);
         if (!m.empty()) {  // (0.73.38) each garment part's own garment, and the jacket
             const std::string g = garmentOf(m);
             if (std::find(d.worn.begin(), d.worn.end(), g) == d.worn.end()) d.worn.push_back(g);
@@ -6962,6 +7252,16 @@ Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
         if (l == TOP && !m.empty() && !jacketKind(m) && !strapKind(m) && !accessory(m) && (d.top.empty() || (torso && !mainTop))) d.top = m, mainTop = torso;
     });
     if (d.top.empty()) d.top = under;  // (0.73.49) the top under the jacket
+    // (0.73.60) a garment with no part of its own fills its layers where nothing else does (the romper: the top under a jacket and the bottoms)
+    d.bare = bareOf(ped, holders);
+    for (const auto& b : d.bare) {
+        const std::string g = garmentOf(b.second);
+        if (std::find(d.worn.begin(), d.worn.end(), g) == d.worn.end()) d.worn.push_back(g);
+        const uint8_t ls = clothLayers(b.second);
+        for (int l = 0; l < LAYERS; ++l)
+            if ((ls & bitOf(Layer(l))) && d.owner[l].empty()) d.owner[l] = b.second, d.has[l] = true;
+        if ((ls & bitOf(TOP)) && d.top.empty()) d.top = b.second;
+    }
     for (int l = 0; l < LAYERS; ++l) {
         if (!d.has[l]) continue;
         d.fit[l] = d.owner[l].empty() ? Fit{0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f} : fitOf(d.owner[l]);
@@ -6984,7 +7284,12 @@ Dressed dressedAs(const Skel& s, const std::vector<WornItem>& worn) {
         for (uint32_t item : rest) {
             auto it = g_items.find(item);
             if (it == g_items.end() || garmentOf(it->second) == garmentOf(d.owner[l])) continue;
-            if (real.empty() && accessory(d.owner[l]) && !accessory(it->second)) real = it->second;
+            // (0.73.76) a gun strap, a bag or a belt too (strapKind): the user, "the chest sliders for the dress I am wearing do not work at all".
+            // With the gun strap on, the strap owned the top layer ("top gunstrapswoven_fr1_000 with dresssun_fr1_005"), so the layer's values were
+            // the strap's (none: the general ones) and the dress's chest bones took those. Since 0.73.47 Room in Clothes' Top or Dress passes the
+            // strap by and shows the dress, so the dress's own values were set and never reached it
+            const bool notReal = accessory(d.owner[l]) || strapKind(d.owner[l]);
+            if (real.empty() && notReal && !accessory(it->second) && !strapKind(it->second)) real = it->second;
             const Fit f = fitOf(it->second);
             d.fit[l].size = std::max(d.fit[l].size, f.size), d.fit[l].belly = std::max(d.fit[l].belly, f.belly);
             d.fit[l].under = std::max(d.fit[l].under, f.under), d.fit[l].chest = std::max(d.fit[l].chest, f.chest);
@@ -7416,6 +7721,20 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     float heart[2][3] = {};
     bool has[2] = {};
     int chestAt[2] = {-1, -1};
+    for (int i = 0; i < 2; ++i) {  // (0.73.78) the ellipsoid the arms press (press.inc arms2): what Breast Upper, Front and Bottom add to the ball
+        // Asked of the skin per 1 (shape.inc): Upper Size the upper slope 2.5 cm ahead, Front Size the lower front 2.5 cm ahead, Bottom Size the
+        // arc underneath 2.2 cm out; the heights 3.5 cm (Bottom 2 cm) up. The skin reaches about half of that (Bottom about a quarter).
+        const int o = i ? shape::R_FAT - shape::L_FAT : 0;
+        auto sum = [&](int c, int l, float lo, float hi) { const float x = v[size_t(c)] + v[size_t(l + o)]; return std::isfinite(x) ? std::min(hi, std::max(lo, x)) : 0.f; };
+        const float U = sum(shape::C_UPS, shape::L_UPS, -1.5f, 4.f), UH = sum(shape::C_UPH, shape::L_UPH, -3.f, 3.f), F = sum(shape::C_LOWS, shape::L_LOWS, -1.5f, 4.f),
+                    FH = sum(shape::C_LOWH, shape::L_LOWH, -3.f, 3.f), B = sum(shape::C_UNS, shape::L_UNS, -1.5f, 4.f), BH = sum(shape::C_UNH, shape::L_UNH, -3.f, 3.f);
+        const float ahead = std::min(0.06f, std::max(-0.02f, 0.5f * (0.025f * U + 0.025f * F))), up = std::min(0.04f, std::max(-0.015f, 0.5f * 0.020f * U)),
+                    down = std::min(0.03f, std::max(-0.01f, 0.25f * 0.022f * B + 0.25f * 0.020f * F)), wide = std::min(0.025f, std::max(-0.01f, 0.25f * 0.022f * B)),
+                    lift = std::min(0.03f, std::max(-0.03f, 0.25f * (0.035f * UH + 0.035f * FH) + 0.25f * 0.020f * BH));
+        const bool any = who == LUCIA && (U != 0 || UH != 0 || F != 0 || FH != 0 || B != 0 || BH != 0);
+        k.bustR[i][0] = any ? wide : 0.f, k.bustR[i][1] = any ? 0.5f * ahead : 0.f, k.bustR[i][2] = any ? 0.5f * (up + down) : 0.f;
+        k.bustC[i][0] = 0.f, k.bustC[i][1] = any ? 0.5f * ahead : 0.f, k.bustC[i][2] = any ? 0.5f * (up - down) + lift : 0.f;
+    }
     for (int i = 0; i < 2; ++i) {
         const float side = i ? -1.f : 1.f;
         static const char* const kPart[4][2] = {{"bm_l_breast", "bm_r_breast"}, {"bm_l_top_breast", "bm_r_top_breast"}, {"sec_l_mid_breast", "sec_r_mid_breast"}, {"bm_l_bot_breast", "bm_r_bot_breast"}};
@@ -7659,6 +7978,7 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
     }
     // Room in Clothes
     int roomed = 0;
+    g_roomChestLine.clear();
     if (more != room::Each{} || !by.empty())
         eachPart(s, [&](uintptr_t part, uintptr_t list, uint16_t n, uint32_t first) {
             char t[32];
@@ -7683,7 +8003,14 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                     mv = *own;
                     if (tip >= 0) mv[size_t(tip)] = keep;
                 }
-                if (!room::move(t, o + 4, out, mv, go)) continue;
+                const bool moved = room::move(t, o + 4, out, mv, go);
+                if (k.played && (strstr(t, "spine3") || strstr(t, "spine4") || strstr(t, "spine5"))) {  // (0.73.76) what the chest rows do to a top's chest bones
+                    char one[160];
+                    snprintf(one, sizeof one, " %s (%.3f %.3f %.3f) %s%.1f mm;", t + (strncmp(t, "gm_", 3) ? 0 : 3), o[4], o[5], o[6], moved ? "" : "none ",
+                             moved ? std::sqrt(go[0] * go[0] + go[1] * go[1] + go[2] * go[2]) * 1000.f : 0.f);
+                    if (g_roomChestLine.size() < 1500) g_roomChestLine += one;
+                }
+                if (!moved) continue;
                 // (0.73.24) Lower Sternum's part kept apart (Rs): the rest of the rows exactly as before (R), Lower Sternum's own share of the same
                 // move on top. Its room is metres; the pose turns it into the parent's own units by the parent's size (as the belly's live swing).
                 // At 0 for this garment nothing of this runs: R is what it always was.
@@ -7786,6 +8113,12 @@ void addShape(const Skel& s, SkelSet& k, const shape::Vals& asked, int who, Swin
                 e.bt = std::min(2.f, much), e.bf = f * f * (3.f - 2.f * f), k.butt = true;
             }
         });
+    }
+    if (k.played) {  // (0.73.76)
+        static std::string saidChest;
+        static int toldChest = 0;
+        if (g_roomChestLine != saidChest && toldChest < 40) ++toldChest, saidChest = g_roomChestLine, logf("room: the chest bones of what she wears (rest place; moved):%s", g_roomChestLine.empty() ? " none" : g_roomChestLine.c_str());
+        g_roomChestLine.clear();
     }
     static std::string said;
     if (k.played) {
@@ -8484,7 +8817,7 @@ void tick(std::vector<Want> peds) {
                 return;
             }
             g_why = why;
-            logf("clothes size and shoulder width can't run: %s", why.c_str());
+            logAlways("clothes size and shoulder width can't run: %s", why.c_str());
             return;
         }
     }
@@ -8589,7 +8922,7 @@ void tick(std::vector<Want> peds) {
                 }
             lap(kOpen);
             Dressed& d = dress[pk.who];
-            d = dressedAs(s, wornBy(pk.ped));
+            d = dressedAs(s, wornBy(pk.ped), pk.ped);
             stages[pk.who] = pk.stage;
             if (pk.who == played) g_dressed = d;  // the Clothes page
             if (d.love > 0) g_love[pk.ped] = d.love;
@@ -8611,7 +8944,7 @@ void tick(std::vector<Want> peds) {
                 const room::Each more = roomy ? roomsFor(g_body[pk.who].s.room, d.owner) : room::Each{};
                 const RoomsBy by = roomy ? roomsByGarment(d.owner, d.others, d.worn) : RoomsBy{};
                 addShape(s, k, stageShape(pk.who, pk.stage), pk.who, k.swing, more, by);
-                if (k.played) tight::want(s, more, by);  // (0.73.41) the same values, on the vertices of clothes hung on the skin's bones
+                if (k.played) tight::want(s, more, by, d.bare);  // (0.73.41) the same values, on the vertices of clothes hung on the skin's bones (0.73.60: and those with no part)
             }
             if (pk.who == played && g_listAsk.exchange(false)) listDrawn(s, pk.ped, &k);  // (0.73.8: after the shape, for Butt Follow's bones)
             if (k.played) {  // (0.73.8) Butt Follow, once per outfit: how many bones follow; the skin's furthest out a few seconds later (tick)
@@ -8959,8 +9292,10 @@ void tick(bool off = false) {
     }
     for (Seen& e : g_seen) {
         Face want = off || !g_enabled ? Face{} : cfit::stageFace(e.w, shownStage(e.w));
-        const bool chins = e.l == 0 && chinIs > 0 && e.w == cfit::g_chinWho.load(std::memory_order_relaxed);
-        if (chins) want[2] = std::max(want[2], std::min(240.f, want[2] + 80.f * chinIs * std::min(1.f, partFor(e.w, shownStage(e.w)))));
+        // (0.73.72) every level of detail, not the nearest alone: at 242 % (the 0.73.71 log) the user still saw nothing, and the game may draw
+        // her head from a further level at the camera's distance
+        const bool chins = chinIs > 0 && e.w == cfit::g_chinWho.load(std::memory_order_relaxed);
+        if (chins) want[2] = std::max(want[2], std::min(255.f, want[2] + 100.f * (float(cfit::g_chinBy.load(std::memory_order_relaxed)) / 100.f) * chinIs * std::max(0.6f, std::min(1.f, partFor(e.w, shownStage(e.w))))));  // (0.73.71: 100 % = all of the chin shape, looking right down; at least 60 % of it from the first stages)
         uintptr_t o = 0, a = 0;
         int w = 0, l = 0;
         bool ours = false;
@@ -8982,7 +9317,7 @@ void tick(bool off = false) {
             static int times = 0;
             static double most = 0, sayAt = 0;
             most = std::max(most, cfit::clockNow() - began), ++times;
-            if (g_now >= sayAt) sayAt = g_now + 20.0, logf("face: looking down: chin %.0f%% (%d updates, %.2f ms at most)", want[2], times, most * 1000.0), times = 0, most = 0;
+            if (g_now >= sayAt) sayAt = g_now + 20.0, logf("face: looking down: chin %.0f%% (level %d; %d updates, %.2f ms at most)", want[2], e.l, times, most * 1000.0), times = 0, most = 0;
         } else if (e.l == 0) logf("%s's face: cheeks %.0f%%, jaw %.0f%%, chin %.0f%%", whoName(e.w), want[0], want[1], want[2]);
     }
 }
@@ -8997,7 +9332,8 @@ void clothesRows();
 // While the game plays one with the character (sleeping, getting up, a cutscene) it moves the body on a clock of its own: our pace on top made
 // the animation fall behind and jump. So what we do to the movement rests until it is over.
 double g_sceneOver = -100;                   // when the last one ended
-int g_sceneNo = 0, g_sceneWhy = 0;           // (0.73.8) scenes seen since the start, and what told the one now (as "scene: over" says)
+int g_sceneNo = 0, g_sceneWhy = 0;
+double g_sceneSince = 0;  // (0.73.67) when the one now began           // (0.73.8) scenes seen since the start, and what told the one now (as "scene: over" says)
 bool g_stageDue[2] = {};                     // a change of size that waits for it
 namespace fx { bool sceneMayBe(); bool moveInput(); }
 void sceneTick(const Ped& me, bool there) {
@@ -9021,45 +9357,101 @@ void sceneTick(const Ped& me, bool there) {
         // the last one isn't documented: if it says so while the player walks about freely, it means something else
         if (now == 8 && fx::moveInput() && ENTITY::GET_ENTITY_SPEED(me) > 0.8f) {
             if (walked < 0) walked = g_now;
-            else if (g_now - walked > 2.0) animBad = true, now = 0, logf("scene: the game's answer for animated scenes is no use: left out");
+            else if (g_now - walked > 2.0) animBad = true, now = 0, logAlways("scene: the game's answer for animated scenes is no use: left out");
         } else if (full && now != 8) walked = -1;  // (between the full looks the animated scene isn't asked)
     }
     if (now) {
         seen = g_now, why |= now, g_sceneWhy = why;
-        if (!g_scene) g_scene = true, since = g_now, ++g_sceneNo;
+        if (!g_scene) g_scene = true, since = g_now, g_sceneSince = g_now, ++g_sceneNo;
     } else if (g_scene && g_now - seen > 0.4) {
         g_scene = false, g_sceneOver = g_now;
         if (logs < 60) ++logs, logf("scene: over after %.1f s (told by %d: 1 fade, 2 switch, 4 camera, 8 animated scene)", g_now - since, why);
         why = 0;
     }
 }
-// (0.73.8) Tools > Free Look in Scenes, an experiment: in a scene of the game's (the home shower locks the camera, and Kerosene's Freecam works
-// there, so it is likely the look controls held, not a camera of its own) the look controls are let free every frame. No camera is made or
-// changed. Each scene's first frame and 2 s in, the log says which camera renders and whether the look controls moved.
+#include "effects.inc"
+// (0.73.8) Tools > Free Look in Scenes, an experiment. 0.73.8 only let the look controls free each frame: the user found it did nothing
+// ("This does not work"), as the scenes show a camera of their own. (0.73.63) Now our own camera: made where the scene's camera is, it
+// circles her with the look controls (the right stick, or the mouse), pointed at her chest; L2 and R2 zoom in and out (0.73.64). The move
+// stick, or her walking off, gives the game's camera back (0.73.64: ours kept the scene "on", as the game's camera wasn't showing). The scene goes on under it. It is let go as
+// soon as the scene is over, the toggle is off, the character is gone, or on Insert (freeLookOff, from the unload handler): the game's
+// own camera comes back. Kerosene's Freecam renders a script camera the same way.
 std::atomic<bool> g_freeLook{false};
+int g_flCam = 0;
+void freeLookOff(const char* why) {
+    if (!g_flCam) return;
+    CAM::SET_CAM_ACTIVE(g_flCam, FALSE);
+    CAM::DESTROY_CAM(g_flCam, FALSE);
+    g_flCam = 0;
+    CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    logf("free look: let go (%s)", why);
+}
 void freeLookTick(const Ped& me, bool there) {
     static int scene = -1, logs = 0;
-    static double from = 0;
-    static float moved = 0;
-    static bool told = false;
-    if (!g_freeLook.load(std::memory_order_relaxed) || !g_enabled || !g_scene || !there) { scene = g_scene ? scene : -1; return; }
-    const Hash lr = Hash(cfit::joaat("INPUT_LOOK_LR")), ud = Hash(cfit::joaat("INPUT_LOOK_UD"));
-    PAD::ENABLE_CONTROL_ACTION(0, lr, TRUE);
-    PAD::ENABLE_CONTROL_ACTION(0, ud, TRUE);
-    const float m = std::max(std::fabs(PAD::GET_CONTROL_NORMAL(0, lr)), std::fabs(PAD::GET_CONTROL_NORMAL(0, ud)));
-    if (scene != g_sceneNo) scene = g_sceneNo, from = g_now, moved = 0, told = false;
-    if (std::isfinite(m)) moved = std::max(moved, m);
-    const bool first = g_now == from, later = !told && g_now - from >= 2.0;
-    if ((first || later) && logs < 40) {
-        ++logs, told = told || later;
-        const Vector3 c = CAM::GET_FINAL_RENDERED_CAM_COORD(), at = ENTITY::GET_ENTITY_COORDS(me, FALSE);
-        const float away = std::sqrt((c.x - at.x) * (c.x - at.x) + (c.y - at.y) * (c.y - at.y) + (c.z - at.z) * (c.z - at.z));
-        logf("free look: scene %d (told by %d: 1 fade, 2 switch, 4 camera, 8 animated scene) %s: gameplay camera %s, cinematic %s, easing to a script camera %s; the camera %.1f m from her; look controls moved %.2f",
-             g_sceneNo, g_sceneWhy, first ? "starts" : "2 s in", CAM::IS_GAMEPLAY_CAM_RENDERING() ? "renders" : "not", CAM::IS_CINEMATIC_CAM_RENDERING() ? "renders" : "not",
-             CAM::IS_INTERPOLATING_TO_SCRIPT_CAMS() ? "yes" : "no", std::isfinite(away) ? away : -1.f, moved);
+    static float yaw = 0, pitch = 0, dist = 2.f;
+    if (!g_freeLook.load(std::memory_order_relaxed) || !g_enabled || !g_scene || !there || !fx::alive(me)) {
+        freeLookOff(!g_freeLook.load(std::memory_order_relaxed) || !g_enabled ? "switched off" : !g_scene ? "the scene is over" : "no character");
+        scene = g_scene ? scene : -1;
+        return;
     }
+    const Hash lr = Hash(cfit::joaat("INPUT_LOOK_LR")), ud = Hash(cfit::joaat("INPUT_LOOK_UD"));
+    PAD::ENABLE_CONTROL_ACTION(0, lr, TRUE), PAD::ENABLE_CONTROL_ACTION(0, ud, TRUE);
+    // (0.73.64) The user: when the scene ended the camera stayed. A scene is told mostly by the game's camera not showing, and ours is one
+    // that isn't the game's: once it showed, the scene never ended. So while ours shows, the scene's end is told by her: the move stick
+    // pushed, or her walking off (over 0.8 m/s), hands the view back at once; the game's camera is there again.
+    if (g_flCam && (fx::moveInput() || ENTITY::GET_ENTITY_SPEED(me) > 0.8f)) {
+        freeLookOff(fx::moveInput() ? "the move stick: the view goes back" : "she walks off: the scene is over");
+        return;
+    }
+    const Vector3 at = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+    const Vector3 aim = fx::vec3(at.x, at.y, at.z + 0.35f);
+    if (!g_flCam || !CAM::DOES_CAM_EXIST(g_flCam)) {
+        if (scene == g_sceneNo && !g_flCam) return;  // (made once a scene: if it went, the game took it)
+        // (0.73.67) Only a scene with a camera of its own, and never a load. The user's load (2026-12-28 10:42): the fade of the load began a
+        // "scene", our camera took over in it, and as ours isn't the game's camera the scene never ended: 2+ minutes in which the mod held
+        // its pose changes back, with her arm through her body. So: not while the screen fades or the character is switched, nor in a
+        // scene that began with either (a load, a cut), and only after the scene's camera has shown for a second.
+        if ((g_sceneWhy & 3) || !(g_sceneWhy & 4) || g_now - g_sceneSince < 1.0) return;
+        scene = g_sceneNo;
+        const Vector3 c = CAM::GET_FINAL_RENDERED_CAM_COORD();
+        const float dx = c.x - aim.x, dy = c.y - aim.y, dz = c.z - aim.z, flat = std::sqrt(dx * dx + dy * dy);
+        // (0.73.64) at least 2 m off (the shower's camera was 1.2 m: her hair and skin at full detail over the whole screen kept the card
+        // 100 % busy; L2 brings it nearer when wanted)
+        dist = std::min(4.f, std::max(2.0f, std::sqrt(dx * dx + dy * dy + dz * dz)));
+        yaw = flat > 0.05f ? std::atan2(dy, dx) : ENTITY::GET_ENTITY_HEADING(me) / fx::kRad - 1.5708f;
+        pitch = std::min(1.1f, std::max(-0.6f, std::atan2(dz, std::max(0.05f, flat))));
+        g_flCam = CAM::CREATE_CAMERA(0x019286A9u, FALSE);  // (Kerosene's freecam type on larp)
+        if (!g_flCam) { if (logs++ < 20) logf("free look: no camera could be made"); return; }
+        CAM::SET_CAM_FOV(g_flCam, std::min(70.f, std::max(30.f, CAM::GET_FINAL_RENDERED_CAM_FOV())));
+        CAM::SET_CAM_ACTIVE(g_flCam, TRUE);
+        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+        if (logs++ < 40) logf("free look: scene %d: our camera %.1f m from her (told by %d: 1 fade, 2 switch, 4 camera, 8 animated scene)", g_sceneNo, dist, g_sceneWhy);
+    }
+    const float dt = std::min(0.1f, std::max(0.f, float(fx::g_frameDt)));
+    float x = PAD::GET_CONTROL_UNBOUND_NORMAL(0, lr), y = PAD::GET_CONTROL_UNBOUND_NORMAL(0, ud);
+    if (!std::isfinite(x)) x = 0;
+    if (!std::isfinite(y)) y = 0;
+    yaw -= 2.6f * x * dt, pitch = std::min(1.1f, std::max(-0.6f, pitch + 1.6f * y * dt));
+    {   // (0.73.64) zoom: L2 in, R2 out, as far as each is pressed; 0.6 to 5 m. The two are kept from the game while our camera shows (no aim or shot in a scene)
+        const Hash l2 = Hash(cfit::joaat("INPUT_AIM")), r2 = Hash(cfit::joaat("INPUT_ATTACK"));
+        PAD::DISABLE_CONTROL_ACTION(0, l2, TRUE), PAD::DISABLE_CONTROL_ACTION(0, r2, TRUE);
+        float zin = PAD::GET_CONTROL_UNBOUND_NORMAL(0, l2), zout = PAD::GET_CONTROL_UNBOUND_NORMAL(0, r2);
+        if (!std::isfinite(zin)) zin = 0;
+        if (!std::isfinite(zout)) zout = 0;
+        dist = std::min(5.f, std::max(0.6f, dist * std::exp((std::max(0.f, zout) - std::max(0.f, zin)) * 1.2f * dt)));
+    }
+    const float cp = std::cos(pitch);
+    float px = aim.x + dist * cp * std::cos(yaw), py = aim.y + dist * cp * std::sin(yaw), pz = aim.z + dist * std::sin(pitch);
+    {   // not through a wall: as near as what is in the way, less 15 cm
+        float p[3], n[3];
+        if (fx::ray(aim, fx::vec3(px, py, pz), me, p, n)) {
+            const float l = std::sqrt((p[0] - aim.x) * (p[0] - aim.x) + (p[1] - aim.y) * (p[1] - aim.y) + (p[2] - aim.z) * (p[2] - aim.z)), k = std::max(0.25f, l - 0.15f) / dist;
+            px = aim.x + (px - aim.x) * k, py = aim.y + (py - aim.y) * k, pz = aim.z + (pz - aim.z) * k;
+        }
+    }
+    CAM::SET_CAM_COORD(g_flCam, fx::vec3(px, py, pz), FALSE);
+    CAM::POINT_CAM_AT_COORD(g_flCam, aim);
 }
-#include "effects.inc"
 #include "lifestyle.inc"
 #include "playthrough.inc"  // (0.73.55)
 // (0.63.0) Fitness App Details: the lines under the body line, each started with ~n~. False: nothing to add.
@@ -9070,12 +9462,28 @@ bool fitDetails(int who, char* o, size_t n) {
     const float past = g_past.load();
     if (past > 0) add("~n~Preview - Max +%.0f%%", past * 100.f);
     if (life::weighs() && life::kgOf(who) > 0) {
-        add("~n~Weight - %.1f kg", life::kgOf(who));
+        add("~n~Weight - %.1f %s", wtv(life::kgOf(who)), wtu());
         add("~n~Full - %.0f%%", life::fullness(who) * life::fullLimit(who) * 100.f);
     }
+    // (0.73.75) More of what the app can tell (the user: "Needs more information"): the next stage and how far, this week, the waist
+    if (life::weighs() && life::kgOf(who) > 0 && (who == JASON || who == LUCIA)) {
+        const int s = stageOf(who);
+        if (s >= 0 && s + 1 < kStages) {
+            const float up = life::stageKg(who, s + 1) - life::kgOf(who);
+            if (up > 0.05f) add("~n~Next - %s in %.1f %s", kStageName[s + 1], wtv(up), wtu());
+        }
+        const std::vector<life::Tape> had = life::tapesOf(who, 40);
+        const life::Tape* then = nullptr;
+        for (const life::Tape& t : had) { if (t.v[0] > 0) then = &t; if (then && t.ago >= 7) break; }
+        if (then && then->ago > 0) add("~n~%s - %+.1f %s", then->ago >= 7 ? "This week" : then->ago == 1 ? "Since yesterday" : "Lately", wtv(life::kgOf(who) - then->v[0]), wtu());
+        if (const float cm = life::sizeNow(who, 2); cm > 0) add("~n~Waist - about %.0f cm", cm);
+    }
     add("~n~Conditioning - %.0f", life::cond(who));
-    const float m = fx::g_kept[fx::moodWho(who)].mood;
+    const fx::Kept& kk = fx::g_kept[fx::moodWho(who)];
+    const float m = kk.mood;
     add("~n~Mood - %s", m < 30.f ? "Low" : m < 45.f ? "Down" : m < 60.f ? "Fine" : m < 75.f ? "Good" : "Great");
+    add("~n~Sleep - %s", kk.sleep < 35.f ? "Poor" : kk.sleep < 55.f ? "Restless" : kk.sleep < 75.f ? "Fair" : "Good");
+    if (kk.strain > 20.f) add("~n~Out of Shape - %s", kk.strain < 45.f ? "A little" : kk.strain < 70.f ? "Noticeably" : "Very");
     if (life::weighs()) add("~n~Today - %.0f kcal in, %.0f used", life::g_today[who].eaten, life::g_today[who].used);
     if (g_hold) add("~n~Holding this size");
     return k > 0 && k < n;
@@ -9119,7 +9527,20 @@ void motionTick(const Ped& me, bool there, float dt) {
         jumpAt = g_now + 5.0, ++jumpLogs;
         const int ours = g_jumps.ours.exchange(0), game = g_jumps.game.exchange(0);
         const float a = g_jumps.most.exchange(0.f), b = g_jumps.gameMost.exchange(0.f);
-        logf("torso: jumped %d times by our lean (%.1f deg at most), %d times by the animation (%.1f deg); %d doubles%s", ours, a, game, b, int(g_twins.size()), g_scene ? ", in a scene" : "");
+        const int s0 = g_spineJumps[0].exchange(0), s1 = g_spineJumps[1].exchange(0), s2 = g_spineJumps[2].exchange(0);
+        logf("torso: jumped %d times by our lean (%.1f deg at most), %d times by the animation (%.1f deg); %d doubles%s; our part alone over 1.5 deg a frame: spine %d/%d/%d (%.1f deg at most)", ours, a, game, b, int(g_twins.size()), g_scene ? ", in a scene" : "", s0, s1, s2, g_spineMost.exchange(0.f));
+    }
+    static double armAt = 0;
+    static int armLogs = 0;
+    if (g_now >= armAt && armLogs < 60 && g_armJumps.n.load()) {
+        armAt = g_now + 5.0, ++armLogs;
+        static const char* kArm[10] = {"clavicle", "upper arm", "forearm", "hand", "wrist roll 1", "wrist roll 2", "wrist roll 3", "shoulder roll 1", "shoulder roll 2", "shoulder roll 3"};
+        char by[200] = "";
+        int w = 0;
+        for (int j = 0; j < 10; ++j) if (const int c = g_armJumps.bone[j].exchange(0); c && w >= 0 && w < int(sizeof by)) w += snprintf(by + w, sizeof by - w, "%s%s %d", w ? ", " : "", kArm[j], c);
+        const int fr = g_armJumps.frames.exchange(0), cf = g_armJumps.copyFrames.exchange(0);
+        logf("arms: our part jumped %d times over 2.5 deg in a frame (%.1f at most; %d of them from a frame copy; %d hand frames, %d from a copy; Hair Follows Lean %s): %s; speed %.1f m/s, gesture %d/%d, carriage %.2f",
+             g_armJumps.n.exchange(0), g_armJumps.most.exchange(0.f), g_armJumps.copies.exchange(0), fr, cf, g_leanCopies.load() ? "on" : "off", by, std::hypot(g_motion.v[0].load(), g_motion.v[1].load()), g_gesture[0].load(), g_gesture[1].load(), g_carry.load());
     }
     static double hipAt = 0;
     static int hipLogs = 0;
@@ -9433,7 +9854,7 @@ void tickBody(void*, double dt) {
     if (!g_hookTried) {
         g_hookTried = true;
         if (hookSetter()) logf("body values go in as the game writes them (setter hooked)");
-        else logf("setter hook failed: body values are put back after the game writes them");
+        else logAlways("setter hook failed: body values are put back after the game writes them");
         if (!hookRow()) logf("pause menu: game+%X isn't what 1.0.2.1 has: Body Fat stays the game's", kRowField);
         if (!hookMakeText()) logf("the page's weight: game+%X isn't what 1.0.2.1 has: the pause menu shows the game's weight", kMakeText);
     }
@@ -9575,7 +9996,7 @@ void tickBody(void*, double dt) {
     if (!g_attrTried) {
         g_attrTried = true;
         if (hookAttrThunk()) logf("fat level report hooked (game+%X)", kAttrThunk);
-        else logf("fat level report: game+%X isn't what 1.0.2.1 has: the game's level can't be held at High", kAttrThunk);
+        else logAlways("fat level report: game+%X isn't what 1.0.2.1 has: the game's level can't be held at High", kAttrThunk);
     }
     if (g_attrHooked) drainAttr();
     drainWeights();
@@ -9733,7 +10154,7 @@ void txtHold(void*, char* o, uint32_t n) {
     if (!g_hold) return (void)snprintf(o, n, "off: the body follows the weight");
     if (s < 0) return (void)snprintf(o, n, "on");
     const float kg = life::kgOf(w);
-    kg > 0 ? snprintf(o, n, "held at %s, %.1f kg", kStageName[s], kg) : snprintf(o, n, "held at %s", kStageName[s]);
+    kg > 0 ? snprintf(o, n, "held at %s, %.1f %s", kStageName[s], wtv(kg), wtu()) : snprintf(o, n, "held at %s", kStageName[s]);
 }
 void onNames(void*, int32_t v) {
     if (v && !g_namesOn && g_namesMissing) g_namesMissing = 0, g_txt.state = 0, g_dirty = true;  // turned on by hand: search again
@@ -10484,7 +10905,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.56");
+    snprintf(out->version, sizeof out->version, "0.73.78");
     return KEROSENE_OK;
 }
 
@@ -10526,7 +10947,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_info(c, page, "Held At", "The size Hold This Size keeps.", txtHold, nullptr);
     const KeroItem nm = api->add_toggle(c, page, "Stage Names In Fitness App",
                                         "The Fitness app's Body Fat line and the pause menu's show the stage (e.g. Chubby 2) instead of the game's level.", 1, onNames, nullptr);
-    const KeroItem fd = api->add_toggle(c, page, "Fitness App Details", "Under Body Fat in the Fitness app: weight, how full, conditioning, mood and today's calories. "
+    const KeroItem fd = api->add_toggle(c, page, "Fitness App Details", "Under Body Fat in the Fitness app: weight, the next stage and how far, this week's change, waist, how full, conditioning, mood, sleep, Out of Shape and today's calories. "
                                         "Needs Stage Names In Fitness App.", 1, [](void*, int32_t v) { g_fitMore = v != 0; }, nullptr);
     const KeroItem cf = api->add_toggle(c, page, "Clothes Fit",
                                         "Clothes fitted per garment (Clothes page), shoulders and arms further out as the stage grows (how much: Body Shapes). From Chubby 1 on.", 1, onFit, nullptr);
@@ -10682,10 +11103,16 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
                     "again (a scene), and her own copies of the masks are searched for instead (a few seconds). For tests. Not saved.", 1,
                     [](void*, int32_t v) { skinmask::g_rebuildOn.store(v != 0); }, nullptr);  // (0.73.39)
     api->add_action(c, tools, "Cycle Through Tips", "Every tip in turn, one each 10 seconds, to see them all as the game shows them. None is marked as seen. Press again to stop.", [](void*) { tips::g_cycleAsk = true; }, nullptr);  // (0.73.5)
-    const KeroItem fl = api->add_toggle(c, tools, "Free Look in Scenes", "Experimental. While the game plays a scene with the character (the shower at home locks the camera), the look controls are "
-                                        "let free every frame, so the mouse or right stick may turn the view. No camera is made or changed; if the scene has a camera of its own, nothing happens. "
-                                        "Each scene says in the log which camera it shows. Off: as the game has it.", 0, [](void*, int32_t v) { g_freeLook.store(v != 0); }, nullptr);  // (0.73.8)
+    const KeroItem fl = api->add_toggle(c, tools, "Free Look in Scenes", "Experimental. While the game plays a scene with the character (the shower at home locks the camera), a camera of this mod "
+                                        "takes over where the scene's was: the mouse or right stick circles her, L2 zooms in and R2 out. The move stick gives the game's camera back, "
+                                        "and so does her walking off at the end of the scene. "
+                                        "Off: as the game has it.", 0, [](void*, int32_t v) { g_freeLook.store(v != 0); }, nullptr);  // (0.73.8)
     api->item_set_saved(c, fl, 1);
+    // (0.73.66) the log's detail: on while in development
+    const KeroItem dl = api->add_toggle(c, tools, "Detailed Log", "The mod's lines in Kerosene's log about what each feature did and found, for finding what went wrong. "
+                                        "Off: only its start and what failed. Either way, your own folder shows as %USERPROFILE% in the log.", 1,
+                                        [](void*, int32_t v) { g_detailLog.store(v != 0); }, nullptr);
+    api->item_set_saved(c, dl, 1);
     api->add_action(c, tools, "Reload Settings Files", "Reads garments.ini, rooms.ini, effects.ini, foods.ini and the bodies (the folders presets and defaults) again, after a change by hand.", onReload, nullptr);
     life::makeTools(c, tools);
     menu::finish(c);
@@ -10698,7 +11125,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logf("Living Large 0.73.56 started (data: %s)", dir);
+    logAlways("Living Large 0.73.78 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 
@@ -10718,7 +11145,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         // still work. The belly shelf's thing is deleted there (shelf.inc)
         using Reg = void (*)(HMODULE, void (*)());
         if (const HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
-            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::shelfUnload(), fx::swayUnload(); });  // (0.73.56: and the food coma's sway)
+            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::shelfUnload(), fx::swayUnload(), freeLookOff("Insert"); });  // (0.73.56: and the food coma's sway)
     } else if (reason == DLL_PROCESS_DETACH && !exiting) {
         g_detaching = true;
         g_api = nullptr;

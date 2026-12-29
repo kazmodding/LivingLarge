@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-27, up to 0.73.56)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-28, up to 0.73.78)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,154 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.78 (built 2026-12-28)
+- 🔵 Sitting or lying, the arms' angles are the game's (the user: "While the character is sitting, laying on a bed, on a couch etc, I'd rather have the arm angle adjustments turned off... The arm is contorted into the leg"). Found by the body itself, as the seat effects are: seated (the thighs out of line with the torso), or the torso laid back (a bed, a couch's back). Every seat counts, not only the game's bench scenarios. Arms Out, the arms off the hips, Arms Into the Belly's elbow and the gestures stop there; they come back over half a second once she is up. The played character only. The log: "arms: sitting or lying: ..." / "arms: up again: ...".
+- 🔵 Arms Against the Chest, the rest of the arm collision study (steps 3 and 4):
+  - Each breast is an ellipsoid from Breast Upper, Front and Bottom instead of one ball: further ahead with Upper and Front Size, lower and wider with Bottom Size, higher or lower with the heights. With those rows at 0 it is the ball as before.
+  - The arm the chest is pushed off is the one of this frame: when the gun comes up (or she sits), our last frame's move of the arm no longer counts. Before, the chest felt the arm where our pose had it a frame before.
+
+## 0.73.77 (built 2026-12-28)
+- 🔵 The phone and looking at a thing in the hands leave the arms alone (the user: "the mod's arm movement changes apply to both cases, thus sometimes completely moving away from the screen"). Both go to a first-person view with the hand in front of it. As with the gun up (0.73.59): the arms, the back and the hips the game's alone while she uses the phone or the camera is within 0.45 m of her eyes, and ours back over 0.6 s from half a second after. The log: "hands: the phone: ..." / "hands: a first-person view (the camera at her eyes): ..." / "hands: the view is back".
+
+## 0.73.76 (built 2026-12-28)
+- 🔵 Fixed: Room in Clothes' rows for a dress or top worn under a gun strap, a bag or a belt (the user: "The chest sliders for the dress I am wearing do not work at all"). The strap owned the top layer (the log: "top gunstrapswoven_fr1_000 with dresssun_fr1_005"), so the layer's values were the strap's (none: the general ones), and the dress's chest bones took those. Since 0.73.47 Top or Dress passes the strap by and shows the dress, so the dress's own values were set and never reached them: what broke it. Now the real garment owns the layer under a strap too, as under a necklace (0.73.29).
+Found by comparing: the Room in Clothes bone code and its helpers are the same as in 0.73.29. The user: the sun dress was affected by the sliders days ago.
+Also a measurement. The chest sliders on the sun dress (dresssun_fr1_005). Its model (vicerpf): the bodice hangs 64 % on its own GM_U01_C_Spine4_LF and _RF, whose vertices lie at the breast (x 0.11, y -0.11, z 0.27), where the chest rows reach; the skin's bones carry 1.4 %. The 0.73.75 log: Chest Fat at 200 % moved the dress's vertices on the skin's bones by up to 57 mm and Room in Clothes moved 4 of its bones. And the close-up model (+hi, 5581 vertices) is not among the 3 levels found (997, 2444, 3939).
+- The log: "room: the chest bones of what she wears (rest place; moved): ...", each top's spine3/4/5 bones, where they are at rest and how far the rows move them.
+
+## 0.73.75 (built 2026-12-28)
+- 🔵 Limp Now and Hurt Look Now are on Tools > Mishaps and Tired Feet, after Stumble Now (they had fallen to the end of Mood).
+- 🔵 Mirror Check at Home needs a real mirror (the user: "Needs in-game interaction with mirror objects"): standing still at home facing one of the game's mirrors (a look straight ahead, about 115 mirror models from the game's file list), or right after the game's own safehouse mirror interaction (then in words only, the game moved the hands). Before, anywhere at home. The log: "mirror: in front of a mirror (model ...)", "mirror: in front of something not on the mirror list (model ...)", "mirror: the game's mirror interaction ended at a mirror".
+- 🔵 Fitness App Details: more lines (the user: "Needs more information"): the next stage and how far, this week's change, waist, last night's sleep and Out of Shape, with weight, how full, conditioning, mood and today's calories as before. Its text has room for them (it had 320 characters; too much showed nothing).
+
+## 0.73.74 (built 2026-12-28)
+The arm collisions from ModDev\arm-collision\STUDY.md, steps 1-2 and part of 3.
+- 🔵 Arms Into the Belly (Body in Motion > What Touches What, 100 %): the upper arm and the forearm each sink into the belly and the waist, front and sides, aiming too (the user: "the arm would squish into the geometry instead"). The arm stays where the game has it; only the body gives way. Before, the two were one dent between them, 3.5 cm at most, while an aiming upper arm was 8 cm and more into her side (the 0.73.71 log). Now as deep as each part is in, up to 3.5 cm at the first stages and 11 cm at Max. Above 0 it takes over the arm's dent from Arms at the Sides; 0 is as before. The log: "press: into the belly: the upper arm ... mm, the forearm ... mm (gun up/down)".
+- 🔵 Arms Against the Chest: a breast gives 4.5 cm back towards the ribs (was 2.8), so a forearm across the chest flattens it rather than passing through.
+
+## 0.73.73 (built 2026-12-28)
+Third batch of the Menu features notes, the rest of it.
+- 🔵 Shade Cools shows itself (the user: "I can't be sure if I saw this working"): in the shade at midday the heat tile says "Cooling in the shade", a line says she cools off (once in five minutes at most), and the log counts it.
+- 🔵 Heavy Gait and Limp Strength can be tried (the user: "Needs testing... didn't finish this part"): Mood > Try It > Limp Now (six seconds of the hard landing's limp, no fall, no health lost) and Hurt Look Now (fifteen seconds of the hurt walk, at least half of it).
+- 🔵 For more Panting and Effort sounds (the user: "look further into the game's audio files for more sounds to choose"): the log now records which of the game's voice lines play for her and what she was doing (out of breath, after a climb, sprinting, in a fight...). Read only. The lines have no known names; once one is heard often enough in one state, it can be tried as a sound of ours.
+
+## 0.73.72 (built 2026-12-28)
+- 🔵 Double Chin Looking Down on every level of detail of her head, not the nearest alone: the 0.73.71 log had the chin at 242 % and the user still saw nothing; the game may draw her head from a further level at the camera's distance. The log line says which level.
+
+## 0.73.71 (built 2026-12-28)
+- 🔴 Double Chin Strength did nothing you could see (the user: "I've tested it at both max and minimum, and there is no difference"). Looking down only counted from 12 deg of head tilt and was all there at 38; a head as it bends in play gave the chin 5-19 % of its shape, and the slider only doubled that. Now from 4 deg, all of it at 23, and 100 % is the whole chin shape when she looks right down (at least 60 % of it from the first stages).
+
+## 0.73.70 (built 2026-12-28)
+- 🔵 The walking-snap measurement, corrected: 0.73.69 measured our part of a bone on the bone itself, so an offset we put on its parent (the wrist rolls, the lean) counted the game's own swing as ours. Both ways are now measured and the smaller taken. The arms line also counts the hand's frames and how many came from a frame copy, and says whether Hair Follows Lean (the copies) is on. 0.73.69's walk: up to 60 deg, mostly the hand, wrist rolls and forearm, nearly all in copy frames; whether copy frames are simply most frames is what this tells.
+
+## 0.73.69 (built 2026-12-28)
+- 🔵 For the snaps the user saw while she walks ("small snaps in the animations, especially in her torso and arms"): the log now measures our own part of each arm bone and each spine bone from one frame to the next, in the bone's own space, so the animation's swing isn't counted. "arms: our part jumped..." names the bones, how far, and how many came from a frame copy, with her speed, gesture and carriage; the torso line adds "our part alone" per spine bone. In 0.73.68's log our lean never stepped more than 0.74 deg a frame and the frame copies were taken steadily; the game ran at 18-21 frames a second.
+- 🔵 Gaze: a glance down at herself every 40-90 s (sooner when full, in tight clothes or sore), about 2.5 s. Before, it only answered a low mood or a stranger, and it never acted in a day of play.
+- 🔵 Mood Shows is plainer: slumped 0.13 (was 0.075) when low, more upright 0.07 (was 0.035) when high; pace down 9 % (was 5) when low, up 5 % (was 3) when high.
+
+## 0.73.68 (built 2026-12-28)
+Second batch of the Menu features notes.
+- 🔵 The Fitness app's lines in the game's own phone card (the user: "the game sends the fitness app notification with our own information inside of it"): a new tier, the day's report and a new stage come as a card from "Fitness", through ViceHook's hudTextCard. That needs ViceHook 0.33.0 (Kerosene 0.15.0); with 0.29.2 they stay notices at the side, and the log says which. On the Screen > Fitness as Phone Cards (on).
+- 🔴 Belly Folds never showed (the user: "I couldn't see any difference"): the crease was 2.6 cm wide and the rolls about 4 cm, but the belly's skin bones are 8-12 cm apart, so no bone sat in the crease and the rest cancelled. Each is now about as wide as the bones are apart, and deeper (5 cm at full, was 3).
+- 🔵 Tired of Standing is plainer: she sinks forward further (0.13, was 0.075) and shifts from leg to leg wider (0.20, was 0.14), no longer held down by a low Waddle.
+- 🔵 Getting Up is plainer: a deeper lean (0.14, was 0.08), up to 40 % slower first steps (was 28), over 2.2 s (was 1.6), and after a second seated (was 1.5 s).
+
+## 0.73.67 (built 2026-12-28)
+First batch of the Menu features notes.
+- 🔴 Free Look in Scenes took over at a load (the user's screenshot, 2026-12-28 10:42): the load's fade began a "scene", our camera came up in it, and as ours is not the game's camera the scene never ended: over 2 minutes in which the mod held its pose changes back (her arm through her body). Now it never comes in a fade, a character switch or a scene that began with one, and only after the scene's own camera has shown for a second.
+- 🔵 Body in Motion > Double Chin Strength (new, 200 %): how far looking down pushes the chin up; 100 % was the old, subtle amount.
+- 🔵 On the Screen > Weight in Pounds (new, off): the icons, readings, notices, the journal and the mirror check in pounds. Files and the log stay in kilograms; sizes stay in centimetres.
+- 🔵 Seats, Cars and Gaps > Used to Each Car (new, on): off, every ride in a small car is as hard as the first. Tight Seats is slower: in by up to 60 % (was 45), out by up to 75 % (was 60) and 85 % while heaves are still to come; up to 5 heaves (was 4).
+
+## 0.73.66 (built 2026-12-28)
+Groundwork for 1.0.
+- 🔵 Tools > Detailed Log (on): what each feature did and found. Off: only the start and what failed (13 such lines, and the unload).
+- 🔵 The mod's log lines show the Windows user's folder as %USERPROFILE% (its long and its short C:\Users\ABCDEF~1 form), so a log can be shared.
+- 🔵 docs/GUIDE.md and README brought up to date: Belly as a Shelf gone; Free Look, Detailed Log, tall walls, leaning, the vehicle dip, aiming, Belly Type, photo mode; sharing a log; tested with Kerosene 0.14.5 and larp 1.4.0.
+
+## 0.73.65 (built 2026-12-28)
+- 🔴 Clothes with no part of their own (the romper) found the same way every time: by the models of her own worn pieces, in all of the game's look lists, and kept once found. 0.73.60 picked one look list as hers: when the game's lists were empty (paused, after a restart) the romper fell out of Room in Clothes, and once it picked another woman's list.
+
+## 0.73.64 (built 2026-12-28)
+- 🔵 Free Look in Scenes: L2 zooms in, R2 zooms out (0.6 to 5 m, as far as the trigger is pressed). While our camera shows, the two do nothing else in the game.
+- 🔴 Free Look in Scenes stayed on after the scene (the user): a scene is told mostly by the game's camera not showing, and ours kept that true. Now the move stick, or her walking off, gives the game's camera back at once.
+- 🔵 Free Look in Scenes starts at least 2 m from her (the shower's camera, 1.2 m, had the card 100 % busy with her hair and skin over the whole screen; the mod's own work stayed at 5-10 ms a tick).
+
+## 0.73.63 (built 2026-12-28)
+The refinements from the menu review.
+- 🔵 Sore Feet and Back balanced: it shows from 30 % (was 15 %), at most 12 % slower (was 28 %), and a short catch at each step instead of up to a third of the step stopped dead.
+- 🔵 Stamina and Breath never make a task impossible: no sprint while getting breath back, but not in a fight or while wanted; time underwater at least 60 % of the game's (was 10 %).
+- 🔴 Climbing and Falls: dropping off the far side of a fence or a wall she just climbed is 1.5 m safer, and no limp below 3.5 m (a 2 m fence held her to a walk: "stuck walking").
+- 🔴 Tall Walls Out of Reach never worked: the game says "vaulting" through wall climbs too, and only other climbs were measured. Now every climb is measured by height. A second go at the same wall within 30 s gets up (it costs breath), and never in a fight or while wanted. The log says how high each climb went.
+- 🔵 Belly Against Things presses much more: from 6 cm before it touches (was 3), 1.8 times what is in the way (was 1.35), up to 17 cm (was 13); wider to the sides. At counters and with Belly Reaches Walls too.
+- 🔵 Falls with Gravity: bent over, the belly hangs towards the ground (ahead and down, not only straight ahead), the lower front the most, and it swings on longer.
+- 🔵 Belly on the Lap: it rests on the thighs and drapes over them, far less pushed ahead, wider.
+- 🔵 Soft Touch and Arms at the Sides: a wider dent with a raised ring round the hand, to match how far apart the belly's skin bones are; more drag and rebound. The body is moved by bones only, so the skin can't close round a hand vertex by vertex.
+- 🔵 Arms Against the Chest keeps up: the breast moves out of an arm's way at up to 4 m/s (was 0.8), 1 cm sooner, up to 8 cm.
+- 🔵 Lean When Idle: a wall a little out of upright, uneven by up to 10 cm, or with a door frame beside her counts; the log says why when there is no lean.
+- 🔵 Still in Photo Mode: the body's clock stops after 0.12 s without an update (was 0.25), so the body moves less past the hair, which stops at once.
+- 🔵 Free Look in Scenes: our own camera now, made where the scene's camera is, circling her with the look controls and kept off walls; let go when the scene ends, when switched off, or on Insert.
+
+## 0.73.62 (built 2026-12-28)
+- ❌ **Belly as a Shelf is removed** (the user's pick of three: "Remove it"; their sheet note: "more of a hassle than anything interesting"). Its rows Belly as a Shelf, On the Belly, Shelf: Least Lean Back and Show Lean Angle and the Try It action Something on the Belly are gone; nothing comes to stand on the belly any more. A thing an earlier copy left on the belly is still cleared away at the start and on Insert.
+- 🔵 **Out of Shape moves as things happen** (the user picked "Activity as it happens" and "Rest and healthy food"; their note: "More situations covered to manage this stat"). It changed only when a game day ended. Now:
+  - Activity comes off at the time: 0.9 a minute of sprinting or climbing, half that running, about 0.3 a minute on a bike, 0.7 swimming, and walking about a tenth (0.085 a metre). Up to 10 a day, less and less as the day's share fills.
+  - A good night (60 or more of 100) takes up to 3 off at waking.
+  - Fresh things and water take 0.6 off each, 3 a day at most. Fried, sweet or fizzy things put 0.4 on each, but only past the third of the day, 2 a day at most.
+  - The size and eating more than was used still count when the day ends.
+  - Mood > Out of Shape shows today's parts so far (activity, sleep, food) and the last day's. Log lines: "mood: …'s good night: out of shape … off", "mood: <food>, out of shape …", and the day's end with both parts.
+- 🔵 **Health: hits the padding takes are felt** (the user's pick: "A felt reaction to hits"; their note: "make it more tactile, the player should know about this"). When Health (Stronger) takes part of a hit back, the belly and chest shake with it (how much: Laughs and Coughs), with a grunt if an Effort Sound is picked and a short rumble (Controller Rumble). At most once in 1.2 s. With the gun up, only the belly shakes, nothing on the shoulders (nothing of ours on the arms, back, head or hips while aiming). Log line: "health: the padding took N of the hit back: felt".
+- Checked outside the game: the menu harness gives the same as 0.73.61 apart from the version and the five shelf rows. Built with no warnings.
+
+## 0.73.61 (built 2026-12-28)
+- 🔴 **Vehicle Dip no longer fires at the trunk or the hood.** The user: "make it so the car does not dip when we open the trunk or the hood". The enter button opens them too, and there the press was the only sign the mod had (the log: "told by 32", 0.2 m to the side, 3.8 m back along the car); the game itself never said she was getting in. The press alone counted as getting in, so the car dipped. Now, with the press as the only sign, it counts only at a door (at least 0.6 m to the side and within 2 m of the middle along the car). Real entries, where the game says so as well ("told by 55", 1.1 to 1.8 m to the side), are as before. The Squeeze Through Doors look at the vehicle follows the same rule. Log line: "effects: at the vehicle's end (...), only the button: the trunk or the hood, no dip".
+- Checked outside the game: the menu harness gives the same as 0.73.60 apart from the version. Built with no warnings.
+
+## 0.73.60 (built 2026-12-27)
+- 🔴 Room in Clothes now finds clothes that hang on the body's own bones alone. The user: "The overall was not detected in the room in clothes page." Her one-piece was the compression romper `fullbodyromper_fr1_003_compression_ws00`, worn under the zip hoodie.
+  - Its model carries no garment bones at all: 91 of her body's bones (read from the game's file with vicerpf). So the game gives it no part on her skeleton (read in the running game: its drawable has none).
+  - The mod found every garment through the skeleton's parts, so it never saw the romper. Room in Clothes' For said "nothing known is worn there", Tight Clothes never moved it, and Keep Its Skin Mask couldn't name it. The mod also had no rule at all for the game's "fullbody" category (rompers, overalls, boiler suits, bodysuits).
+  - Now, when her clothes are read, the mod also reads what the game draws on her: each character's look list, kept in the game (1.0.2.1: 128 of them). Hers is the one holding her skeleton's own models; when nothing she wears has a part, the one holding the most of her worn pieces' models. Every clothing model in it with no part of its own counts like any other garment.
+  - A one-piece fills the top (Top or Dress, when the top is a jacket or nothing) and the bottoms, as a dress does. Tight Clothes moves its vertices by the Room in Clothes rows. Keep Its Skin Mask can keep its mask.
+  - Log: "clothes: drawn with no part of their own: …".
+- Undo: put 0.73.59 back. No saved value changes.
+
+## 0.73.59 (built 2026-12-27)
+- 🔴 Aiming is the game's alone. The user: sometimes she aimed, something turned her arms the wrong way, and the shot didn't go ("almost died several times"). While the gun is up, the mod changed her spine, arms and hips on top of the game's aim, and nothing checked for aiming:
+  - The back's lean (limp, waddle, rocking, posture, breath): up to 24° to the side and 29° forward. The gun turns with the spine.
+  - The turn in doorways and narrow gaps: the torso and hips turned sideways. It was meant to stay out of chases, but see "wanted" below.
+  - Arms Out, the hip's push on the arm and the wide side's push. Since 0.27.3 these were kept off by guessing from the arm's angle (that guess once pointed the gun at the ground), not by knowing she aims.
+  - The head's turn, the hips' turn and roll, the carried arm and the gestures.
+  - Now every frame the mod reads whether the gun is up: aiming with a weapon (free or locked on; the unarmed focus, L3+R3, does not count), shooting, reloading, aiming from cover, or a drive-by. While it is, all of the above is left out of her arms, back, head and hips at once, and in the clothes' copies too. It comes back over 0.6 s, from half a second after the gun goes down. Log: "gun: up …" and "gun: down …".
+- 🔴 "Wanted" never held anywhere in the mod. GET_PLAYER_WANTED_LEVEL takes the player's index; the mod gave it her ped, which names nobody, so it always read 0 (Kerosene's notes and its own code say the same). Every "not while wanted" now works: gestures, the doorway turn, the shelf, people's remarks, tips, and the rules below. Log: "wanted: N stars by the player's index; M by her ped".
+- 🔴 Fights are seen all the time. The check (the gun up, a punch, a shot, anyone near in combat with her) ran only while she was catching her breath, so every "not in a fight" missed most fights. Now it runs every 0.4 s and lasts 8 s. Log: "fight: begins …".
+- 🔵 Never stuck: being out of breath, the limp after a hard landing or heat strain holds her to a walk. In a fight or while wanted that is now a run instead (still no sprint), and no walk-hold lasts more than 6 s in one go. A mission can't be detected: this build of the game has no GET_MISSION_FLAG, so the 6 s limit is what covers missions. Log: "never stuck: a run, not a walk (…)".
+- 🔵 Sore feet build half as fast, from everything that builds them (the user: "Sore builds 1x slower"): about 1.3 km of jogging at Max instead of 640 m. A seat now takes them below the point where they show in her walk in about 4 minutes (before, it left a third of the day's worst); sleep still clears it all.
+- 🔵 Constant Hurt Look follows how she is: it shows only while she is sore, out of breath or getting too hot (all of it while winded or in a heat strain), and goes when she is fine again. Never in a fight or while wanted. Before, it was on all the time from High 1. The row keeps its name and value.
+- 🔵 Gestures and Arm Carriage are Lucia's only (neither checked who was played). The menu's gesture buttons say so while Jason is played; the mirror check's gesture is skipped for him.
+- 🔵 Gestures follow her state: a pat after a meal or when full, the top tugged down in tight clothes, a stretch with the hands to the back when sore or tired of standing, and a hand on the belly the rest of the time. Without its reason, each one is rare.
+- 🔴 Stairs: the hands no longer stay on her thighs after the stairs. When she was sore, the hand on the back came next and wasn't allowed to replace the thighs pose, so the hands stayed there for up to 12 s, standing still too.
+- Undo: put 0.73.58 back. No saved value changes.
+
+## 0.73.58 (built 2026-12-27)
+- 🔴 The same food in the second hand counts again. Seen with two apples in hand on 2026-12-27: 8 bites and 10 of the game's points each time, but only one apple counted. With one in each hand the game shows a single item, so the mod tells them apart by the points one whole item brings. Three faults broke that:
+  - The game keeps one food under several ids (the apple under three, the candy bar under four). Only one apple id knew its 5 points, and this apple came under another one. Now an id that has not learned its points takes those of the same food under another id.
+  - The learning step read how many were held after the next helping had already reset it. So two apples eaten together were learned as one apple of 10 points. It now keeps the most held over the run's own bites.
+  - Nothing learned was ever saved: food-points.ini was written by a narrow path, which fails in a folder with an accent in its name. It now uses the wide path, like every other file of the mod.
+- Undo: put 0.73.57 back. Nothing else changes, and nothing in the data folder needs to be removed.
+
+## 0.73.57 (built 2026-12-27)
+- 🔴 **Crouching: the mod no longer stands her up.** The user: "Investigate the character getting out of the crouched stance on its own. I want no workarounds". What started it, and the fix:
+  - **The cause.** The game keeps the stance in the motion component (ECS type 0x2C): +0x14 is the stance she is in, +0x18 the one asked for (0 standing, 1 crouched; watched live, read only). SET_PED_USING_ACTION_MODE (the combat stance) asks for stance 0, standing, every time it is called, on or off (game+4BDFF80 → 9C4A90 → A00F00). CLEAR_PED_TASKS and CLEAR_PED_TASKS_IMMEDIATELY ask for it too. The log shows the game also drops a crouch while a script holds the combat stance on her.
+  - **When it started: 0.69.1 (2026-12-22).** A press of the run key with a gun out switched the combat stance on, so she could run. Running had really been lost to the top-speed mark, found two days later (0.71.11), and the stance never made her run: in 0.73.55's log every press with a gun out and our stance on still walked, and one without it ran. The run key is L3, and focus is L3+R3. So in a fight with the gun out, every focus press switched the stance on and stood her up.
+  - **Why the guards never held.** 0.71.10, 0.73.25 and 0.73.53 kept the helpers away from a crouch, but they went by a guess from bent thighs and two rays down. The guess missed real crouches ("crouch 0" while crouched) and took a run for one ("low" at 5.5 m/s). 0.73.25 even kept the stance on while the guess said she was low.
+  - **Removed, with nothing in their place:** the run key's combat stance (0.69.1); the pace lifted at a run press (0.71.5; 20 of its 40 lifts in 0.73.55's log still walked); "asked to run, still walking", which put the hurt walk, the sway and the top speed back (0.71.5); the deferral of a press made while low, the crouch watch and the config-flag scan (0.73.53); the thigh-and-ray crouch guess (0.50.1-0.50.5); and the leftovers of flag 535 (0.73.5). The heavy gait still gives way to a run press: it is the game's hurt walk, which doesn't run, and it never touches the stance.
+  - **The crouch is now the game's own:** `cfit::stanceOf` reads +0x14 and +0x18 by the same path as the top-speed reader. Stance 1, stance 2 (the game's set-stance native treats the two alike) and the cover natives count as crouched. Loud Sneaking, Tight Fit Holds Back, the seams, the capsule, the desk, gestures, the belly shelf, sticky seats and Tired of Standing all use it.
+  - **While she is crouched (or a crouch is asked for), nothing of ours can stand her up:** no rest, lean or ground scenario starts, she is not turned to a wall, and her tasks are never cleared. Every such call goes through crouch.inc, which refuses it. The one combat-stance call left takes off a stance an older copy wrote in left_on.ini, and it waits until she stands.
+  - **The log** says "stance: crouched / up again", with the game's numbers, the pad, the gun, aiming, the game's combat stance and what of ours is on. If she still stands up, that line shows whether anything of ours was on. The mod now makes no stance call during play.
+  - Sitting on bare ground used to count as a crouch by the guess; now it counts as sitting, so the belly shelf and sticky seats can act there.
+  - Undo to 0.73.56 is safe: nothing new is saved. left_on.ini no longer writes gait= or stance=, and the older version reads a missing key as off.
 
 ## 0.73.56 (built 2026-12-27)
 - 🔴 **Hiccups no longer start over when the mod lets go and takes her back.** The user: "If the mod is disabled during the food coma, the hiccups keep going on forever." The mark that says she has had her hiccups for this meal was kept with the mod's movement state, which starts over each time the mod lets go of her (Enabled, the profile, a scene, a character switch). The stomach was still full, so the 75 seconds of hiccups began again every time. The mark is now kept apart for each character, and it is cleared only once the stomach goes below 85 % full, as before.

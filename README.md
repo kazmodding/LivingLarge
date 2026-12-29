@@ -6,7 +6,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.56-blue)
+![Version](https://img.shields.io/badge/version-0.73.66-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.14.5-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -158,8 +158,8 @@ The mod covers **43 of the 59** things players most often ask for in a weight mo
 ## Requirements
 
 - GTA VI, Xbox Series build **1.0.2.1**, story mode
-- [Kerosene](https://kerosene.gg) **0.10.0 or newer**, with its ViceHook
-- Tested under larp 1.4-rc.1; other layers are untested
+- [Kerosene](https://kerosene.gg) **0.10.0 or newer**, with its ViceHook (built and tested on 0.14.5; 0.15.0 not yet tested)
+- Tested under larp 1.4.0; other layers are untested
 
 ## Install
 

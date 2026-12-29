@@ -73,7 +73,66 @@ void txtWork(void*, char* o, uint32_t n) {
 
 // ---- the mirror
 double g_mirrorAt = -1e9, g_mirrorAsk = -1;
-double g_stillSince = -1;
+double g_stillSince = -1, g_mirrorSeen = -1e9;
+bool g_mirrorScene = false;
+// (0.73.75) The game's mirrors: their model names from the game's file list (vehicle mirrors, mirror balls, signs and props left out)
+const char* const kMirrors[] = {
+    "bk04_apt1b_bathroom_mirror_glass", "bk04_apt1b_player_bath_mirror", "bk04_apt1b_player_mirror", "bk04_apt1b_staff_mirror", "bk04_apt1b_toilet_mirror",
+    "bk04_apt1b_vanity_mirror", "bk04_apt1b_vanity_mirror_glass", "bk04_aptf1b_staff_mirror", "bk04_aptf1b_toilet_mirror", "bk04_aptf1b_vanity_mirror",
+    "bk04_aptf1b_vanity_mirror_glass", "dn25_rfa_1_bathroom_mirror", "ds09_apt1b_gym_mirror", "id23d_gun_1_gf_shop_floor_mirror", "int_dn02b_clb_1_mirror_01",
+    "int_hsb1b_bedroom_mirror", "int_hse_10_gfa_bth2_mirror_1", "int_hse_10_gfa_bth_mirror_1", "int_yht_2_bath_mirror", "lo_int101_mot_1_gfc_mirror",
+    "lo_int101_mot_1_gfc_mirrorframe", "mint_am_mirror_deco_01a", "mint_am_mirror_framed_01a", "mint_am_mirror_framed_03a", "mint_am_mirror_wall_01a", "mint_am_mirror_wall_01b",
+    "mint_am_mirror_wall_01c", "mint_am_mirror_wall_01d", "mint_am_mirror_wall_03a", "mint_am_mirror_wall_03b", "mint_am_mirror_wall_04a", "mint_am_mirror_wall_05a",
+    "mint_am_mirror_wall_06a", "mint_dn02b_clb1b_mirror_toilet_01a", "mint_dn20_jwl_1_mirror_01a", "mint_dn28_off1b_mirror_01a", "mint_ds23_whs_1_mirror_01a",
+    "mint_int_del_14_mirror_01a", "mint_ky40_sho_2_mirror_01a", "mint_lo_pen01_abd1b_mirror_01a", "mint_mirror_fur_01a", "mint_mirror_long_01a", "mint_mirror_shoe_01a",
+    "mint_mirror_stand_01a", "mint_mirror_stand_l_01a", "mint_mirror_stand_m_01a", "mint_mirror_stand_s_01a", "mint_mirror_vanity_01a", "mint_mirror_vanity_01b",
+    "mint_mirror_wall_02a", "mint_mirror_wall_clean_01a", "mint_mirror_wall_crack_01a", "mint_mirror_wall_cracked_m_01a", "mint_mirror_wall_l_01a", "mint_mirror_wall_l_02a",
+    "mint_mirror_wall_l_03a", "mint_mirror_wall_l_04a", "mint_mirror_wall_l_05a", "mint_mirror_wall_l_06a", "mint_mirror_wall_l_07a", "mint_mirror_wall_l_08a",
+    "mint_mirror_wall_l_09a", "mint_mirror_wall_l_10a", "mint_mirror_wall_l_11a", "mint_mirror_wall_l_12a", "mint_mirror_wall_l_13a", "mint_mirror_wall_l_14a",
+    "mint_mirror_wall_l_15a", "mint_mirror_wall_m_01a", "mint_mirror_wall_m_02a", "mint_mirror_wall_m_03a", "mint_mirror_wall_m_03b", "mint_mirror_wall_m_04a",
+    "mint_mirror_wall_m_04b", "mint_mirror_wall_m_05a", "mint_mirror_wall_m_06a", "mint_mirror_wall_m_07a", "mint_mirror_wall_m_08a", "mint_mirror_wall_m_09a",
+    "mint_mirror_wall_m_10a", "mint_mirror_wall_m_11a", "mint_mirror_wall_m_12a", "mint_mirror_wall_m_13a", "mint_mirror_wall_m_14a", "mint_mirror_wall_m_15a",
+    "mint_mirror_wall_m_16a", "mint_mirror_wall_m_16b", "mint_mirror_wall_s_01a", "mint_mirror_wall_s_02a", "mint_mirror_wall_s_03a", "mint_mirror_wall_s_04a",
+    "mint_mirror_wall_s_05a", "mint_mirror_wall_s_06a", "mint_mirror_wall_s_07a", "mint_nb15b_hot1b_mirror_gym_01a", "mint_nb24_gym2b_mirror_toilet_01a",
+    "mint_nm05_har_1_mirror_01a", "mint_nm05_har_1_mirror_02a", "mint_nm19_clb1b_mirror_backstage_01a", "mint_sn11_jwl_mirror_entrance_01a",
+    "mint_tw10_04_stp1b_dressing_mirror_01a", "mint_vi08_man1b_mirror_gym_01a", "mint_worktop_barber_mirror_03a", "nb15b_hot1b_gym_changing_f_mirror",
+    "nb15b_hot1b_gym_changing_m_mirror", "nb15b_hot1b_mirror05", "nb15b_hot1b_mirror_01c", "nm16_apt1b_bathroom_mirror", "prop_am_bedroom_mirror_01a",
+    "prop_am_table_makeup_01a_mirror", "sb05_apt1b_foyer_mirror", "sb27_mal1b_toilet_1_mirror_01", "sb27_mal1b_toilet_2_mirror_01", "sb44b_apt1b_mirrorframe",
+    "ss07_stp1_gfa_mirrors",
+};
+bool isMirror(uint64_t key) {
+    static std::set<uint64_t> all;
+    if (all.empty()) {
+        for (const char* n : kMirrors) all.insert(g_api->model_key(C(), n));
+        all.erase(0);
+    }
+    return key && all.count(key);
+}
+// What is straight ahead of the face, up to 1.6 m (a probe once a second): a mirror? Logs what it finds, mirror or not, a few times
+bool atMirror(const Ped& me) {
+    static double last = -1;
+    static bool was = false;
+    if (g_now - last < 1.0) return was;
+    last = g_now;
+    const Vector3 p = ENTITY::GET_ENTITY_COORDS(me, FALSE), f = ENTITY::GET_ENTITY_FORWARD_VECTOR(me), h = fx::vec3(p.x, p.y, p.z + 0.62f);  // (about the eyes: the entity is at the hips)
+    const Vector3 to = fx::vec3(h.x + f.x * 1.6f, h.y + f.y * 1.6f, h.z - 0.10f);
+    const int t = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(h, to, 1 | 16, me, 7);
+    alignas(16) uint64_t hit[2] = {}, end[2] = {}, n[2] = {}, ent[2] = {};
+    const uint32_t st = vh::invoke<uint32_t>(0xAEF704E212175383ull, t, hit, end, n, ent, FALSE);
+    Entity e;
+    e.a = ent[0], e.b = ent[1];
+    const uint64_t key = st == 2 && (hit[0] & 0xFF) ? fx::modelOf(e) : 0;
+    const bool now = isMirror(key);
+    static int told = 0;
+    static uint64_t lastKey = 0;
+    if (key != lastKey && told < 30) {
+        ++told;
+        if (now) logf("mirror: in front of a mirror (model %016llX)", (unsigned long long)key);
+        else if (key) logf("mirror: in front of something not on the mirror list (model %016llX)", (unsigned long long)key);
+    }
+    lastKey = key;
+    return was = now;
+}
 const char* const kMirrorGood[] = {
     "%s turns to the side and smiles: soft, round, and it suits them.", "%s gives the belly a pat in the mirror. More to love, and they know it.",
     "The new curves are growing on %s. In every sense.", "%s takes a long, pleased look from the side and stands a little taller."};
@@ -116,7 +175,7 @@ void drawMirror() {
     for (size_t i = 0; i < lines.size(); ++i)
         drawText(lines[i].c_str(), x + pad + 0.003f, y + pad + gap * float(i), size, rgba(i == 0 ? 0xF2C33D : 0xF3ECEE, 0.95f * fade), 0);
 }
-void mirrorCheck(int w, bool asked) {
+void mirrorCheck(int w, bool asked, bool hands = true) {
     fx::Kept& k = fx::g_kept[fx::moodWho(w)];
     const int mood = int(k.mood), s = stageOf(w);
     const int felt = mood + (k.att == fx::LOVES ? 10 : k.att == fx::SELF_CONSCIOUS ? -10 : 0);  // (0.67.0) Feelings About Gaining
@@ -128,12 +187,12 @@ void mirrorCheck(int w, bool asked) {
         const std::vector<Tape> had = tapesOf(w, 40);
         const Tape* then = nullptr;
         for (const Tape& t : had) { if (t.v[0] > 0) then = &t; if (then && t.ago >= 7) break; }
-        if (then) snprintf(kg, sizeof kg, ", %.1f kg (%+.1f in %d day%s)", now, now - then->v[0], then->ago, then->ago == 1 ? "" : "s");
-        else snprintf(kg, sizeof kg, ", %.1f kg", now);
+        if (then) snprintf(kg, sizeof kg, ", %.1f %s (%+.1f in %d day%s)", wtv(now), wtu(), wtv(now - then->v[0]), then->ago, then->ago == 1 ? "" : "s");
+        else snprintf(kg, sizeof kg, ", %.1f %s", wtv(now), wtu());
     }
     if (const float cm = sizeNow(w, 2); cm > 0) snprintf(waist, sizeof waist, ", waist about %.0f cm", cm);
     fx::Mood::add(k, felt >= 55 ? 3.f : felt < 40 ? -2.f : 0.5f, fx::SRC_LOOKS);
-    fx::g_pickWhat = felt >= 55 ? int(cfit::arms::UNDER) : felt < 40 ? int(cfit::arms::TUG) : int(cfit::arms::REST), fx::g_pickNow = g_now;  // (the hands: body.inc)
+    if (w == LUCIA && hands) fx::g_pickWhat = felt >= 55 ? int(cfit::arms::UNDER) : felt < 40 ? int(cfit::arms::TUG) : int(cfit::arms::REST), fx::g_pickNow = g_now;  // (the hands: body.inc; 0.73.59: Lucia's only)
     g_mirrorAt = g_now, g_mirrorDay[w] = g_day;
     acted(asked ? "Mirror Check" : "Mirror Check at Home");
     logf("mirror: %s, %s%s%s, mood %d%s", whoName(w), s < 0 ? "?" : kStageName[s], kg, waist, mood, asked ? " (asked)" : " (at home)");
@@ -151,9 +210,22 @@ void mirrorTick(int w) {  // once a second
         return;
     }
     const auto me = fx::g_run.ped;
+    // (0.73.75) At a mirror, not anywhere at home (the user: "Needs in-game interaction with mirror objects"). A look straight ahead from the
+    // face finds what is in front of them; the game's mirrors by their model names (its file list). Also after the game's own mirror
+    // interaction at a safehouse (scripted@safehouse@sfh_mirror_interaction@lucia): an anim scene that plays while they face a mirror
+    const bool facing = g_mirrorHome && fx::atHome() && me.valid() && !PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) && atMirror(me);
+    if (facing) g_mirrorSeen = g_now;
+    const bool scene = me.valid() && fx::sceneMayBe() && ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE(me, 0, Entity{});
+    if (scene && g_now - g_mirrorSeen < 4.0) g_mirrorScene = true;
+    if (!scene && g_mirrorScene) {  // the game's own look in the mirror is over: ours follows it, in words only (the game moved the hands)
+        g_mirrorScene = false;
+        static int said = 0;
+        if (said++ < 20) logf("mirror: the game's mirror interaction ended at a mirror");
+        if (g_mirrorDay[w] != g_day && g_now - g_mirrorAt > 120.0 && stageOf(w) > kVanillaMax) mirrorCheck(w, false, false);
+    }
     const bool still = me.valid() && ENTITY::GET_ENTITY_SPEED(me) < 0.1f && !PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) && !WEAPON::IS_PED_ARMED(me, 7) &&
                        !PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) && !g_scene;
-    if (!still) { g_stillSince = -1; return; }
+    if (!still || !facing) { g_stillSince = -1; return; }
     if (g_stillSince < 0) g_stillSince = g_now;
-    if (g_mirrorHome && fx::atHome() && g_mirrorDay[w] != g_day && g_now - g_stillSince > 8.0 && g_now - g_mirrorAt > 600.0 && stageOf(w) > kVanillaMax) mirrorCheck(w, false);
+    if (g_mirrorDay[w] != g_day && g_now - g_stillSince > 4.0 && g_now - g_mirrorAt > 600.0 && stageOf(w) > kVanillaMax) mirrorCheck(w, false);
 }

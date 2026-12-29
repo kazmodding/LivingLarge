@@ -209,6 +209,7 @@ void effort(int who, float seconds, float burn, float metres, float sprintS, flo
     t.played = true;
     g_effortKcal[who] += 3.f * burn;
     t.effort += seconds, t.burn += burn, t.metres += metres, t.sprint += sprintS, t.swim += swimS;
+    fx::Mood::moved(fx::g_kept[fx::moodWho(who)], seconds > 0 ? seconds : 0.085f * metres);  // (0.73.62) Out of Shape comes off as it happens; walking about a tenth (0.085 a metre)
     if (g_track && seconds > 0 && t.points < fx::g_cfg.condDayCap * fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who)) {
         const float c = cond(who);
         const float by = fx::perk::condBy(fx::moodWho(who)) * condStreakBy(who) * fx::Mood::trainBy(fx::g_kept[fx::moodWho(who)], g_now);  // (0.61.0) eating light; (0.62.0) a streak of workouts; (0.67.0) mood and sleep
@@ -283,8 +284,8 @@ void endOfDay() {
             // another save's (the user: "Jason ingested no calories, yet he gained 4kg": slot 14 loaded after days in another save, 88.8 there, 93.5 here)
             const bool known = t.kgStart > 0 && d.kg > 0;
             char was[48] = "";
-            if (known) snprintf(was, sizeof was, " (%+.1f)", d.kg - t.kgStart);
-            logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg%s, %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
+            if (known) snprintf(was, sizeof was, " (%+.1f)", wtv(d.kg - t.kgStart));
+            logf("lifestyle: %s's day %d: ate %.0f, used %.0f (effort %.0f), %.1f kg (shown: %s), %d workout(s)", whoName(w), g_day, t.eaten, t.used, 3.f * t.burn, d.kg, was, d.workouts);
             // (0.67.0) in place of the Fitness app's own gain or loss notice, which the mod now quiets (the game's step is held)
             const float by = known ? d.kg - t.kgStart : 0.f;
             const char* way = by > 0.25f ? "gaining" : by < -0.25f ? "losing" : "holding steady";
@@ -295,7 +296,7 @@ void endOfDay() {
                 fx::Mood::add(km, lift, fx::SRC_LOOKS);
                 logf("mood: %s on the scale, %+.1f kg: %+.1f (%s)", whoName(w), by, lift, att == fx::LOVES ? "loves it" : att == fx::SELF_CONSCIOUS ? "self-conscious" : "mixed");
             }
-            if (fx::on(fx::NOTICES) && w == pageWho()) newsf(news::MILESTONE | news::OWN, "Fitness: %s's day: %.0f kcal in, %.0f out (%.0f by effort). %.1f kg%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, d.kg, was, way);
+            if (fx::on(fx::NOTICES) && w == pageWho()) newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: %s's day: %.0f kcal in, %.0f out (%.0f by effort). %.1f %s%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, wtv(d.kg), wtu(), was, way);
         }
         tapeDay(w);
         fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
@@ -429,8 +430,8 @@ void txtDay(void* u, char* o, uint32_t n) {
         if (it->who != pageWho() || it->play != g_play) continue;  // (0.67.0) each character's own days, across loads (it was this slot's, often not known); (0.73.55) of this playthrough
         if (k++ != i) continue;
         if (it->kg > 0)
-            snprintf(o, n, "day %d, %s: %s, %.1f kg, ate %.0f / used %.0f kcal, %.1f km, %d workout%s, cond. %.0f, mood %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
-                     it->kg, it->eaten, it->used, it->metres / 1000.f, it->workouts, it->workouts == 1 ? "" : "s", it->cond, it->mood);
+            snprintf(o, n, "day %d, %s: %s, %.1f %s, ate %.0f / used %.0f kcal, %.1f km, %d workout%s, cond. %.0f, mood %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
+                     wtv(it->kg), wtu(), it->eaten, it->used, it->metres / 1000.f, it->workouts, it->workouts == 1 ? "" : "s", it->cond, it->mood);
         else
             snprintf(o, n, "day %d, %s: %s, %.1f km, sprint %d:%02d, burn %.0f, cond. %.0f", it->day, whoName(it->who), it->stage < 0 ? "?" : kStageName[it->stage],
                      it->metres / 1000.f, int(it->sprint) / 60, int(it->sprint) % 60, it->burn, it->cond);
@@ -469,7 +470,7 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Workouts", "Off: effort only burns; no workouts, afterburn, hunger or streaks.", 1, [](void*, int32_t v) { g_workOn = v != 0; }, nullptr));
     g_api->add_action(c, page, "Mirror Check", "A look in the mirror: the stage, the scale and the tape, the hands where the mood puts them, and what they think of it. "
                       "Stand still with empty hands.", [](void*) { g_mirrorAsk = g_now; }, nullptr);
-    saved.push_back(g_api->add_toggle(c, page, "Mirror Check at Home", "Once a game day, at home and standing still for a while, from Chubby 1: a look in the mirror by itself.", 1,
+    saved.push_back(g_api->add_toggle(c, page, "Mirror Check at Home", "Once a game day, from Chubby 1: standing still at home facing one of the game's mirrors, or after the game's own mirror interaction, a look at themselves and what they think of it.", 1,
                                       [](void*, int32_t v) { g_mirrorHome = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Build Conditioning", "Off: conditioning stays where it is.", g_track ? 1 : 0, onTrack, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Only with Calories and Weight off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));

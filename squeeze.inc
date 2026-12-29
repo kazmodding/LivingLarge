@@ -17,7 +17,9 @@ float crampedOf(const Size3& d) {
 }
 // How much a car feels the weight, 0-1: small and light ones.
 float lightOf(const Size3& d) { return !d.ok || d.w < 1.45f || d.l > 7.f ? 0.f : Mood::to01((12.f - d.w * d.l * d.h) / 5.f); }
-float usedTo(int rides) { return 0.45f * Mood::to01(float(rides) / 8.f); }
+// (0.73.67) Seats, Cars and Gaps > Used to Each Car (the user: "a setting to make it so the character never gets used to a crammed car"). Off: never.
+bool g_carsLearned = true;
+float usedTo(int rides) { return g_carsLearned ? 0.45f * Mood::to01(float(rides) / 8.f) : 0.f; }
 // All of it: 0 nothing, about 1 for Max in the smallest.
 float pinch(float cramped, float part, int rides, int pct) { return part > 0 ? std::min(1.2f, cramped * (0.30f + 0.80f * part) * (1.f - usedTo(rides)) * Mood::by(pct)) : 0.f; }
 // Percent off the top speed of a small car: the weight in it, more uphill. up: the nose's way up, 0 level - 1 straight up.
@@ -70,14 +72,15 @@ struct Squeeze {
         }
         if (n.in && n.leaves && leavesAt < 0) {
             leavesAt = n.t;
-            if (pinches && !n.danger) left = std::min(4, 1 + int(std::lround(3.f * q))), nextPush = n.t + 0.15;
+            if (pinches && !n.danger) left = std::min(5, 1 + int(std::lround(4.f * q))), nextPush = n.t + 0.15;  // (0.73.67: up to 5 heaves, was 4)
         }
         if (n.in && leavesAt >= 0 && !n.leaves && n.t - leavesAt > 4.0) leavesAt = -1, left = 0;  // (they stayed)
         wasIn = n.in;
         if (n.danger) left = 0;
         if (left > 0 && n.t >= nextPush) --left, push(n.t, q, leavesAt >= 0 ? 1.f : 0.8f), nextPush = n.t + 0.75 + 0.35 * r[0];
-        if (n.entering && pinches && !n.danger) to = 1.f - 0.45f * std::min(1.f, q);
-        if (n.in && leavesAt >= 0 && pinches && !n.danger) to = 1.f - 0.60f * std::min(1.f, q);
+        // (0.73.67) slower: in by up to 60 % (was 45), out by up to 75 % (was 60), and while a heave is still to come, slower again
+        if (n.entering && pinches && !n.danger) to = 1.f - 0.60f * std::min(1.f, q);
+        if (n.in && leavesAt >= 0 && pinches && !n.danger) to = 1.f - std::min(0.85f, (left > 0 ? 0.85f : 0.75f) * std::min(1.f, q));
         // sitting in it
         const bool sits = n.in && pinches && leavesAt < 0;
         restLess = sits ? std::min(0.9f, 1.1f * q) : 0.f, moodLoss = sits && n.t - satAt > 20.0 ? 0.030f * q : 0.f, feetBack = sits ? std::min(1.1f, 1.3f * q) : 0.f;

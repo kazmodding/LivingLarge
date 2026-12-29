@@ -20,7 +20,11 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
     const bool calm = may && speed < 0.15f;
     if (!calm) h.still = -1;
     else if (h.still < 0) h.still = g_now;
-    const bool asked = g_pickNow > 0 && g_now - g_pickNow < 6.0;
+    // (0.73.59) Gestures and Arm Carriage are Lucia's alone: neither looked at who was played, and Jason patted his belly and tugged his top
+    // down too. Asked from the menu while Jason is played: a notice. Never in a fight or while wanted either: may (the tick) has that.
+    const bool lucia = g_run.who == LUCIA;
+    if (!lucia && g_pickNow > 0) g_pickNow = -1, notifyf("Living Large: the gestures are Lucia's only");
+    const bool asked = lucia && g_pickNow > 0 && g_now - g_pickNow < 6.0;
     // (0.73.5) the phone, a weapon or something in a hand: no gesture starts, and one going stops at once and lets go fast, so the phone
     // or the weapon comes up as the game wants. Looked at four times a second; the pose says when a hand holds something (g_armHolds).
     static double busyLook = 0;
@@ -34,9 +38,9 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
         if (busy && h.what && !was && told++ < 20) logf("gesture: stopped: something in the hands, the phone or a weapon");
         was = busy;
     }
-    cfit::g_armLetGo.store(busy, std::memory_order_relaxed);
-    if (h.what && (g_now >= h.until || !calm || busy)) h.what = 0, h.next = g_now + (busy ? 10.0 : 14.0 + 26.0 * rnd01()) / std::max(0.2f, Mood::by(g_gest));
-    if (!h.what && calm && !busy && (asked || (part > 0 && g_gest > 0 && g_now - h.still > (ate < 60.f ? 1.5 : 4.0) && (g_now >= h.next || (ate < 60.f && ate > 2.f && h.sit < g_mealEnd))))) {
+    cfit::g_armLetGo.store(busy || g_gunUp || g_handsView, std::memory_order_relaxed);  // (0.73.77: the phone and a first-person view too)  // (0.73.59: the gun up at once, not at the next look)
+    if (h.what && (g_now >= h.until || !calm || busy || !lucia)) h.what = 0, h.next = g_now + (busy ? 10.0 : 14.0 + 26.0 * rnd01()) / std::max(0.2f, Mood::by(g_gest));
+    if (!h.what && calm && !busy && lucia && (asked || (part > 0 && g_gest > 0 && g_now - h.still > (ate < 60.f ? 1.5 : 4.0) && (g_now >= h.next || (ate < 60.f && ate > 2.f && h.sit < g_mealEnd))))) {
         // hands free: no weapon, phone, or thing in the hand
         static double look = 0;
         if (g_now >= look) {
@@ -44,7 +48,12 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
             const bool free = !PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) && !TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE) && !WEAPON::IS_PED_ARMED(me, 7);
             if (free || asked) {
                 const float full = life::weighs() ? life::fullness(g_run.who) : 0.f, sore = g_tired[who].sore / 100.f;
-                float by[arms::WHATS] = {0, 0.5f + part, full > 0.45f || ate < 90.f ? 1.6f : 0.15f, seated ? 0.f : 0.4f + 0.5f * part + 1.5f * g_tight, seated ? 0.f : 0.25f + 2.f * sore + 3.f * cfit::g_tiredStand.load(std::memory_order_relaxed)};
+                // (0.73.59) by how she is: a pat after a meal or when full, the top tugged down in tight clothes, the hands to the back for a
+                // stretch when sore or tired of standing, a hand on the belly the rest of the time. Without its reason each is rare.
+                const float stand = cfit::g_tiredStand.load(std::memory_order_relaxed);
+                float by[arms::WHATS] = {0, 0.35f + 0.5f * part, full > 0.45f || ate < 120.f ? 2.f + 2.f * full : 0.04f,
+                                         seated ? 0.f : g_tight > 0.25f ? 0.6f + 3.f * g_tight : 0.05f,
+                                         seated ? 0.f : sore > 0.15f || stand > 0.2f ? 0.5f + 2.5f * sore + 3.f * stand : 0.04f};
                 if (ate < 60.f && h.sit < g_mealEnd) by[arms::PAT] = 50.f, h.sit = g_now;  // after a meal, first of all
                 float sum = 0, x = 0;
                 for (float b : by) sum += b;
@@ -84,9 +93,9 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
         static bool free = false;
         static double look = 0, since = 0;
         static int now = 0, told = 0, hand = 0;  // (hand: the one on the back)
-        const bool walks = may && !h.what && speed > (now ? -1.f : 0.3f) && speed < 2.6f && part > 0 && g_gest > 0;
+        const bool walks = may && lucia && !h.what && speed > (now ? -1.f : 0.3f) && speed < 2.6f && part > 0 && g_gest > 0;
         // walking arms: nothing in the hands, not running (0.42.0). Asked twice a second, whether they gesture or not
-        const bool hangs = may && !seated && part > 0 && g_armCarry > 0;
+        const bool hangs = may && lucia && !seated && part > 0 && g_armCarry > 0;
         if (hangs && g_now >= look) look = g_now + 0.5, free = !PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me, FALSE) && !TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE) && !WEAPON::IS_PED_ARMED(me, 7);
         if (hangs && free && speed > 0.3f) actedFor("Arm Carriage", dt);  // (0.73.0)
         cfit::g_carry.store(hangs && free ? std::min(1.f, 0.25f + part) * float(g_armCarry) * 0.01f * (speed > 0.3f ? std::min(1.f, std::max(0.f, (3.6f - speed) / 1.2f)) : 0.5f) : 0.f, std::memory_order_relaxed);
@@ -94,7 +103,9 @@ void gestureTick(const Ped& me, int s, float dt, const Vector3& here, const Kept
         // sore: now and then for a while, the sorer the longer
         const float hurts = g_move.hurts, share = hurts > 0.3f ? std::min(0.85f, 0.25f + 0.6f * hurts) : 0.f;
         const int to = !walks || !free ? 0 : g_move.onStairs > 0.45f && part > 0.2f ? int(arms::THIGH) : std::fmod(g_now, 14.0) < 14.0 * share ? int(arms::HOLD) : 0;
-        if (to != now && (to == 0 || now == 0 || to == arms::THIGH) && g_now - since > 0.5) {
+        // (0.73.59: off the thighs to anything: sore, the hand on the back came next and wasn't let in, so the hands stayed on the thighs
+        // for up to 12 s after the stairs, standing still too)
+        if (to != now && (to == 0 || now == 0 || to == arms::THIGH || now == arms::THIGH) && g_now - since > 0.5) {
             now = to, since = g_now;
             if (to) hand = rnd01() < 0.5f ? 0 : 1;
             if (to) acted("Gestures");
@@ -147,6 +158,19 @@ void gazeTick(const Ped& me, float dt, const Vector3& here, const Kept& k, bool 
                 else yaw = std::max(-0.60f, std::min(0.60f, a)), down = g_seen.mean ? -0.06f : down * 0.3f;
             }
         }
+        // (0.73.68) a glance down at her own body now and then. The user: "I can't be sure if I saw this working"; the log agreed: Gaze
+        // never acted in a day of play, as it only answered a low mood (below 42) or a stranger's remark. Every 40-90 s (sooner when full,
+        // in tight clothes or sore), for about 2.5 s; never while somebody holds her look.
+        static double glanceAt = -1, glanceEnd = -1;
+        const float full = life::weighs() ? life::fullness(g_run.who) : 0.f, sore = g_tired[moodWho(g_run.who)].sore / 100.f;
+        const float why = std::min(1.f, 0.5f * full + 0.8f * std::max(0.f, g_tight - 0.2f) + 0.5f * sore);
+        if (glanceAt < 0) glanceAt = g_now + 30.0 + 40.0 * rnd01();
+        if (g_now >= glanceAt && g_now >= g_seen.until) {
+            glanceAt = g_now + (40.0 + 50.0 * rnd01()) * (1.0 - 0.5 * why), glanceEnd = g_now + 2.2 + 0.8 * rnd01();
+            static int told = 0;
+            if (told++ < 10) logf("gaze: a glance down at herself (full %.0f%%, tight %.0f%%, sore %.0f%%)", full * 100.f, g_tight * 100.f, sore * 100.f);
+        }
+        if (g_now < glanceEnd) down = std::max(down, (0.30f + 0.15f * why) * std::min(1.f, part * 1.5f));
         yaw *= std::min(1.2f, by), down *= std::min(1.5f, by);
     }
     const float g = 1.f - std::exp(-dt / 0.35f);
@@ -268,7 +292,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
     static uint64_t last = 0;
     Tight n;
     n.t = g_now, n.dt = dt, n.deb = on(MOVE) ? g_run.deb : 0.f, n.entering = entering, n.in = in;
-    n.danger = g_now < g_run.fightUntil || PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0;
+    n.danger = g_now < g_run.fightUntil || wantedNow(me) > 0;
     if (alive(v) && (in || entering)) {
         g_cabin = cabinOf(v);
         const bool bike = in && PED::IS_PED_ON_ANY_BIKE(me);
@@ -296,7 +320,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
     const float r[2] = {rnd01(), rnd01()};
     q.step(n, r);
     {   // sideways through it, belly and hips along the frame: a shiver as they come to it, one as they are out
-        const float way = n.danger || !walks ? 0.f : Mood::to01(door) * std::min(1.5f, g_doorBy / 100.f) * (speed > 2.6f ? 0.6f : 1.f);
+        const float way = n.danger || !walks || g_gunUp ? 0.f : Mood::to01(door) * std::min(1.5f, g_doorBy / 100.f) * (speed > 2.6f ? 0.6f : 1.f);
         turnTick(0.70f * way * g_door.turn, dt);
         cfit::g_doorTuck.store(std::min(1.2f, way), std::memory_order_relaxed);
         static bool in2 = false;
@@ -312,7 +336,7 @@ void squeezeTick(const Ped& me, int who, int s, float dt, const Vector3& here, c
     if (q.grunt && g_effortSound > 0) AUDIO::PLAY_PAIN(me, g_effortSound, 0.f, FALSE, FALSE);
     if (q.seam) g_mood.popAsk = true;
     if (q.moodLoss > 0) Mood::add(g_kept[i], -q.moodLoss * dt, SRC_BODY);
-    if (q.feetBack > 0) g_tired[i].sore = std::min(100.f, g_tired[i].sore + q.feetBack * 100.f / 1200.f * dt);
+    if (q.feetBack > 0) g_tired[i].sore = std::min(100.f, g_tired[i].sore + kSoreBuild * q.feetBack * 100.f / 1200.f * dt);
     if ((q.creak || q.scrape) && g_rumble > 0) PAD::SET_CONTROL_SHAKE(0, q.left > 0 || q.freed ? 220 : 120, int(90 + 140 * std::min(1.f, g_pinch)));  // (0.73.1: a heave is felt longer)
     {   // (0.73.1) a wedged heave in a tight seat, or the heave out: somebody nearby may say something
         static double remarkAt = -1e9;
@@ -361,7 +385,7 @@ void statusGather(int who, int s) {  // five times a second
     {
         const float kg = life::kgOf(who);
         Tile& t = tile(S_WEIGHT, icons::WEIGHT, partOf(s), 0, kStageName[std::max(0, std::min(kStages - 1, s))], true);
-        if (kg > 0) snprintf(t.num, sizeof t.num, "%.1f kg", kg);
+        if (kg > 0) snprintf(t.num, sizeof t.num, "%.1f %s", wtv(kg), wtu());
     }
     if (life::weighs()) {
         const float f = life::fullness(who), diet = Mood::starved(k);
@@ -403,9 +427,9 @@ void statusGather(int who, int s) {  // five times a second
         else snprintf(now[S_SEAT].name, sizeof now[S_SEAT].name, "Sweaty skin on the seat");
     }
     if (g_mood.craves(g_now)) tile(S_CRAVE, icons::CRAVE, float((g_mood.craveUntil - g_now) / 480.0), 1, ("Craving " + craving(k)).c_str(), false);
-    if (r.hot || g_now < r.strainUntil || g_show == 3) {
+    if (r.hot || r.shaded || g_now < r.strainUntil || g_show == 3) {
         const float f = r.heatLoad / std::max(1.f, g_cfg.strainAfter);
-        tile(S_HEAT, icons::HEAT, std::max(0.15f, f), g_now < r.strainUntil ? 3 : r.hot ? f > 0.5f ? 2 : 1 : 0, g_now < r.strainUntil ? "Too hot" : r.hot ? "Hot" : "Cool", false);
+        tile(S_HEAT, icons::HEAT, std::max(0.15f, f), g_now < r.strainUntil ? 3 : r.hot ? f > 0.5f ? 2 : 1 : 0, g_now < r.strainUntil ? "Too hot" : r.hot ? "Hot" : r.shaded ? "Cooling in the shade" : "Cool", false);
     }
     if (const float bad = Mood::badSleep(k, g_now), good = Mood::goodSleep(k, g_now); bad > 0.05f || good > 0.3f || g_show == 3)  // (0.67.0) last night's quality
         tile(S_SLEEP, icons::SLEEP, k.sleep / 100.f, bad > 0.5f ? 2 : bad > 0.05f ? 1 : 0, k.sleep >= 80 ? "Well rested" : k.sleep >= 60 ? "Rested" : k.sleep >= 40 ? "So-so night" : k.sleep >= 20 ? "Slept badly" : "Barely slept", false);
@@ -436,7 +460,7 @@ int iconTexture(int i) {
             if (!there) { std::ofstream f(wpath(path), std::ios::binary | std::ios::trunc); if (f) f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size())); }
         }
         id[i] = createTexture(path.c_str()), asked[i] = id[i] >= 0 || ++tries[i] >= 3;
-        if (id[i] < 0 && asked[i]) logf("status: the picture %s can't be shown: plain tiles instead", icons::kFile[i]);
+        if (id[i] < 0 && asked[i]) logAlways("status: the picture %s can't be shown: plain tiles instead", icons::kFile[i]);
     }
     return id[i];
 }
@@ -507,9 +531,11 @@ void txtMood(void*, char* o, uint32_t n) {
 void txtLong(void*, char* o, uint32_t n) {
     const Kept& k = keptNow();
     const char* word = k.strain >= 90.f ? "badly out of shape" : k.strain >= 70.f ? "out of shape" : k.strain >= 40.f ? "a bit out of shape" : "in shape";
-    if (k.lastMin < 0) return (void)snprintf(o, n, "%.0f of 100, %s. It changes when a game day ends", k.strain, word);
-    snprintf(o, n, "%.0f of 100, %s. Last day %+.0f: size %+.0f, ate more than used %+.0f, %.0f active minutes %+.0f", k.strain, word,
-             k.lastSize + k.lastFood + k.lastActive, k.lastSize, k.lastFood, k.lastMin, k.lastActive);
+    // (0.73.62) today so far: activity, sleep and food as they happened
+    const float today = k.todayJunk - k.todayActive - k.todayRest - k.todayGood;
+    if (k.lastMin < 0) return (void)snprintf(o, n, "%.0f of 100, %s. Today %+.1f (activity %+.1f, sleep %+.1f, food %+.1f)", k.strain, word, today, -k.todayActive, -k.todayRest, k.todayJunk - k.todayGood);
+    snprintf(o, n, "%.0f of 100, %s. Today %+.1f (activity %+.1f, sleep %+.1f, food %+.1f). Last day: size %+.0f, ate more than used %+.0f", k.strain, word,
+             today, -k.todayActive, -k.todayRest, k.todayJunk - k.todayGood, k.lastSize, k.lastFood);
 }
 // What it does now (mood.inc: the breath from 35 with Health Over Time, the out-of-puff spells past 0.35 of it, the mood's settling, the night)
 void txtShapeFx(void*, char* o, uint32_t n) {
@@ -699,7 +725,6 @@ void makeMood(void* c, KeroMenu main) {
         {"Tight Seats", "Small, low cars pinch: a slower way in and out with a few heaves, creaking seats, hardly any rest while sitting in one. They get used to a model after some rides. Never in a fight or a chase. 0: off.", &g_tightBy, 200},
         {"Narrow Gaps", "Between two walls closer than the body is wide they squeeze through slowly; they never get stuck. 0: off.", &g_gapBy, 200},
         {"Doorways", "Wide hips and a narrow frame: they turn sideways before it, hips and all, belly and hips brush along it, and turn back behind it. Hardly slower, never in a fight or a chase. 0: off.", &g_doorBy, 200},
-        {"Belly as a Shelf", "Sitting for a while on a bench, a chair or in a car, with empty hands: a drink, a snack or the phone comes to stand on the belly, with a sip now and then. It falls if they get up with it or crash. 100: about every two minutes. 0: off.", &g_shelf, 300},
         {"Floating in Water", "Belly, chest and hips rise and drift slowly in the water, and jumping in makes a bigger splash. 0: off.", &g_waterBy, 200},
         {"Laughs and Coughs", "The belly shakes with a laugh, a cough or a fright (a car just missing them), and a little as they speak. 0: off.", &g_laughBy, 250},
         {"Furniture Complains", "Seats creak as they sit down, more often the heavier they are, and again as they get up; a loose chair is pushed back and scrapes over the floor. "
@@ -708,8 +733,8 @@ void makeMood(void* c, KeroMenu main) {
         {"Pushing Through Crowds", "Whoever stands or walks in the way is pushed aside, and says so; a little slower for a moment. Never in a fight. 0: off.", &g_crowdBy, 200},
         {"Sticky Seats", "Hot or sweaty, after a while on a seat (sooner when soaked through): sweaty skin clings to it as they get up and peels off with a sound, and the first steps are a little slower. Not about fitting: see Tight Seats. 0: off.", &g_stickBy, 200},
         {"Small Cars Under Weight", "Small cars lose some speed under a heavy driver, more uphill. Needs Movement on. 0: off.", &g_smallCars, 200},
-        {"Gestures", "Standing still with empty hands: a hand on the belly, a pat after a meal, tugging the top down, a stretch. 100: about every half minute. 0: off.", &g_gest, 300},
-        {"Arm Carriage", "Walking with wide hips: elbows a little bent, wrists lifted, the backs of the hands to the front. 0: the game's own arms.", &g_armCarry, 200},
+        {"Gestures", "Lucia only. Standing still with empty hands, by how she is: a pat after a meal, tugging the top down in tight clothes, a stretch when sore, a hand on the belly. Never with a weapon, in a fight or while wanted. 100: about every half minute. 0: off.", &g_gest, 300},
+        {"Arm Carriage", "Lucia only. Walking with wide hips: elbows a little bent, wrists lifted, the backs of the hands to the front. 0: the game's own arms.", &g_armCarry, 200},
         {"Gaze", "They look down when low, away from mean people, and at kind ones. 0: off.", &g_gaze, 200},
         {"Motorcycles Under Weight", "Motorcycles and scooters reach less speed under a heavy rider: 15 % less at Max. Needs Bicycles on. 0: off.", &g_weak, 200},
         {"Pleasantly Full", "Comfortably full (about a third to three quarters): the mood lifts slowly and breath comes back a little faster (8 % at 100). It comes and goes over half a minute or so. "
@@ -731,6 +756,8 @@ void makeMood(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Hands Follow the Body", "Hands find the belly, hips, butt and back as they are now, whatever the size: palm, fingers and arm are laid on them.", 1, [](void*, int32_t v) { cfit::g_handsFit = v != 0; }, nullptr));
     g_api->add_info(c, page, "This Outfit", "How tight the clothes worn now are, how far the seams are strained, a button gone or a seam open, and how soaked they are.", txtOutfit, nullptr);  // (0.72.0)
     g_api->add_info(c, page, "This Vehicle", "How little room it has, and how much of that they feel now.", txtSeat, nullptr);
+    saved.push_back(g_api->add_toggle(c, page, "Used to Each Car", "After some rides in the same model they know how to get in and out: up to 45 % less of Tight Seats. Off: every ride is as hard as the first.", 1,
+                                      [](void*, int32_t v) { g_carsLearned = v != 0; }, nullptr));  // (0.73.67)
     g_api->add_info(c, page, "Usual Size", "The size the one played now is used to, and the size now (Getting Used to It).", [](void*, char* o, uint32_t n) {  // (0.73.0)
         const Kept& k = keptNow();
         const float now = life::stageNow(g_run.who);
@@ -754,12 +781,6 @@ void makeMood(void* c, KeroMenu main) {
     dial({"Figure Strength", "How much of it. 0: off.", &g_figPct, 200});
     saved.push_back(g_api->add_toggle(c, page, "Gradual Change", "From Chubby 1 on the body grows and shrinks with the scale a little at a time, also between two sizes. Off: in steps, one size to the next. "
                                       "Needs Calories and Weight.", 1, [](void*, int32_t v) { g_gradual = v != 0; }, nullptr));
-    {
-        static const char* const kOn[] = {"Anything", "Drinks", "Snacks", "The Phone"};
-        saved.push_back(g_api->add_list(c, page, "On the Belly", "What Belly as a Shelf puts there.", kOn, 4, g_shelfWhat, [](void*, int32_t v) { g_shelfWhat = std::max(0, std::min(3, v)); }, nullptr));
-    }
-    saved.push_back(g_api->add_int(c, page, "Shelf: Least Lean Back", "Belly as a Shelf only happens leaning back at least this far; sitting up, the hand takes it away. Turn on Show Lean Angle to find the number for a seat.", g_shelfLean, 0, 45, 1, "%d deg", [](void*, int32_t v) { g_shelfLean = std::max(0, std::min(45, v)); }, nullptr));
-    g_api->add_toggle(c, page, "Show Lean Angle", "For finding the right angle: how far they lean back now, at the top of the screen. Not saved.", 0, [](void*, int32_t v) { g_leanShown = v != 0; }, nullptr);
     saved.push_back(g_api->add_toggle(c, page, "Burps", "One after eating a lot; the next only after the stomach has emptied a good part and they eat a lot again. How loud: Body Sounds. Needs Calories and Weight.", 1, [](void*, int32_t v) { g_burps = v != 0; }, nullptr));
     saved.push_back(g_api->add_list(c, page, "Seats That Break", "Which seats Furniture Complains may break, outside the home. Never anything else.", kBreakable, 3, g_breaks, [](void*, int32_t v) { g_breaks = std::max(0, std::min(2, v)); }, nullptr));
     g_api->add_info(c, page, "Home", "Seats at home make no sound and never break. A home is learnt when they sleep there. Until one is known, that goes for every seat indoors.", txtHome, nullptr);
@@ -780,13 +801,14 @@ void makeMood(void* c, KeroMenu main) {
         "One hand under the belly and one over it. Close the menu and stand still with empty hands."};
     for (int i = 0; i < 5; ++i)
         g_api->add_action(c, page, kTry[i], kTryHelp[i], [](void* u) { if (tryable()) g_pickWhat = int(reinterpret_cast<intptr_t>(u)), g_pickNow = g_now; }, reinterpret_cast<void*>(intptr_t(i < 4 ? i + 1 : int(arms::UNDER))));
-    g_api->add_action(c, page, "Something on the Belly", "A drink, a snack or the phone comes to stand on the belly, as Belly as a Shelf does. Sit first with empty hands: on a bench or a chair, or in a car (at the wheel: only while it stands still).", [](void*) { if (tryable()) g_shelfNow = g_now; }, nullptr);
     static const char* const kQuakes[3] = {"Laugh", "Cough", "A Fright"};
     for (int i = 0; i < 3; ++i) g_api->add_action(c, page, kQuakes[i], "The belly shakes as it does with one; no sound. From Chubby 1, not in the water. How much: Laughs and Coughs (0: nothing).", [](void* u) { if (tryable()) g_quakeWhat = int(reinterpret_cast<intptr_t>(u)), g_quakeAsk = g_now; }, reinterpret_cast<void*>(intptr_t(i + 1)));
     g_api->add_action(c, page, "The Chair Gives Way", "Sit down first (on foot: a bench, a chair). They end up on the ground; a step and they get up.", [](void*) { if (tryable()) g_chairAsk = g_now; }, nullptr);
     g_api->add_action(c, page, "Crave Now", "A craving starts at once. Needs Cravings above 0 and Calories and Weight on, from Chubby 1, with the stomach under 70 % full.", [](void*) { if (tryable()) g_mood.craveUntil = -1, g_mood.craveNext = g_now; }, nullptr);
     g_api->add_action(c, page, "Hiccup Now", "One hiccup: the sound, the head and the jaw. How loud: Body Sounds (0: no sound).", [](void*) { hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6)); }, nullptr);
     g_api->add_action(c, page, "Pop a Button", "What a burst seam or button does to the clothes worn now; other clothes are whole again.", [](void*) { hear(RIP), gape(); }, nullptr);
+    g_api->add_action(c, page, "Limp Now", "Six seconds of the limp a hard landing gives, and the few seconds of walking after it; no fall, no health lost. Needs Heavy Gait on; how strong: Limp Strength. Close the menu and walk.", [](void*) { if (tryable()) g_limpAsk = g_now; }, nullptr);
+    g_api->add_action(c, page, "Hurt Look Now", "Fifteen seconds of the hurt walk Constant Hurt Look gives when sore, out of breath or too hot, at least half of it. Needs Heavy Gait on. Close the menu and walk.", [](void*) { if (tryable()) g_hurtLookUntil = g_now + 15.0, logf("effects: Try It: the hurt look for 15 s"); }, nullptr);
     g_api->add_action(c, page, "Stumble Now", "A missed step: the body pitches forward for a moment; they never fall. On foot, from Chubby 1. Close the menu and walk.", [](void*) { if (tryable()) g_mood.tripAt = g_now; }, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }
@@ -801,6 +823,9 @@ void makeStatus(void* c, KeroMenu main) {
     saved.push_back(g_api->add_list(c, page, "Show", "Main ones: weight, food and mood. The others come up when they matter: yellow, orange, then red.", kShow, 4, g_show, [](void*, int32_t v) { g_show = std::max(0, std::min(3, int(v))); }, nullptr));
     saved.push_back(g_api->add_list(c, page, "Names", "The words beside the pictures. On a change: for some seconds.", kNames, 3, g_names, [](void*, int32_t v) { g_names = std::max(0, std::min(2, int(v))); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Numbers", "Kilograms and percent beside the pictures.", 1, [](void*, int32_t v) { g_numbers = v != 0; }, nullptr));
+    // (0.73.67)
+    saved.push_back(g_api->add_toggle(c, page, "Weight in Pounds", "Weights the mod shows (these icons, the menu's readings, its notices and the mirror) in pounds instead of kilograms. Sizes stay in centimetres.", 0,
+                                      [](void*, int32_t v) { g_lbs.store(v != 0); }, nullptr));
     saved.push_back(g_api->add_float(c, page, "Across", "Where they start, from the left edge (share of the screen). Right of the middle the words go to the left.", g_iconX, 0.f, 0.98f, 0.002f, "%.3f", [](void*, float v) { if (std::isfinite(v)) g_iconX = std::max(0.f, std::min(0.98f, v)); }, nullptr));
     saved.push_back(g_api->add_float(c, page, "Down", "How far down the first one is (share of the screen).", g_iconY, 0.f, 0.95f, 0.005f, "%.3f", [](void*, float v) { if (std::isfinite(v)) g_iconY = std::max(0.f, std::min(0.95f, v)); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Size", "How large.", g_iconSize, 50, 250, 10, "%d%%", [](void*, int32_t v) { g_iconSize = std::max(50, std::min(250, v)); }, nullptr));
@@ -811,6 +836,8 @@ void makeStatus(void* c, KeroMenu main) {
                                    [](void*, int32_t v) { tips::g_gapMin = std::max(2, std::min(30, int(v))); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Notices in the Game's Feed", "The mod's lines show in the game's notices at the side. Off: in Kerosene's box. Menu answers always use Kerosene.", 1,
                                       [](void*, int32_t v) { news::g_feed = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Fitness as Phone Cards", "The Fitness app's lines (a new tier, the day's report, a new stage) come as the game's own phone card from the Fitness app. Needs ViceHook 0.33.0 or newer (Kerosene 0.15.0); with an older one they stay notices. Off: notices.", 1,
+                                      [](void*, int32_t v) { news::g_cards = v != 0; }, nullptr));  // (0.73.67)
     saved.push_back(g_api->add_int(c, page, "Notice Seconds", "How long a notice stays up. Tips stay 9 s.", 5, 3, 15, 1, "%d s",
                                    [](void*, int32_t v) { news::g_secs = std::max(3, std::min(15, int(v))); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Name in Colour", "\"Living Large\" in yellow at the start of each notice. Off: plain.", 1,

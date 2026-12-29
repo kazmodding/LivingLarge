@@ -3,7 +3,7 @@
 // swells around it, is dragged along a little by a rub and springs back. Both are one smooth field: skin and clothes ask it for their own place, so they go together.
 // Places and ways are the body's: to the right, ahead and up from the pelvis (metres).
 struct Press {
-    struct Dent { float at[3] = {}, out[3] = {0, 1, 0}, drag[3] = {}, to = 0, d = 0, v = 0, rise = 0, type = 0; bool held = false; } hand[6];  // (type: Belly Type, 0.73.0)  // both hands; both arms against the sides (0.46.0); two people brushed past (0.47.0)
+    struct Dent { float at[3] = {}, out[3] = {0, 1, 0}, drag[3] = {}, to = 0, d = 0, v = 0, rise = 0, type = 0; bool held = false; } hand[8];  // (type: Belly Type, 0.73.0)  // both hands; both arms against the sides (0.46.0); two people brushed past (0.47.0)
     float lap[2] = {}, lapV[2] = {}, lapTo[2] = {};  // left, right: how far the belly is lifted
     float armAt[2][2][3] = {}, armOut[2] = {}, armWay[2][3] = {}; bool armOk[2] = {};  // shoulder and elbow; the upper arm's soft part pushed off the body
     float chest[2][3] = {};                                // each breast: how far it is moved, right, ahead, up
@@ -20,7 +20,7 @@ struct Press {
     float squash = 0, squashV = 0;                         // a landing: the flesh goes on down and out, and comes back (0.51.0)
     float desk[2][3] = {}, flat2[2] = {}, deskLean = 0;     // each breast off a counter or a wall (the skeleton's space), how flat it is pressed, and how far the torso stays back for it (0.52.0)
     float hang[2] = {};                                    // the soft part of each upper arm, down from an arm that is raised (0.51.0)
-    float limb[2][3][3] = {}, limbMore[2][3][3] = {}; bool limbOk[2] = {};  // each arm's shoulder, elbow and wrist as the game has them, and how far a gesture of ours took them last frame (0.55.0)
+    float limb[2][3][3] = {}, limbMore[2][3][3] = {}, limbBy = 1.f; bool limbOk[2] = {};  // (limbBy, 0.73.78: how much of our arm pose was allowed when limbMore was taken)  // each arm's shoulder, elbow and wrist as the game has them, and how far a gesture of ours took them last frame (0.55.0)
     float onArm[2][3] = {}, onArmW[2][3] = {}, armFlat[2] = {};             // each breast off the arms: right, ahead, up; the same in the skeleton's space; how flat it is pressed
     float spill[3] = {}, spillV[3] = {}, bust[2][3] = {}, bustV[2][3] = {}, layFlat = 0, feet = 0;  // (0.60.0) where the weight falls to when the body isn't upright: the belly, each breast (right, ahead, up); layFlat: breasts lying flat
     double at = -10;
@@ -39,7 +39,7 @@ struct Press {
         o[0] = 0.35f * w * std::min(1.f, std::max(-1.f, p[0] / 0.13f)), o[1] = 0.30f * w * std::min(1.f, std::max(-1.f, p[1] / 0.13f)), o[2] = -0.90f * w * far2;
     }
     static float ease(float x, float lo, float hi) { x = std::min(1.f, std::max(0.f, (x - lo) / (hi - lo))); return x * x * (3.f - 2.f * x); }
-    bool any() const { return std::fabs(hand[0].d) + std::fabs(hand[1].d) + std::fabs(hand[2].d) + std::fabs(hand[3].d) + std::fabs(hand[4].d) + std::fabs(hand[5].d) + flat[0].w + flat[1].w + flat[2].w + flat[3].w + settle + fold + wall[0] + wall[1] + wall[2] + std::fabs(lap[0]) + std::fabs(lap[1]) + std::fabs(squash) + std::fabs(spill[0]) + std::fabs(spill[1]) + std::fabs(spill[2]) > 0.0002f; }
+    bool any() const { return std::fabs(hand[0].d) + std::fabs(hand[1].d) + std::fabs(hand[2].d) + std::fabs(hand[3].d) + std::fabs(hand[4].d) + std::fabs(hand[5].d) + std::fabs(hand[6].d) + std::fabs(hand[7].d) + flat[0].w + flat[1].w + flat[2].w + flat[3].w + settle + fold + wall[0] + wall[1] + wall[2] + std::fabs(lap[0]) + std::fabs(lap[1]) + std::fabs(squash) + std::fabs(spill[0]) + std::fabs(spill[1]) + std::fabs(spill[2]) > 0.0002f; }
     // Gravity (0.60.0). U: the world's way up, as the body sees it. The shape is made for somebody upright, so what counts is by how much "down" has turned.
     // Slow and soft, so that it swings over as they roll, and lies there after. part: how far along the stages, much: the slider's
     // onFeet (0.61.0): walking and running only the springs move the flesh, however far the torso leans into it (40 degrees in a sprint): from there to 65 it begins
@@ -58,8 +58,13 @@ struct Press {
             if (l > most) for (int a = 0; a < 3; ++a) x[a] *= most / l, v[a] *= 0.8f;
             if (l < 0.0001f && turned <= 0) for (int a = 0; a < 3; ++a) x[a] = v[a] = 0;
         };
-        const float far_ = byType(type, 0.60f, 1.25f), to[3] = {0.075f * far_ * turned * d[0], (d[1] < 0 ? 0.050f : 0.070f) * far_ * turned * d[1], 0.030f * far_ * turned * d[2]};
-        spring(spill, spillV, to, 1.5f * byType(type, 1.27f, 0.80f), 0.30f, 0.12f);
+        // (0.73.63) Bent over, the belly hangs: towards the ground, not only straight ahead of the body (the user: "pulls straight forward from
+        // the body, with no vertical or horizontal movement"). Its way along the body (d[2]) was up towards the chest (what bending took off
+        // the standing sag); now it is the ground's: down towards the legs as much as the body is bent, so it droops ahead and down. Less
+        // damped, so it swings on after the body has stopped, and it may go 15 cm (was 12).
+        const float bent = std::min(1.f, std::max(0.f, d[1])), down2 = -std::max(0.f, U[2]) * bent;
+        const float far_ = byType(type, 0.60f, 1.25f), to[3] = {0.075f * far_ * turned * d[0], (d[1] < 0 ? 0.050f : 0.080f) * far_ * turned * d[1], far_ * turned * (d[1] > 0 ? 0.060f * down2 : 0.030f * d[2])};
+        spring(spill, spillV, to, 1.4f * byType(type, 1.27f, 0.80f), 0.20f, 0.15f);
         for (int i = 0; i < 2; ++i) {  // on the back each breast goes to its own side; on the side both go the same way
             const float side = i ? 1.f : -1.f, b[3] = {(0.042f * d[0] + 0.036f * side * onBack) * turned, (d[1] < 0 ? 0.026f : 0.040f) * turned * d[1], 0.024f * turned * d[2]};
             spring(bust[i], bustV[i], b, i ? 1.9f : 1.8f, 0.28f, 0.075f);
@@ -71,7 +76,9 @@ struct Press {
     void onSpill(const float* p, float* o) const {
         o[0] = o[1] = o[2] = 0;
         if (std::fabs(spill[0]) + std::fabs(spill[1]) + std::fabs(spill[2]) < 0.0002f) return;
-        const float w = ease(p[1], -0.06f, 0.09f) * ease(p[2], -0.22f, -0.04f) * (1.f - ease(p[2], 0.16f, 0.32f)), in = std::max(0.f, -spill[1]);
+        // (0.73.63) It hangs from under the ribs: the lower front moves the most, the top of the belly a little (was all of it alike)
+        const float hang = (0.55f + 0.45f * (1.f - ease(p[2], -0.04f, 0.16f))) * (0.65f + 0.35f * ease(p[1], 0.04f, 0.22f));
+        const float w = hang * ease(p[1], -0.06f, 0.09f) * ease(p[2], -0.22f, -0.04f) * (1.f - ease(p[2], 0.16f, 0.32f)), in = std::max(0.f, -spill[1]);
         o[0] = w * (spill[0] + 0.55f * in * std::min(1.f, std::max(-1.f, p[0] / 0.13f)));
         o[1] = w * (spill[1] > 0 ? spill[1] : spill[1] * ease(p[1], 0.04f, 0.26f));
         o[2] = w * spill[2];
@@ -83,7 +90,8 @@ struct Press {
         else if (dt > 0) {
             const float g = 1.f - std::exp(-dt / 0.05f), k = 1.f - std::exp(-dt / 0.12f);
             for (int a = 0; a < 3; ++a) {
-                const float go = (p[a] - h.at[a]) * g, far_ = i < 2 ? 0.035f : 0.012f, want = std::min(far_, std::max(-far_, (i < 2 ? 0.30f : 0.07f) * go / dt));
+                // (0.73.63) More momentum: the flesh is dragged further along with a moving hand (3.5 cm, 0.30 before) and lags after it
+                const float go = (p[a] - h.at[a]) * g, far_ = i < 2 ? 0.050f : 0.016f, want = std::min(far_, std::max(-far_, (i < 2 ? 0.45f : 0.10f) * go / dt));
                 h.at[a] += go, h.out[a] += (out[a] - h.out[a]) * g, h.drag[a] += (want - h.drag[a]) * k;
             }
         }
@@ -94,9 +102,10 @@ struct Press {
         if (!(dt > 0)) return;
         const int n = std::max(1, int(std::ceil(dt * 240.f)));
         const float s = dt / n, oh = 6.2831853f * 2.6f, ol = 6.2831853f * 1.9f;
-        for (int i = 0; i < n; ++i) for (int k = 0; k < 6; ++k) {
+        for (int i = 0; i < n; ++i) for (int k = 0; k < 8; ++k) {  // (0.73.74: 6, 7 the forearms)
             Dent& h = hand[k];
-            const float o = k < 2 && h.type != 0 ? oh * byType(h.type, 1.30f, 0.77f) : oh, z = k < 2 ? 0.50f * byType(h.type, 1.40f, 0.70f) : 0.75f;  // (0.73.0: Belly Type)
+            // (0.73.63) a hand's dent: less damped (0.50 before), so it rebounds and jiggles when the hand lets go or pats
+            const float o = k < 2 && h.type != 0 ? oh * byType(h.type, 1.30f, 0.77f) : oh, z = k < 2 ? 0.34f * byType(h.type, 1.40f, 0.70f) : 0.60f;  // (0.73.0: Belly Type)
             h.v += (-o * o * (h.d - h.to) - 2.f * z * o * h.v) * s, h.d += h.v * s;
             if (k < 2) lapV[k] += (-ol * ol * (lap[k] - lapTo[k]) - 2.f * 0.38f * ol * lapV[k]) * s, lap[k] += lapV[k] * s;
         }
@@ -108,7 +117,8 @@ struct Press {
             if (std::fabs(squash) < 0.0002f && std::fabs(squashV) < 0.002f) squash = squashV = 0;
             if (!std::isfinite(squash + squashV)) squash = squashV = 0;
         }
-        for (int k = 2; k < 6; ++k) if (!hand[k].held) for (float& q : hand[k].drag) q *= std::exp(-dt / 0.12f);
+        for (int k = 6; k < 8; ++k) if (!std::isfinite(hand[k].d + hand[k].v + hand[k].at[0] + hand[k].drag[0])) hand[k] = Dent{};
+        for (int k = 2; k < 8; ++k) if (!hand[k].held) for (float& q : hand[k].drag) q *= std::exp(-dt / 0.12f);
         for (int k = 0; k < 2; ++k) {
             if (lap[k] < -0.012f) lap[k] = -0.012f, lapV[k] = std::max(0.f, lapV[k]);
             if (lap[k] > 0.12f) lap[k] = 0.12f, lapV[k] = std::min(0.f, lapV[k]);
@@ -120,13 +130,19 @@ struct Press {
     void onLap(const float* p, float* o) const {
         const float right = ease(p[0], -0.10f, 0.10f), lift = lap[0] * (1.f - right) + lap[1] * right;
         const float low = 1.f - 0.88f * ease(p[2], -0.04f, 0.19f), front = ease(p[1], 0.f, 0.09f), mid = std::exp(-std::pow((p[2] - 0.03f) / 0.09f, 2.f));
-        o[0] = 0.22f * lift * low * front * std::min(1.f, std::max(-1.f, p[0] / 0.14f)), o[1] = 0.35f * lift * front * mid, o[2] = lift * low * front;
+        // (0.73.63) It rests on the thighs and drapes over them, instead of being pushed ahead (the user: Belly on the Lap pulled it straight
+        // forward): far less ahead (0.35 before), wider to the sides, and what lies beyond the thighs' front hangs down over them
+        const float over = ease(p[1], 0.10f, 0.24f) * (1.f - ease(p[2], 0.02f, 0.14f));
+        o[0] = 0.34f * lift * low * front * std::min(1.f, std::max(-1.f, p[0] / 0.14f)), o[1] = 0.10f * lift * front * mid, o[2] = lift * low * front * (1.f - 0.55f * over) - 0.35f * lift * over;
     }
     void underHands(const float* p, float* o) const {
         o[0] = o[1] = o[2] = 0;
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 8; ++i) {
             const Dent& h = hand[i];
-            const float wide = i < 2 ? 0.062f : 0.085f, ring = i < 2 ? 0.105f : 0.12f, swell = i < 2 ? 0.50f * byType(h.type, 0.60f, 1.30f) : 0.28f;  // (0.73.0: Belly Type)  // (a palm: narrow and deep, the fat comes up round it; 0.47.0)
+            // (0.73.63) The body has a skin bone every 8-12 cm on the belly, so a 6 cm palm moved one bone, and all the skin on it with it: the
+            // whole belly wobbled away. As wide as the bones lie, the ones under the hand go in and the ring round it comes up (it was a few
+            // per cent of a hand there): the nearest the bones can come to the skin closing round the hand
+            const float wide = i < 2 ? 0.080f : 0.095f, ring = i < 2 ? 0.135f : 0.14f, swell = i < 2 ? 0.75f * byType(h.type, 0.60f, 1.30f) : 0.40f;  // (0.73.0: Belly Type)  // (a palm: narrow and deep, the fat comes up round it; 0.47.0)
             if (std::fabs(h.d) < 0.0001f) continue;
             const float v[3] = {p[0] - h.at[0], p[1] - h.at[1], p[2] - h.at[2]}, in = v[0] * h.out[0] + v[1] * h.out[1] + v[2] * h.out[2];
             const float t2 = std::max(0.f, v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - in * in), near2 = ease(in, -0.20f, -0.06f);
@@ -140,6 +156,31 @@ struct Press {
     static float body(const arms::Surface& s, float a, float h) {
         const float d = s.out(a, h), t = ease(h, 0.115f, 0.24f), ribs = 0.115f + 0.035f * std::fabs(std::sin(a));
         return d * (1.f - t) + std::min(d, ribs) * t;
+    }
+    // (0.73.74) One part of an arm (A to B) against the body all round, front included: where and how deep it is in, the way out. The user:
+    // "If the character aims, their arm sometimes clip into the geometry... the arm would squish into the geometry instead". The arm stays
+    // where the game has it (aiming is the game's); the body under it gives way. r0, r1: how thick it is at each end. False: it doesn't touch
+    static bool segment(const arms::Surface& s, const float A[3], const float B[3], float r0, float r1, float t0, float* at, float* out, float* deep) {
+        float all = 0, most = 0, w[3] = {};
+        for (int a = 0; a < 3; ++a) at[a] = 0;
+        for (int i = 0; i < 5; ++i) {
+            const float t = t0 + (1.f - t0) * float(i) / 4.f, r = r0 + (r1 - r0) * t;
+            float q[3];
+            for (int a = 0; a < 3; ++a) q[a] = A[a] + (B[a] - A[a]) * t;
+            if (q[2] > 0.30f || q[2] < -0.20f) continue;
+            const float an = std::atan2(q[0], q[1]), d = std::sqrt(q[0] * q[0] + q[1] * q[1]), b = body(s, an, q[2]);
+            const float in = std::min(0.16f, std::max(0.f, b + r - d)) * ease(q[2], -0.20f, -0.10f) * (1.f - ease(q[2], 0.20f, 0.30f));
+            if (in <= 0) continue;
+            most = std::max(most, in), all += in * in;
+            at[0] += in * in * b * std::sin(an), at[1] += in * in * b * std::cos(an), at[2] += in * in * q[2];
+            w[0] += in * in * std::sin(an), w[1] += in * in * std::cos(an);
+        }
+        if (!(all > 0)) return false;
+        for (int a = 0; a < 3; ++a) at[a] /= all;
+        const float l = std::sqrt(w[0] * w[0] + w[1] * w[1]);
+        if (!(l > 1e-6f)) return false;
+        out[0] = w[0] / l, out[1] = w[1] / l, out[2] = 0, *deep = most;
+        return true;
     }
     // An arm along the body: its points pressed into the side. Finds where and how deep; pen: how deep the upper arm alone. False: it doesn't touch
     static bool arm(const arms::Surface& s, const float S[3], const float E[3], const float W[3], float fat, float* at, float* out, float* deep, float* upper) {
@@ -235,22 +276,35 @@ struct Press {
         return all;
     }
     // Off both arms, eased. c: right, ahead, up from the pelvis; much: the slider
-    void arms2(int i, const float* c, float r, float fat, float much, float dt) {
-        float to[3] = {}, deep = 0;
+    // (0.73.78) rad: the breast's own size along right, ahead and up (an ellipsoid from Breast Upper, Front and Bottom; nullptr: the ball r).
+    // The arms are taken into the space where it is the ball r, pushed off there, and the push brought back. more: how much of last frame's
+    // gesture (limbMore) is still so this frame: the gun up, or her sitting, takes ours off the arm at once, and the chest knew it a frame late.
+    void arms2(int i, const float* c, float r, float fat, float much, float dt, const float* rad = nullptr, float more = 1.f) {
+        float to[3] = {}, deep = 0, sc[3] = {1.f, 1.f, 1.f};
+        if (rad) for (int a = 0; a < 3; ++a) sc[a] = std::isfinite(rad[a]) ? std::min(1.6f, std::max(0.5f, r / std::max(0.02f, rad[a]))) : 1.f;
+        if (!std::isfinite(more)) more = 1.f;
+        more = std::min(1.f, std::max(0.f, more));
         if (much > 0 && std::isfinite(c[0] + c[1] + c[2])) for (int k = 0; k < 2; ++k) if (limbOk[k]) {
             float J[3][3];
-            for (int j = 0; j < 3; ++j) for (int a = 0; a < 3; ++a) J[j][a] = limb[k][j][a] + limbMore[k][j][a];
-            deep = std::max(deep, offLimb(J, c, r, fat, k == i, to));
+            const float cs[3] = {c[0] * sc[0], c[1] * sc[1], c[2] * sc[2]};
+            for (int j = 0; j < 3; ++j) for (int a = 0; a < 3; ++a) J[j][a] = (limb[k][j][a] + more * limbMore[k][j][a]) * sc[a];
+            // (0.73.63) 1 cm further out than the breast itself, so a fast arm meets it a frame earlier
+            deep = std::max(deep, offLimb(J, cs, r + 0.010f, fat, k == i, to));
         }
+        for (int a = 0; a < 3; ++a) to[a] /= sc[a];
         const float lean2 = std::min(1.f, much), l = std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
-        if (l > 1e-5f) { const float s = 0.065f * std::tanh(l * much / 0.065f) / l; for (float& q : to) q *= s; }
-        if (to[1] < 0) to[1] = -0.028f * std::tanh(-to[1] / 0.028f);  // (the ribs are behind it: there it is pressed flat instead)
-        const float flatTo = ease(deep, 0.015f, 0.075f) * lean2, g = 1.f - std::exp(-dt / 0.06f);
+        if (l > 1e-5f) { const float s = 0.080f * std::tanh(l * much / 0.080f) / l; for (float& q : to) q *= s; }  // (0.73.63: up to 8 cm, was 6.5)
+        if (to[1] < 0) to[1] = -0.045f * std::tanh(-to[1] / 0.045f);  // (the ribs are behind it: there it is pressed flat instead; 0.73.74: 4.5 cm back, was 2.8, so a forearm across the chest flattens it rather than passing through)
+        // (0.73.63) It kept up with an arm at 0.8 m/s only, eased over 60 ms (the user: "the physics can't keep up with the animation and the
+        // arm clips through"): the game's arms move at 2-4 m/s. Now 4 m/s out of the way, eased over 25 ms; coming back stays slow and soft.
+        const float flatTo = ease(deep, 0.015f, 0.075f) * lean2;
         for (int a = 0; a < 3; ++a) {
-            onArm[i][a] += std::min(0.8f * dt, std::max(-0.8f * dt, (to[a] - onArm[i][a]) * g));
+            const bool away = std::fabs(to[a]) > std::fabs(onArm[i][a]);
+            const float gg = 1.f - std::exp(-dt / (away ? 0.025f : 0.06f)), most = (away ? 4.0f : 0.8f) * dt;
+            onArm[i][a] += std::min(most, std::max(-most, (to[a] - onArm[i][a]) * gg));
             if (!std::isfinite(onArm[i][a])) onArm[i][a] = 0;
         }
-        armFlat[i] += (flatTo - armFlat[i]) * g;
+        armFlat[i] += (flatTo - armFlat[i]) * (1.f - std::exp(-dt / 0.035f));
         if (!std::isfinite(armFlat[i]) || armFlat[i] < 0.001f) armFlat[i] = 0;
     }
     // The thighs: apart: how far their middles are from each other now. Passing each other they press each other out; what is always so shows only a little
@@ -264,7 +318,9 @@ struct Press {
     }
     // Something straight ahead: gap: how far it is, at the three heights (kWallUp)
     static constexpr float kWallUp[3] = {-0.05f, 0.05f, 0.15f};
-    void ahead(const arms::Surface& s, const float* gap, float much, float dt, float gain = 1.35f, float margin = 0.030f, float most = 0.13f) {
+    // (0.73.63) Pressed much more (the user: it was "too forgiving"): it starts 6 cm before the belly gets there (was 3 cm: the game keeps
+    // the body off walls, so the belly seldom reached), gives way 1.8 times what is in the way (was 1.35), and as far as 17 cm (was 13 cm)
+    void ahead(const arms::Surface& s, const float* gap, float much, float dt, float gain = 1.8f, float margin = 0.060f, float most = 0.17f) {
         const float g = 1.f - std::exp(-dt / 0.14f);
         wallReach += (std::max(0.12f, s.out(0.f, 0.02f)) - wallReach) * g;
         // The game keeps the body itself off walls, so that only a belly further out than the rest gets there: clothes count, and what touches gives way well (0.47.0)
@@ -282,7 +338,7 @@ struct Press {
         o[0] = o[1] = o[2] = 0;
         if (w < 0.0002f) return;
         const float low = ease(p[2], -0.20f, -0.06f), in = (over(p[1] - reach + w) - over(p[1] - reach)) * low, g = w * low * ease(p[1], -0.02f, 0.6f * reach);  // flat where it touches; what is pressed away goes to the sides, up and down
-        o[0] = 0.70f * g * std::min(1.f, std::max(-1.f, p[0] / 0.12f)), o[1] = -in, o[2] = 0.35f * g * std::min(1.f, std::max(-1.f, (p[2] - 0.03f) / 0.07f));
+        o[0] = 0.85f * g * std::min(1.f, std::max(-1.f, p[0] / 0.12f)), o[1] = -in, o[2] = 0.45f * g * std::min(1.f, std::max(-1.f, (p[2] - 0.03f) / 0.07f));  // (0.73.63: wider, 0.70 and 0.35)
     }
     // reach, gap: how far the body goes that way, how far the thing is; most: the furthest it presses in
     void lean(int i, const float* n, float reach, float gap, float much, float most, float dt) {
@@ -315,8 +371,11 @@ struct Press {
         o[0] = o[1] = o[2] = 0;
         if (fold < 0.0002f) return;
         auto hill = [&](float at, float wide) { const float x = (p[2] - at) / wide; return std::exp(-0.5f * x * x); };
-        const float f = fold * ease(p[1], 0.f, 0.09f), up = hill(0.145f, 0.035f), low = hill(0.015f, 0.045f);
-        o[1] = f * (0.55f * up + 0.60f * low - hill(0.083f, 0.026f)), o[2] = f * (0.30f * low - 0.35f * up);
+        // (0.73.68) The user: "I couldn't see any difference." The crease was 2.6 cm wide (one sigma) and the rolls 3.5-4.5 cm, but the
+        // belly's skin bones are 8-12 cm apart: no bone sat in the crease, and the rolls' pull and the crease's push cancelled on the bones
+        // between. Now each is about as wide as the bones are apart, so the bones on the crease go in and those above and below come out.
+        const float f = fold * ease(p[1], 0.f, 0.09f), up = hill(0.175f, 0.055f), low = hill(-0.005f, 0.06f);
+        o[1] = f * (0.65f * up + 0.70f * low - hill(0.085f, 0.05f)), o[2] = f * (0.35f * low - 0.40f * up);
     }
     // Where something round (r) can stand on the belly (0.48.0; any belly that shows, 0.49.2). U: the world's way up as the body sees it, H: level ahead; in: how far something ahead (the
     // wheel) has pressed it in. out: how far ahead of the pelvis and how high, level; slope: how much the belly falls off to the front there (steep: a hand has to hold it). False: no belly to speak of

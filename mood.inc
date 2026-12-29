@@ -22,6 +22,8 @@ int g_att[2] = {MIXED, MIXED};  // Feelings About Gaining, Jason and Lucia (mood
 struct Kept {  // (kept in mood.ini, per character)
     float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false;  // (strain: shown as Out of Shape since 0.73.50)
     float lastSize = 0, lastFood = 0, lastActive = 0, lastMin = -1;  // (0.73.50) the last day's parts of Out of Shape (lastMin < 0: no day over yet)
+    float todayActive = 0, todayRest = 0, todayGood = 0, todayJunk = 0; int todayJunks = 0;  // (0.73.62) what today took off or put on as it happened
+    float lastCare = 0;             // (0.73.62) the last day's sleep and food part (healthy off, junk on)
     float sleep = 65;               // (0.67.0) last night's quality
     double wokeAt = -1e9;           // when (g_now), not kept: after a load the night is half worn off
     float pull[SRCS] = {};          // what moved the mood lately, fading over a quarter of an hour; not kept
@@ -132,11 +134,36 @@ struct Mood {
     // A day over: what was eaten and used (kilocalories), the effort in minutes, the stage's share of Max; two dice, 0-1.
     // (0.73.50) Out of Shape (it was "strain", a word Seams straining uses too; the user: "This strain moodlet is not very informative"): the same
     // sum as before, its parts kept for the Mood page: the size, eating more than was used, the activity.
+    // (0.73.62) The activity no longer waits for the day's end: it comes off as it happens (moved), and so do a good night (restedWell) and fresh
+    // food or water (ateKind); fried, sweet and fizzy things put a little on, only past the third of a day. The user: "More situations covered to
+    // manage this stat" (Activity as it happens, Rest and healthy food). The size and eating more than was used stay the day's end's.
     static void dayOver(Kept& k, float eaten, float used, float minutes, float part, float r0, float r1) {
         k.day = (r0 + r1 - 1.f) * 12.f;
         const float over = used > 0 ? (eaten - used) / used : 0.f;
-        k.lastSize = part > 0 ? 1.f + 4.f * part : -5.f, k.lastFood = 3.f * to01(over), k.lastActive = -std::min(9.f, 0.9f * minutes), k.lastMin = minutes;
-        k.strain = std::min(100.f, std::max(0.f, k.strain + k.lastSize + k.lastFood + k.lastActive));
+        k.lastSize = part > 0 ? 1.f + 4.f * part : -5.f, k.lastFood = 3.f * to01(over), k.lastActive = -k.todayActive, k.lastMin = minutes;
+        k.lastCare = k.todayJunk - k.todayRest - k.todayGood;
+        k.strain = std::min(100.f, std::max(0.f, k.strain + k.lastSize + k.lastFood));
+        k.todayActive = k.todayRest = k.todayGood = k.todayJunk = 0, k.todayJunks = 0;
+    }
+    // Active seconds (a sprint or a climb whole, running half, walking about a tenth): 0.9 a minute, less as the day's 10 fill up
+    static void moved(Kept& k, float secs) {
+        if (!(secs > 0) || !std::isfinite(secs)) return;
+        const float take = std::min(k.strain, 0.015f * secs * std::max(0.f, 1.f - k.todayActive / 10.f));
+        k.todayActive += 0.015f * secs * std::max(0.f, 1.f - k.todayActive / 10.f), k.strain -= std::max(0.f, take);
+    }
+    // A night of 60 or more of 100: up to 3 off at waking (100 of 100)
+    static float restedWell(Kept& k, float q) {
+        const float take = q >= 60.f ? std::min(3.f, (q - 55.f) / 15.f) : 0.f;
+        k.todayRest += take, k.strain = std::max(0.f, k.strain - take);
+        return take;
+    }
+    // Fresh food or water: 0.6 off each, 3 a day at most; fried, sweet or fizzy past the third of the day: 0.4 on each, 2 a day at most
+    static float ateKind(Kept& k, bool good, bool junk) {
+        float d = 0;
+        if (good) d = -std::max(0.f, std::min(0.6f, 3.f - k.todayGood)), k.todayGood -= d;
+        else if (junk && ++k.todayJunks > 3) d = std::max(0.f, std::min(0.4f, 2.f - k.todayJunk)), k.todayJunk += d;
+        k.strain = std::min(100.f, std::max(0.f, k.strain + d));
+        return d;
     }
     // Calories used over some time: more used than eaten adds up.
     // (0.73.1) Only an empty stomach runs a deficit up; with food in it, what is used is paid back twice as fast. Before, only what the mood saw eaten
@@ -208,11 +235,12 @@ struct Mood {
         // what it does to them
         const float m = (k.mood - 50.f) / 50.f * by(g_moodBy), low = to01(-m), high = to01(m), content = n.t < contentUntil ? 1.f : 0.f;
         const bool walks = n.foot && !n.special;
-        const float leanTo = !walks ? 0.f : n.part > 0 ? (0.075f * low - 0.035f * high) * (0.5f + 0.5f * size) - 0.02f * content * size + 0.20f * trip : 0.f;
+        // (0.73.68) plainer (the user: "it is there, but I don't really see it working"; the log: acting all the time): slumped 0.13 (was 0.075), upright 0.07 (was 0.035)
+        const float leanTo = !walks ? 0.f : n.part > 0 ? (0.13f * low - 0.07f * high) * (0.5f + 0.5f * size) - 0.02f * content * size + 0.20f * trip : 0.f;
         ahead += (leanTo - ahead) * (1.f - std::exp(-dt / (trip > 0 ? 0.10f : 0.9f)));
         const float on = std::min(1.f, n.deb), snug = n.tight * std::min(1.f, g_snug / 100.f);
         const float morning = n.hour >= 5 && n.hour < 12 ? 1.f : 0.f;  // (0.67.0) a bad night shows most before noon
-        rate = std::max(0.6f, (1.f - (0.05f * low + 0.05f * diet + 0.03f * hungry + 0.05f * bad * (0.4f + 0.6f * morning)) * on + 0.03f * high * on) * (1.f - 0.35f * trip));
+        rate = std::max(0.6f, (1.f - (0.09f * low + 0.05f * diet + 0.03f * hungry + 0.05f * bad * (0.4f + 0.6f * morning)) * on + 0.05f * high * on)  /* (0.73.68: low 9 %, was 5; high 5 %, was 3) */ * (1.f - 0.35f * trip));
         breathUse = std::max(0.8f, 1.f + (0.25f * strain + 0.25f * diet + 0.12f * snug + 0.08f * bad - 0.08f * high) * on);
         breathBack = std::max(0.6f, 1.f - (0.15f * low + 0.18f * bad + 0.10f * hungry) * on + (0.15f * high + 0.15f * content + 0.12f * good) * on);
         firm = 0.3f * snug;

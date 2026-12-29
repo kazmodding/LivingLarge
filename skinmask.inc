@@ -636,7 +636,7 @@ void ask() {  // a search of her own copies for what she wears now
     const int64_t l0 = qpc();
     const bool ok = launch();
     const double ms = msSince(l0);
-    if (!ok) { logf("skin masks: the search thread couldn't be made"); return; }
+    if (!ok) { logAlways("skin masks: the search thread couldn't be made"); return; }
     InterlockedExchange(&g_done, 0), InterlockedExchange(&g_busy, 1);
     SetEvent(g_evt);
     logf("skin masks: looking for %d masks among her own copies (the search thread %.1f ms)", g_ncand, ms);

@@ -31,8 +31,9 @@ bool g_next = false;
 // that, the next bite is another one. Both hands: one item fewer held is another one started too. g_hands: how many are held now.
 std::map<uint32_t, float> g_pts = {{0x4406FED0u, 5.0f}, {0x63D38F18u, 20.0f}};  // (apple, candy bar: from the logs of 2026-12-22)
 int g_hands = 0, g_handsMost = 0;
-void savePts() {
-    std::ofstream f(g_dir + "food-points.ini");
+void savePts() {  // (0.73.58: by the wide path; the narrow one failed in a folder named with an accent, so nothing learned was ever kept)
+    std::ofstream f(wpath(g_dir + "food-points.ini"), std::ios::trunc);
+    if (!f) return;
     f << "; Living Large: the game's hunger points one of each food or drink brings, learned while eating (item id = points)\n";
     for (const auto& [id, p] : g_pts) { char b[48]; snprintf(b, sizeof b, "%08X=%.2f\n", id, p); f << b; }
 }
@@ -42,6 +43,18 @@ void loadPts() {
         const float p = float(atof(v.c_str()));
         if (id && p > 0.05f && p < 400.f) g_pts[id] = p;
     }
+}
+// (0.73.58) One whole item's points: its own if learned, else those of the same food under another id. The game keeps one food under
+// several ids (the apple FRUIT_APPLE_001 under three, the candy bar under four), all with the same points: an apple from another
+// shelf is still 5. 0: not known.
+float ptsOf(uint32_t id) {
+    if (const auto it = g_pts.find(id); it != g_pts.end()) return it->second;
+    const FoodRow* r = row(id);
+    float least = 0;
+    if (r && r->key)
+        for (const auto& [k, p] : g_pts)
+            if (const FoodRow* o = row(k); o && o->key && !strcmp(o->key, r->key) && (least <= 0 || p < least)) least = p;
+    return least;
 }
 void learnPts(uint32_t id, float p, const char* how) {  // one whole item's points; the least seen (two together would be more)
     if (!id || !(p > 0.05f) || p > 400.f) return;

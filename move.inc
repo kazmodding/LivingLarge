@@ -11,8 +11,14 @@
 int g_landing = 100, g_softArms = 100;  // 0.51.0
 int g_standBy = 100;  // (0.53.0) Tired of Standing
 int g_sweatBy = 100;  // (0.53.0) Sweat Buildup: how fast it comes, not how much
+int g_byFore = 100;  // (0.73.74) Arms Into the Belly
 int g_byBounce = 100, g_byCurve = 100, g_momentum = 100, g_stepKnock = 50, g_rumble = 40, g_stairs = 100, g_settle = 100, g_lap = 100, g_give = 100, g_bySides = 100, g_byChest = 100, g_byArms = 100, g_byLegs = 100, g_byWall = 100, g_byBack = 100, g_byLie = 100, g_byFall = 100, g_byWheel = 100, g_byPeople = 100, g_byFold = 100, g_effort = 100, g_effortSound = 0, g_soreBy = 100, g_chafeBy = 100, g_hiccup = 100, g_dance = 100, g_fullBy = 100;
 struct Tired { float sore = 0, chafe = 0, deep = 0; };  // (deep: the worst of it since they slept: a rest takes only the top off)
+// (0.73.59) Sore feet builds half as fast as before, from everything that builds it (jogging, running, standing long, a squeeze). A seat
+// takes it down to below where it shows in the walk (the hobble starts at 15) in about four minutes; sleep still takes all of it. Before,
+// a seat left a third of the day's worst, and one long jog had her hobbling for the rest of the game's day. The user: "Sore builds 1x slower".
+constexpr float kSoreBuild = 0.5f, kSoreLeft = 14.f;
+inline float soreFloor(const Tired& w) { return std::min(kSoreLeft, 0.35f * w.deep); }
 Tired g_tired[2];  // Jason, Lucia (kept in lifestyle.ini)
 
 struct Now {
@@ -111,7 +117,10 @@ struct Move {
         leanTo += std::min(0.28f, 0.17f * up * size * st) - std::min(0.16f, 0.09f * down * size * st);
         // how sore and chafed it feels
         const float deb1 = std::min(1.f, n.deb), mild = n.deb > 0 ? 1.f : 0.f;
-        const float so = mild * std::min(1.4f, to01((w.sore - 15.f) / 70.f) * (0.4f + 0.6f * std::min(2.f, g_soreBy / 100.f)) * (g_soreBy > 0 ? 1.f : 0.f));
+        // (0.73.63) Balanced (the user: "Feet soreness is very OP"): it shows from 30 % (was 15 %, so a short jog already hobbled her), reaches
+        // its full look at 90 %, and slows her far less: at most 12 % off the pace (was 28 %) and a short catch at each step (was up to a third
+        // of the step stopped dead). The look (bent, a hand on the back) keeps its strength.
+        const float so = mild * std::min(1.4f, to01((w.sore - 30.f) / 60.f) * (0.4f + 0.6f * std::min(2.f, g_soreBy / 100.f)) * (g_soreBy > 0 ? 1.f : 0.f));
         const float ch = mild * std::min(1.4f, to01((w.chafe - 15.f) / 70.f) * (0.4f + 0.6f * std::min(2.f, g_chafeBy / 100.f)) * (g_chafeBy > 0 ? 1.f : 0.f));
         hurts = std::min(1.f, so);
         hitchTo *= std::exp(-dt / 0.28f), hitch += (hitchTo - hitch) * near_(0.12f);  // (0.40.0: in and out; at once, the leg behind stopped dead at each step)
@@ -133,45 +142,45 @@ struct Move {
             const float foot = float(planted), climb = size * st, fast = n.run || n.sprint ? 0.5f : 1.f;
             kick[1] += foot * (0.55f * up + 0.35f * down) * climb + foot * 0.20f * so * fast;
             kick[0] += (0.60f * up - 0.40f * down) * climb + 0.16f * so * fast;
-            hitchTo = std::min(0.34f, std::min(0.22f, 0.16f * (up + down) * st * deb1) + (foot < 0 ? 0.22f : 0.08f) * so);
+            hitchTo = std::min(0.28f, std::min(0.22f, 0.16f * (up + down) * st * deb1) + (foot < 0 ? 0.08f : 0.03f) * so);
             if (n.run || n.sprint || std::fabs(slope) > 0.3f) pad = int(255.f * 0.45f * size * (n.sprint ? 1.f : 0.7f) * std::min(1.f, g_rumble / 100.f));
         }
         // sitting down and getting up
         if (!seated && n.sit > 0.6f) seated = true, satSince = n.t, sat = true;
         bool heaves = false;
-        if (seated && n.sit < 0.3f) seated = false, stood = true, heaves = n.t - satSince > 1.5;
+        if (seated && n.sit < 0.3f) seated = false, stood = true, heaves = n.t - satSince > 1.0;  // (0.73.68: after a second seated, was 1.5)
         if (climbed && !n.climbs) heaves = true;
         climbed = n.climbs;
-        heave *= std::exp(-dt / 1.6f);
+        heave *= std::exp(-dt / 2.2f);  // (0.73.68: 2.2 s, was 1.6. The user: "Isn't really apparent in some cases")
         if (heaves && n.deb > 0 && g_effort > 0 && !n.swim && n.t - heavedAt > 4.0) {
             heavedAt = n.t, heave = 1.f, cost = 5.f * n.deb * g_effort / 100.f, sound = true, knock = std::max(knock, 0.35f * size);
         }
         const float hv = heave * std::min(1.f, n.deb) * g_effort / 100.f;
-        leanTo += 0.08f * hv, rate *= 1.f - std::min(0.4f, 0.28f * hv);
-        // Sore feet and back, chafing (0.38.0: much sooner, and they last): about a kilometre at Max, two and a half at the first stage, and just being on
-        // the feet counts. A seat takes ten minutes for all of it and never more than two thirds of the day's worst; only a night's sleep takes the rest.
+        leanTo += 0.14f * hv, rate *= 1.f - std::min(0.5f, 0.40f * hv);  // (0.73.68: leans 0.14, was 0.08; up to 40 % slower, was 28)
+        // Sore feet and back, chafing (0.38.0: much sooner, and they last; 0.73.59: half as fast): about 1.3 km of jogging at Max, five at the first
+        // stage. A seat takes four minutes for all of it, down to below the hobble; only a night's sleep takes the rest.
         const float metres = walks ? std::min(1.f, flat * dt) : 0.f;
         const bool still = flat < 0.3f;
         if (n.deb > 0 && g_soreBy > 0) {
             const float by = g_soreBy / 100.f;
             // (0.73.4) walking no longer makes them sore: jogging and running only, as before (standing long: Tired of Standing)
             const bool hurries = n.run || n.sprint;
-            if (hurries) w.sore += by * metres * (n.sprint ? 1.8f : 1.4f) * (1.f + 1.5f * up + 0.7f * down) * 100.f / (2600.f - 1700.f * deb1);
-            if (walks && hurries && !n.rests) w.sore += by * deb1 * 100.f / 3000.f * dt;
+            if (hurries) w.sore += kSoreBuild * by * metres * (n.sprint ? 1.8f : 1.4f) * (1.f + 1.5f * up + 0.7f * down) * 100.f / (2600.f - 1700.f * deb1);
+            if (walks && hurries && !n.rests) w.sore += kSoreBuild * by * deb1 * 100.f / 3000.f * dt;
         }
         w.sore = std::min(100.f, w.sore), w.deep = std::max(w.deep, w.sore);
-        if ((n.rests || n.swim) && w.sore > 0.35f * w.deep) w.sore = std::max(0.35f * w.deep, w.sore - 100.f / (n.swim ? 300.f : n.ride ? 1200.f : 600.f) * dt);
+        if ((n.rests || n.swim) && w.sore > soreFloor(w)) w.sore = std::max(soreFloor(w), w.sore - 100.f / (n.swim ? 300.f : n.ride ? 1200.f : 240.f) * dt);
         if (n.deb > 0 && n.part >= 0.15f && g_chafeBy > 0)
             w.chafe += g_chafeBy / 100.f * metres * (n.hot ? 1.f : 0.35f) * (n.run || n.sprint ? 1.5f : 1.f) * (0.4f + 0.6f * to01((n.part - 0.15f) / 0.35f)) * 100.f / (1500.f - 900.f * deb1);
         if (n.swim) w.chafe -= 100.f / 90.f * dt;
         else if (still || n.rests) w.chafe -= 100.f / 900.f * dt;
         for (float* x : {&w.sore, &w.chafe, &w.deep}) *x = std::isfinite(*x) ? std::min(100.f, std::max(0.f, *x)) : 0.f;
-        rate *= (1.f - std::min(0.30f, 0.20f * so)) * (1.f - std::min(0.30f, (n.run || n.sprint ? 0.14f : 0.20f) * ch)) * (1.f - hitch);
+        rate *= (1.f - std::min(0.12f, 0.09f * so)) * (1.f - std::min(0.30f, (n.run || n.sprint ? 0.14f : 0.20f) * ch)) * (1.f - hitch);
         waddle = 1.f + 0.15f * so + 0.30f * ch, leanTo += 0.08f * so * size;
         stance += ((walks && !n.aims ? std::min(0.10f, 0.085f * ch + 0.02f * so) : 0.f) - stance) * near_(0.5f);
         if (so > 0 && w.sore > 65.f && !soreSaid) soreSaid = true, say = "sore feet and back. Sit down for a while; only sleep takes all of it";
         else if (ch > 0 && w.chafe > 60.f && !chafeSaid) chafeSaid = true, say = "chafed thighs. Rest, or go for a swim";
-        if (w.sore < 20.f) soreSaid = false;
+        if (w.sore < 35.f) soreSaid = false;
         if (w.chafe < 15.f) chafeSaid = false;
         // hiccups
         if (n.full < 0.85f) hicDone = false, hicUntil = -1;

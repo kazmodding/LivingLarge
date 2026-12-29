@@ -4,7 +4,8 @@
 // and errors stay with notifyf (Kerosene's box), which is also the way out when hudNotice is missing or refuses.
 // tips::due: a tip is owed. It shows once ever (tips.ini), when play is calm. Nothing here calls the game.
 namespace news {
-enum : int { TOAST = 0, MILESTONE = 1, LONG = 2, OWN = 4 };  // LONG: Notice Seconds + 2; OWN: the line starts with its own speaker ("Fitness:", "A friend:")
+enum : int { TOAST = 0, MILESTONE = 1, LONG = 2, OWN = 4, FITNESS = 8 };  // (0.73.67) FITNESS: from the Fitness app (newstick.inc: its phone card)
+bool g_cards = true;   // (0.73.67) On the Screen > Fitness as Phone Cards  // LONG: Notice Seconds + 2; OWN: the line starts with its own speaker ("Fitness:", "A friend:")
 bool g_feed = true;    // Notices in the Game's Feed
 bool g_colour = true;  // Name in Colour
 int g_secs = 5;        // Notice Seconds

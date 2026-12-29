@@ -7486,21 +7486,45 @@ Life* lifeOf(uintptr_t skel, uintptr_t ped, const std::vector<uintptr_t>& bound)
     return free;
 }
 // A bone's place at rest in the whole skeleton's space: rotation (x, y, z, w), then place.
+// (0.73.79) Kept for the update (g_restEpoch): each call walked every part of the skeleton once for the bone and once more for each
+// bone above it, and binding asks for hundreds (the user: "refine anything that could create a hitch"; "span and front" took up to
+// 87 ms a bind as clothes changed, bound 12 times while it settled).
+uint64_t g_restEpoch = 1;
 bool restOf(const Skel& s, int bone, float* out, int deep = 0) {
+    struct Memo { uintptr_t obj = 0; uint64_t epoch = 0; std::vector<std::array<float, 8>> v; std::vector<std::array<uintptr_t, 3>> parts; };
+    thread_local Memo m;
+    if (m.obj != s.obj || m.epoch != g_restEpoch) {
+        m.obj = s.obj, m.epoch = g_restEpoch, m.v.clear(), m.parts.clear();
+        eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) { m.parts.push_back({uintptr_t(first), uintptr_t(n), list}); });
+    }
+    if (bone < 0 || deep > 24) return false;
+    if (size_t(bone) < m.v.size() && m.v[size_t(bone)][7] != 0) {
+        if (m.v[size_t(bone)][7] < 0) return false;
+        memcpy(out, m.v[size_t(bone)].data(), 28);
+        return true;
+    }
+    auto keep = [&](bool ok) {
+        if (bone < 8192) {
+            if (m.v.size() <= size_t(bone)) m.v.resize(size_t(bone) + 1, std::array<float, 8>{});
+            if (ok) memcpy(m.v[size_t(bone)].data(), out, 28);
+            m.v[size_t(bone)][7] = ok ? 1.f : -1.f;
+        }
+        return ok;
+    };
     uintptr_t rec = 0;
-    eachPart(s, [&](uintptr_t, uintptr_t list, uint16_t n, uint32_t first) { if (bone >= int(first) && bone < int(first) + n) rec = list + size_t(bone - int(first)) * 0x50; });
+    for (const auto& p : m.parts) if (bone >= int(p[0]) && bone < int(p[0] + p[1])) rec = p[2] + size_t(bone - int(p[0])) * 0x50;  // (the last that has it, as before)
     float l[12];
-    if (bone < 0 || deep > 24 || !rec || !peek(rec, l, sizeof l)) return false;
-    for (int i = 0; i < 7; ++i) if (!std::isfinite(l[i])) return false;
+    if (!rec || !peek(rec, l, sizeof l)) return keep(false);
+    for (int i = 0; i < 7; ++i) if (!std::isfinite(l[i])) return keep(false);
     const int up = parentOf(s, bone);
-    if (up < 0 || up == bone) { memcpy(out, l, 28); return true; }
+    if (up < 0 || up == bone) { memcpy(out, l, 28); return keep(true); }
     float p[7];
-    if (!restOf(s, up, p, deep + 1)) return false;
+    if (!restOf(s, up, p, deep + 1)) return false;  // (not kept: too deep from here may be fine from elsewhere)
     out[0] = p[3] * l[0] + p[0] * l[3] + p[1] * l[2] - p[2] * l[1], out[1] = p[3] * l[1] - p[0] * l[2] + p[1] * l[3] + p[2] * l[0];
     out[2] = p[3] * l[2] + p[0] * l[1] - p[1] * l[0] + p[2] * l[3], out[3] = p[3] * l[3] - p[0] * l[0] - p[1] * l[1] - p[2] * l[2];
     rotate(p, l + 4, out + 4);
     for (int a = 0; a < 3; ++a) out[4 + a] += p[4 + a];
-    return true;
+    return keep(true);
 }
 // The surface the arms are kept off: the skin, by the body's own bones, so it takes every shape along and no clothes matter.
 void addHips(const Skel& s, SkelSet& k, float gap, int who) {
@@ -8304,6 +8328,7 @@ void addFront(const Skel& s, SkelSet& k, const std::vector<WornItem>& worn) {
     });
     const int count = int(std::max(tops.size(), named.size()));
     k.front.covered = over && count >= 2;
+    if (k.played) arms::g_handCloth.store(count <= 0 ? 0.004f : over ? 0.020f : 0.009f, std::memory_order_relaxed);  // (0.73.79) between skin and palm (touch.inc)
     struct Of { const char* name; float side; int group; };
     static const Of kOf[kFronts] = {{"bm_cleavage", 0.f, 0}, {"bm_l_pectoralis", 0.5f, 1}, {"bm_r_pectoralis", -0.5f, 1}, {"bm_l_pectoralislo", 1.f, 2},
                                     {"bm_r_pectoralislo", -1.f, 2}, {"bm_stomachupper", 0.f, 3}, {"sec_l_full_breast", 1.f, 4}, {"sec_r_full_breast", -1.f, 4}};
@@ -8850,6 +8875,7 @@ void tick(std::vector<Want> peds) {
         double took[kSteps] = {};
         double mark = realNow();
         const double began = mark;
+        ++g_restEpoch;  // (0.73.79) the rest places read afresh for this binding
         auto lap = [&](int i) { const double n = realNow(); took[i] += n - mark; mark = n; };
         std::vector<Bound> now;
         for (const Want& p : peds) {
@@ -9884,6 +9910,7 @@ void tickBody(void*, double dt) {
         g_twinScanAt = 0;
         g_pedWho = who;
     }
+    ++cfit::g_restEpoch;  // (0.73.79) restOf's kept places: afresh each update
     // a slow update says which part it was
     struct Parts {
         int64_t from = perf::ticks(), last = from;
@@ -9901,9 +9928,19 @@ void tickBody(void*, double dt) {
             for (int i = 0; i < 6; ++i) g_frameMs[i] = ms[i], g_frameCalls[i] = calls[i];
             g_frameParts = true;
             const double all = perf::msOf(last - from);
-            if (all < 5.0 || logs >= 40 || g_now < next) return;
-            ++logs, next = g_now + 5.0;
+            if (all < 5.0 || logs >= 80 || g_now < next) return;
+            ++logs, next = g_now + 2.0;  // (0.73.79: every 2 s, up to 80; was 5 s, 40)
             logf("slow update, %.1f ms: effects %.1f, lifestyle %.1f, body %.1f, doubles %.1f, bones %.1f, the rest %.1f%s", all, ms[0], ms[1], ms[2], ms[3], ms[4], ms[5], g_scene ? " (in a scene)" : "");
+            if (ms[0] >= 3.0 && fx::g_nSect > 0) {  // (0.73.79) the effects' slowest parts
+                int ix[32];
+                const int n = std::min(fx::g_nSect, 32);
+                for (int i = 0; i < n; ++i) ix[i] = i;
+                std::sort(ix, ix + n, [](int a, int b) { return fx::g_sect[a].ms > fx::g_sect[b].ms; });
+                char t[300] = {};
+                for (int i = 0; i < std::min(n, 4); ++i)
+                    snprintf(t + strlen(t), sizeof t - strlen(t), "%s%s %.1f ms (%llu calls)", i ? ", " : "", fx::g_sect[ix[i]].name, fx::g_sect[ix[i]].ms, (unsigned long long)fx::g_sect[ix[i]].calls);
+                logf("slow update: the effects' slowest parts: %s", t);
+            }
         }
     } parts;
     sceneTick(me, who >= 0 && ped);
@@ -9933,8 +9970,8 @@ void tickBody(void*, double dt) {
     if (!stands && g_enabled) cfit::motionTick(me, who >= 0 && ped, float(dt));  // (0.71.4: Enabled off: nothing of ours)
     cfit::clothTick(me, g_enabled && who >= 0 && ped);  // (0.73.12) Probe Cloth Copies; (0.73.13) Cloth Follows Body
     if (!stands && who >= 0 && ped) fx::leftOnUndo(me);  // (0.73.5) whatever an earlier copy left on, Effects on or off
-    if (!stands && who >= 0 && ped) fx::shelfLeftovers(me);  // (0.73.25) the belly shelf's thing an earlier copy left, at start and 5 s on
     if (!stands) fx::tick(me, who >= 0 && ped ? who : -1, dt);  // (with Enabled off it lets go of everything; only the read-only probes look on)  // (0.52.0: in the photo mode nothing goes on)  // (0.52.0: in the photo mode nothing goes on)
+    fx::sect(nullptr);  // (0.73.79) the effects' last part closed
     parts.mark(0);
     if (who >= 0 && ped && g_enabled) fx::shop::tick(me, who, g_loadedSlot, life::g_day, std::max(0, std::min(23, int(CLOCK::GET_CLOCK_HOURS()))), g_enabled && g_profile == 0 && gameOk() && !stands, g_scene);
     if (who >= 0 && ped && g_enabled && g_profile == 0 && gameOk() && !stands) {  // (0.61.0) perks, once a second
@@ -10905,7 +10942,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.78");
+    snprintf(out->version, sizeof out->version, "0.73.79");
     return KEROSENE_OK;
 }
 
@@ -11125,7 +11162,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logAlways("Living Large 0.73.78 started (data: %s)", dir);
+    logAlways("Living Large 0.73.79 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 
@@ -11142,10 +11179,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         g_moduleAt = GetTickCount64();  // (0.73.55) at the game's start the menus come before the first character; on Insert it comes at once
         hookSaves();  // "Continue" reads its save before Kerosene starts the addon
         // (0.73.25) ViceHook's unload handler (0.10.0 on, looked up): on the script thread just before a reload frees this copy, while natives
-        // still work. The belly shelf's thing is deleted there (shelf.inc)
+        // still work. The food coma's sway and the free camera are let go there
         using Reg = void (*)(HMODULE, void (*)());
         if (const HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
-            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::shelfUnload(), fx::swayUnload(), freeLookOff("Insert"); });  // (0.73.56: and the food coma's sway)
+            if (const Reg reg = reinterpret_cast<Reg>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister")))) reg(module, [] { if (g_running) fx::swayUnload(), freeLookOff("Insert"); });  // (0.73.79: the shelf's part gone)  // (0.73.56: and the food coma's sway)
     } else if (reason == DLL_PROCESS_DETACH && !exiting) {
         g_detaching = true;
         g_api = nullptr;

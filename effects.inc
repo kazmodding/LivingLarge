@@ -628,35 +628,17 @@ void shelfOver();  // (shelf.inc)
 // (gone in 0.73.57, crouch.inc): one found is taken off once.
 bool g_leftSway = false;
 bool g_leftUndone = false;  // (0.73.56) leftOnUndo done for this start (was once per copy: a switch off and on in Kerosene skipped it)
-uint64_t g_leftShelf[2] = {};     // the shelf's thing as written now
-uint64_t g_shelfLeftWas[3] = {};  // what the last copy wrote of it: the handle, and that game's process id (shelf.inc, shelfLeftovers)
-void leftOnRead() {  // once, before anything of ours is written
-    static bool done = false;
-    if (done) return;
-    done = true;
-    const auto kv = readIni(g_dir + "left_on.ini");
-    unsigned long long a = 0, b = 0, pid = 0;
-    if (kv.count("shelf") && sscanf(kv.at("shelf").c_str(), "%llx %llx %llu", &a, &b, &pid) == 3) g_shelfLeftWas[0] = a, g_shelfLeftWas[1] = b, g_shelfLeftWas[2] = pid;
-}
 void leftOnWrite() {
-    leftOnRead();
     const std::wstring p = wpath(g_dir + "left_on.ini");
-    if (!g_leftSway && !g_leftShelf[0] && !g_leftShelf[1]) { DeleteFileW(p.c_str()); return; }
+    if (!g_leftSway) { DeleteFileW(p.c_str()); return; }
     std::ofstream f(p, std::ios::trunc);
     if (!f) return;
     f << "# Living Large: what of the mod's is on in the game now; the next start takes it off. Written by the mod.\nsway=" << int(g_leftSway) << "\n";
-    if (g_leftShelf[0] || g_leftShelf[1]) {
-        char b[96];
-        snprintf(b, sizeof b, "shelf=%llx %llx %lu\n", (unsigned long long)g_leftShelf[0], (unsigned long long)g_leftShelf[1], GetCurrentProcessId());
-        f << b;
-    }
 }
 void leftOnSway(bool on) { if (g_leftSway != on) g_leftSway = on, leftOnWrite(); }
-void leftOnShelf(const uint64_t* h) { g_leftShelf[0] = h ? h[0] : 0, g_leftShelf[1] = h ? h[1] : 0, leftOnWrite(); }
 void swayOff(const Ped& me);
 void leftOnUndo(const Ped& me) {
     if (g_leftUndone || !alive(me)) return;
-    leftOnRead();
     const auto kv = readIni(g_dir + "left_on.ini");
     // (0.73.57) Flag 535 is no longer looked at: nothing of ours has set it since 0.73.5, and one found on is the game's or another mod's
     // (Kerosene's Sprint Indoors sets it). The combat stance only if an older copy wrote that it was on, and only once she stands: switching
@@ -1012,19 +994,34 @@ float wallHeading(float nx, float ny, int how) {
 }
 // (0.73.63) Why the last look found no wall, for the log (Lean When Idle failed without a word: the user saw her not lean "sometimes")
 const char* g_wallWhy = "";
+// (0.73.79) The 16 rays round the body that look for the nearest wall, a few a frame: all in one frame they were a hitch (24 blocking
+// probes in all), every 10 s while she stood still for Lean When Idle. Done ahead of time, kept 2 s for where she stands.
+struct Fan { Vector3 c{}; double done = -10; int i = 0; float best = 1e9f, P[3] = {}, N[3] = {}; bool on = false; } g_fan;
+constexpr float kWallReach = 1.8f;
+void fanStep(const Ped& me, int rays) {
+    const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);  // (the middle of the body, about a metre up)
+    if (!g_fan.on || (c.x - g_fan.c.x) * (c.x - g_fan.c.x) + (c.y - g_fan.c.y) * (c.y - g_fan.c.y) > 0.0625f || std::fabs(c.z - g_fan.c.z) > 0.3f || (g_fan.done >= 0 && g_now - g_fan.done > 1.5)) g_fan = Fan{}, g_fan.on = true, g_fan.c = c;  // (an old one: again)
+    for (int k = 0; k < rays && g_fan.i < 16; ++k, ++g_fan.i) {
+        const float a = float(g_fan.i) * 0.3926991f, x = std::cos(a), y = std::sin(a);
+        const Vector3& o = g_fan.c;
+        float p[3], n[3];
+        if (!ray(vec3(o.x, o.y, o.z + 0.2f), vec3(o.x + x * kWallReach, o.y + y * kWallReach, o.z + 0.2f), me, p, n)) continue;
+        const float d = std::sqrt((p[0] - o.x) * (p[0] - o.x) + (p[1] - o.y) * (p[1] - o.y));
+        if (std::fabs(n[2]) > 0.20f || x * n[0] + y * n[1] > -0.5f || d >= g_fan.best) continue;  // (0.73.63: a little out of upright is still a wall, 0.12 before)
+        g_fan.best = d, memcpy(g_fan.P, p, 12), memcpy(g_fan.N, n, 12);
+    }
+    if (g_fan.i >= 16 && g_fan.done < 0) g_fan.done = g_now;
+}
 bool findWall(const Ped& me, int s, Wall& w, bool tired, bool ground) {
     const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);  // (the middle of the body, about a metre up)
     g_wallWhy = "";
-    const float reach = 1.8f;
-    float best = 1e9f, P[3] = {}, N[3] = {};
-    for (int i = 0; i < 16; ++i) {
-        const float a = float(i) * 0.3926991f, x = std::cos(a), y = std::sin(a);
-        float p[3], n[3];
-        if (!ray(vec3(c.x, c.y, c.z + 0.2f), vec3(c.x + x * reach, c.y + y * reach, c.z + 0.2f), me, p, n)) continue;
-        const float d = std::sqrt((p[0] - c.x) * (p[0] - c.x) + (p[1] - c.y) * (p[1] - c.y));
-        if (std::fabs(n[2]) > 0.20f || x * n[0] + y * n[1] > -0.5f || d >= best) continue;  // (0.73.63: a little out of upright is still a wall, 0.12 before)
-        best = d, memcpy(P, p, 12), memcpy(N, n, 12);
-    }
+    const float reach = kWallReach;
+    // (0.73.79) the fan done ahead of time here, or else now
+    const bool fresh = g_fan.on && g_fan.i >= 16 && g_now - g_fan.done < 2.0 && (c.x - g_fan.c.x) * (c.x - g_fan.c.x) + (c.y - g_fan.c.y) * (c.y - g_fan.c.y) <= 0.0625f && std::fabs(c.z - g_fan.c.z) <= 0.3f;
+    if (!fresh) g_fan = Fan{}, fanStep(me, 16);
+    const float best = g_fan.best;
+    float P[3], N[3];
+    memcpy(P, g_fan.P, 12), memcpy(N, g_fan.N, 12);
     if (best > reach) return g_wallWhy = "nothing upright within 1.8 m", false;
     const float nl = std::sqrt(N[0] * N[0] + N[1] * N[1]), nx = N[0] / nl, ny = N[1] / nl;
     // flat and whole where the body goes: at the hip and the shoulder, and to both sides (0.73.63: 10 cm of give, was 7; the sides at 28 cm,
@@ -1147,7 +1144,23 @@ void meleeProbe(const Ped& me) {
     h.at = -1;
 }
 
+// (0.73.79) The update's parts timed, for a slow one (the user: "refine anything that could create a hitch"): which part took it and
+// how many calls into the game it made. sect(name) closes the part before it; the tick's caller reads them (slow update).
+struct Sect { const char* name; double ms; uint64_t calls; };
+Sect g_sect[32];
+int g_nSect = 0;
+int64_t g_sectAt = 0;
+uint64_t g_sectCalls = 0;
+const char* g_sectName = nullptr;
+inline void sect(const char* name) {
+    const int64_t n = perf::ticks();
+    const uint64_t c = callcount::g_total.load(std::memory_order_relaxed);
+    if (g_sectName && g_nSect < 32) g_sect[g_nSect++] = {g_sectName, perf::msOf(n - g_sectAt), c - g_sectCalls};
+    g_sectAt = n, g_sectCalls = c, g_sectName = name;
+}
 void tick(const Ped& me, int who, double dtd) {
+    g_nSect = 0, g_sectName = nullptr;
+    sect("start");
     if (!g_profile && who >= 0) meleeProbe(me);  // (0.71.13) the run probe is retired: the cause was found in 0.71.11
     if (who >= 0 && alive(me)) repairTop(me);  // (0.71.11) mod on or off: it only undoes what older versions left
     if (!g_on || !g_enabled || g_profile || who < 0 || !alive(me)) return off();
@@ -1168,6 +1181,7 @@ void tick(const Ped& me, int who, double dtd) {
     r.buf = bufOf(who, s);
     const float deb = r.deb, buf = r.buf;
     const int player = PLAYER::GET_PLAYER_INDEX();
+    sect("gun and hands");  // (0.73.79) the slow parts, for the log
     {   // (0.73.59) the gun up (cfit::g_gunUp): every frame. Ours is out of the arms, the back and the hips at once, and comes back
         // over 0.6 s from half a second after it went down (the game lowers the gun over that).
         static double upAt = -100;
@@ -1207,6 +1221,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (holds != g_gunUp && told < 40) ++told, logf("gun: %s", holds ? "up: the arms, the back and the hips the game's alone" : "down: ours back over 0.6 s");
         g_gunUp = holds;
     }
+    sect("voice lines");  // (0.73.79) the slow parts, for the log
     {   // (0.73.73) The game's voice lines she plays, for Panting and Effort Sound (the user: "we need to look further into the game's audio
         // files for more sounds to choose"). Read only: which line last played for her (a hash), with what she was doing, for the log.
         // The names aren't known; once heard often enough in one state they can be tried as sounds of ours.
@@ -1230,6 +1245,7 @@ void tick(const Ped& me, int who, double dtd) {
     // (0.73.59) A fight, looked at always, every 0.4 s: the gun up, a punch, a shot, or anyone near in combat
     // with them; it lasts 8 s (a hurt lasts 10, below). Until now only while catching breath, so every "not in a fight" of the mod (the
     // gestures, the shelf, people's remarks, never stuck) missed most fights.
+    sect("fight");  // (0.73.79) the slow parts, for the log
     if (g_now >= r.nextFight || g_now < r.nextFight - 1.0) {
         r.nextFight = g_now + 0.4;
         bool fight = g_gunUp || PED::IS_PED_IN_MELEE_COMBAT(me) || PED::IS_PED_SHOOTING(me);
@@ -1241,7 +1257,9 @@ void tick(const Ped& me, int who, double dtd) {
         if (fight) r.fightUntil = std::max(r.fightUntil, g_now + 8.0);
     }
 
+    sect("sweat twins");  // (0.73.79) the slow parts, for the log
     twinsTick(me, dt, on(SWEAT) ? std::max(r.sweat, 0.8f * g_soakNow) : 0.f);
+    sect("state");  // (0.73.79) the slow parts, for the log
     const bool dead = PED::IS_PED_DEAD_OR_DYING(me, TRUE) != FALSE;
     const bool foot = PED::IS_PED_ON_FOOT(me) != FALSE;
     const bool swim = PED::IS_PED_SWIMMING(me) != FALSE;
@@ -1286,6 +1304,7 @@ void tick(const Ped& me, int who, double dtd) {
     }
 
     // a scene: the body is the game's alone until it is over (0.34.1). Only breath comes back, and the lean goes out of the pose softly.
+    sect("scene");  // (0.73.79) the slow parts, for the log
     if (g_scene) {
         if (r.rateSet) ourPace(me, 1.0f), r.rateSet = false;
         if (r.blendSet) letGoTop(r, me, "a scene");
@@ -1307,7 +1326,6 @@ void tick(const Ped& me, int who, double dtd) {
         turnTick(0.f, dt), cfit::g_doorTuck.store(0.f);
         worldOver();
         capsuleOff(me);
-        if (g_shelved.st != Shelf::NO) shelfAway();
         r.leanTo *= slow, r.leanSide *= slow, r.leanFwd *= slow, r.waddle *= slow;  // (the posture stays: it goes by itself when the body lies down)
         cfit::g_leanSide.store(r.leanSide + g_move.side + g_hands.tilt), cfit::g_leanFwd.store(r.leanFwd + g_move.ahead + g_mood.ahead + g_hands.ahead), cfit::g_posture.store(r.posture), cfit::g_waddle.store(r.waddle);
         cfit::g_easeLag.store(0.f), cfit::g_wayIn.store(false);
@@ -1317,11 +1335,19 @@ void tick(const Ped& me, int who, double dtd) {
     }
 
     // heat: the middle of the day, out of the water
+    sect("heat and shade");  // (0.73.79) the slow parts, for the log
     r.hot = on(HEAT) && deb > 0 && !swim && (g_cfg.heatFrom <= g_cfg.heatTo ? hour >= g_cfg.heatFrom && hour < g_cfg.heatTo : hour >= g_cfg.heatFrom || hour < g_cfg.heatTo);
     // (0.73.73) shown: the user, "I can't be sure if I saw this working". The heat tile says she cools in the shade, a line says so the
     // first time in a while, and the log counts it.
     r.shaded = false;
     if (r.hot && g_shadeOn && inShade(me, here, hour)) r.hot = false, r.shaded = true;
+    // (0.73.79) Midday Heat ("needs some refinement"): no heat in the rain (the game's rain level, seams.inc), nor in a car with a roof over
+    // her (a bike still counts; a boat counts as a car: this SDK has no boat check). Shown as the shade is: it cools her.
+    if (r.hot && ((g_rainNow > 0.15f && !g_insideNow) || (!foot && PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE) && !PED::IS_PED_ON_ANY_BIKE(me)))) {
+        static int toldC = 0;
+        if (toldC < 10) ++toldC, logf("heat: %s: no midday heat", g_rainNow > 0.15f ? "it rains" : "in a car");
+        r.hot = false, r.shaded = true;
+    }
     {
         static bool was = false;
         static double saidAt = -1e9;
@@ -1333,6 +1359,7 @@ void tick(const Ped& me, int who, double dtd) {
         }
         was = r.shaded;
     }
+    sect("stamina sync");  // (0.73.79) the slow parts, for the log
     const float heatMul = r.hot ? 1.f + g_cfg.heat * std::min(1.f, deb) : 1.f;
 
     // The game's stamina (guide names): read every frame, and trusted once it has been seen full, as at rest. A reading that
@@ -1357,6 +1384,7 @@ void tick(const Ped& me, int who, double dtd) {
     r.pushedLast = false;
 
     // The weight in every movement (move.inc, 0.36.0).
+    sect("movement (wear, sore, stairs)");  // (0.73.79) the slow parts, for the log
     Move& mv = g_move;
     {
         Now n;
@@ -1608,6 +1636,7 @@ void tick(const Ped& me, int who, double dtd) {
 
     // Breath, one meter with the game's stamina: sprinting, swimming, ladders, jumps and climbs use it, rest brings it back.
     // Empty: no sprinting (running is fine) until it is back under recover_to, and from winded_from on a walk for a while first.
+    sect("stamina");  // (0.73.79) the slow parts, for the log
     if (on(STAMINA) && deb > 0) {
         const float k = std::min(1.f, deb);
         const float sprintFor = g_cfg.sprintChubby / (1.f + deb * (g_cfg.sprintChubby / g_cfg.sprintMax - 1.f));
@@ -1700,6 +1729,7 @@ void tick(const Ped& me, int who, double dtd) {
     }
 
     // Second Wind: recent effort adds up, rest lets it fade
+    sect("wind, strain, body check");  // (0.73.79) the slow parts, for the log
     if (on(WIND) && deb > 0) {
         if (sprint || (swim && on(SWIM))) r.exert += dt;
         else r.exert = std::max(0.f, r.exert - dt / 6.f);
@@ -1759,6 +1789,7 @@ void tick(const Ped& me, int who, double dtd) {
     // into vehicles (each its own anim.* row), walking and running (move.*). A jump, climb or vault that gains no height for
     // 1.5 s is let go at full speed until it ends: in 0.28.0 a slowed climb at Max could fail outright and leave the
     // character stuck. Falls, ragdolls and getting up keep the game's speed.
+    sect("actions and pace");  // (0.73.79) the slow parts, for the log
     const bool entering = PED::IS_PED_GETTING_INTO_A_VEHICLE(me) != FALSE;
     const float zNow = here.z;
     int act = 0;  // 1 jump, 2 climb, 3 vault, 4 ladder, 5 getting into a vehicle
@@ -1877,6 +1908,7 @@ void tick(const Ped& me, int who, double dtd) {
     else if (r.blendSet) letGoTop(r, me, "the spell is over");
 
     // the slower ones, twice a second
+    sect("slow spells and feet");  // (0.73.79) the slow parts, for the log
     if (g_now >= r.nextSlow) {
         r.nextSlow = g_now + 0.5;
         if (on(STAMINA) && deb > 0) {
@@ -1930,6 +1962,7 @@ void tick(const Ped& me, int who, double dtd) {
     }
 
     // health: a share of each hit given back (not of our own fall damage)
+    sect("health and hits");  // (0.73.79) the slow parts, for the log
     int hp = ENTITY::GET_ENTITY_HEALTH(me);
     if (const float mine = on(HEALTH) && buf > 0 ? std::min(0.75f, g_cfg.resist * std::min(1.5f, buf)) : 0.f; (mine > 0 || perk::resist() > 0) && r.lastHp > 0 && hp > 0 && hp < r.lastHp) {
         const float share = 1.f - (1.f - mine) * (1.f - perk::resist());  // (0.61.0: a hearty meal)
@@ -2058,6 +2091,7 @@ void tick(const Ped& me, int who, double dtd) {
     // camera. The game moves its camera only by jolts (JOLT_SHAKE), so the sway is many small ones in a steady rhythm,
     // whose strength eases in over half a second and out over a second: a gentle wobble, not a knock with each step
     // (0.28.1's were). Running, sprinting and walking out of breath from camera.from on; aiming after running; winded.
+    sect("melee and camera");  // (0.73.79) the slow parts, for the log
     if (on(CAMERA) && deb > 0) {
         const float k = std::min(1.5f, deb);
         const bool stepping = foot && !special && speed > 0.8f && (sprint || run || winded());
@@ -2101,6 +2135,7 @@ void tick(const Ped& me, int who, double dtd) {
     // at the next stop while still out of breath. The game doesn't say the played character is in this scenario: 0.30.1 took that
     // for its end and started it again every 1.7 s, and never stopped the last one, which then played out with the character stuck
     // in it. So it is started once a stop, and every way out stops it without asking.
+    sect("catch breath and walls");  // (0.73.79) the slow parts, for the log
     {
         const bool may = on(CATCH) && on(STAMINA) && deb > 0;
         if (stickPushed()) { if (r.stickSince < 0) r.stickSince = g_now; }
@@ -2125,6 +2160,10 @@ void tick(const Ped& me, int who, double dtd) {
             if (still) { if (r.stillSince < 0) r.stillSince = g_now; }
             else r.stillSince = -1;
             // by choice, out of breath or not: asked for (Tools), or standing beside a wall long enough
+            // (0.73.79) the wall looked for ahead of time, two rays a frame, in the second and a half before Lean When Idle asks
+            if (r.catchState == 0 && g_wall && g_wallIdle > 0 && s >= g_cfg.catchFrom && g_now >= r.fightUntil && r.stillSince >= 0 &&
+                g_now - r.stillSince > g_wallIdle - 1.5 && g_now >= r.wallNext - 1.5)
+                fanStep(me, 2);
             if (r.catchState == 0 && g_wall && s >= g_cfg.catchFrom && g_now >= r.fightUntil && r.stillSince >= 0) {
                 const bool asked = g_wallAsk > 0 && g_now - g_wallAsk < 15.0 && g_now - g_wallAsk > 0.5;
                 const bool idle = g_wallIdle > 0 && g_now - r.stillSince > g_wallIdle && g_now >= r.wallNext;
@@ -2271,6 +2310,7 @@ void tick(const Ped& me, int who, double dtd) {
     }
 
     // panting: a breath sound now and then while out of breath or catching it (the sound is picked on the page)
+    sect("pant");  // (0.73.79) the slow parts, for the log
     if (g_pant > 0 && deb > 0 && (winded() || (r.catchState == 2 && r.recovering) || (r.recovering && r.breath > 60.f)) && g_now >= r.nextPant && !swim) {
         AUDIO::PLAY_PAIN(me, g_pant, 0.f, FALSE, FALSE);
         acted("Panting Sound");
@@ -2279,6 +2319,7 @@ void tick(const Ped& me, int who, double dtd) {
 
     // Running must never be lost. L3 or the sprint button while walking: the heavy gait gives way for a while (it is the game's hurt walk,
     // which doesn't run). Nothing else of ours answers the run key (0.73.57): the helpers 0.69.1-0.73.53 added are gone (crouch.inc says why).
+    sect("blocks 2282-2565");  // (0.73.79) the slow parts, for the log
     {
         const bool down = runPressed(), can = foot && !swim && !special && !inScenario(me) && r.catchState < 2;
         if (down && !r.runWas && !run && !sprint && can) r.gaitOff = g_now + 20.0;
@@ -2563,6 +2604,7 @@ void tick(const Ped& me, int who, double dtd) {
             r.maxHp = top, r.maxSt = st;
         }
     }
+    sect("task probe");  // (0.73.79) the slow parts, for the log
     if (g_now >= r.nextProbe && r.seenTasks < 40) {
         r.nextProbe = g_now + 0.25;
         uint32_t t = 0;
@@ -2589,6 +2631,7 @@ void tick(const Ped& me, int who, double dtd) {
             next = g_now + 60.0;
         }
     }
+    sect("hands and gaze");  // (0.73.79) the slow parts, for the log
     {   // hands and gaze (0.38.0)
         const bool aims = PLAYER::IS_PLAYER_FREE_AIMING(player) != FALSE, seat = g_move.seated && foot;
         const bool may = foot && !swim && !special && !aims && !g_gunUp && !act && r.catchState == 0 && g_now >= r.fightUntil && wantedNow(me) == 0;  // (g_gunUp: 0.73.59)
@@ -2620,6 +2663,7 @@ void tick(const Ped& me, int who, double dtd) {
         }
     }
     mateTick(me, who);
+    sect("the rest");
 }
 
 // ---- the page --------------------------------------------------------------------------------------------------------

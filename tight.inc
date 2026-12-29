@@ -136,6 +136,9 @@ struct Gar {
     uintptr_t draw = 0;      // the part's drawable (her skeleton's)
     std::vector<Lod> lod;    // lod[0]: that one; the others once found
     int find = 0;            // 0 not looked for, 1 looking, 2 found, -1 not found
+    uintptr_t tableAt = 0;   // (0.73.79) where its entry in the look's draw table was found: looked at again for a close-up level (+hi)
+    double recheck = 0;      // (0.73.79) when to look there again
+    bool saidNear = false;   // (0.73.79) the names next to it, once, for the log
     double since = 0;        // when it was first looked for
     room::Vals want{};
     bool worn = false, skin = false;
@@ -603,23 +606,41 @@ int scanRun(const uint64_t* p, size_t n, uint64_t lo, uint64_t hi, const uint64_
     }
     return got;
 }
+// (0.73.79) The close-up model is a file of its own, "<name>+hi" (the sun dress's: 5581 vertices, beside 997, 2444 and 3939), streamed in
+// only near the camera: it was never among the levels found (0.73.76's measure). Its name is taken as the garment's too.
+bool sameGarment(const std::string& n, const std::string& model) { return n == model || n == model + "+hi"; }
+// The table's entries around a hit (4 on either side, 0x18 bytes apart; 0.73.79: was 2): the levels of detail not known yet.
+int nearLevels(Gar& g, uintptr_t at) {
+    int got = 0;
+    std::string nearBy;
+    for (int k = -4; k <= 4; ++k) {
+        uintptr_t d = 0;
+        if (k == 0 || !rd(at + intptr_t(k) * 0x18, d) || d < 0x10000 || d == g.draw) continue;
+        uintptr_t ml = 0;
+        if (!rd(d + 0x50, ml) || ml <= 0x10000) continue;
+        const std::string n = nameAt(d);
+        if (!g.saidNear && !n.empty()) nearBy += (nearBy.empty() ? "" : ", ") + std::to_string(k) + " " + n;
+        if (!sameGarment(n, g.model)) continue;
+        bool had = false;
+        for (const Lod& L : g.lod) had = had || L.draw == d;
+        if (had) continue;
+        Lod L;
+        L.draw = d, g.lod.push_back(L), ++got;
+        if (n != g.model) logf("tight clothes: %s: its close-up model (%s) found: it moves too", g.model.c_str(), n.c_str());
+    }
+    if (!g.saidNear) g.saidNear = true, logf("tight clothes: %s: next to it in the draw table: %s", g.model.c_str(), nearBy.empty() ? "nothing of a name" : nearBy.c_str());
+    return got;
+}
 // A hit: the table's entry for one of them; the others of its name 0x18 bytes on either side.
 void found(uintptr_t at) {
     uintptr_t v = 0;
     if (!rd(at, v)) return;
     for (Gar& g : g_g) {
         if (g.find != 1 || g.draw != v) continue;
-        std::vector<uintptr_t> lods;
-        for (int k = -2; k <= 2; ++k) {
-            uintptr_t d = 0;
-            if (k == 0 || !rd(at + intptr_t(k) * 0x18, d) || d < 0x10000 || d == g.draw) continue;
-            uintptr_t ml = 0;
-            if (rd(d + 0x50, ml) && ml > 0x10000 && nameAt(d) == g.model && std::find(lods.begin(), lods.end(), d) == lods.end()) lods.push_back(d);
-        }
-        if (lods.empty()) continue;
-        for (uintptr_t d : lods) { Lod L; L.draw = d; g.lod.push_back(L); }
-        g.find = 2;
-        logf("tight clothes: %s: %d more levels of detail found (after %.1f s, %.0f MB looked at)", g.model.c_str(), int(lods.size()), g_now - g_find.began, double(g_find.read) / 1048576.0);
+        const int got = nearLevels(g, at);
+        if (!got) continue;
+        g.find = 2, g.tableAt = at, g.recheck = g_now + 3.0;
+        logf("tight clothes: %s: %d more levels of detail found (after %.1f s, %.0f MB looked at)", g.model.c_str(), got, g_now - g_find.began, double(g_find.read) / 1048576.0);
     }
 }
 void findStep(double budgetMs) {
@@ -791,6 +812,17 @@ void tick(bool stop) {
         }
         if (!g.skin) continue;
         if (any && g.find == 0) g.find = 1, g.since = g_now;
+        if (any && g.find == 2 && g.tableAt && g_now >= g.recheck) {  // (0.73.79) a close-up level streamed in since: a few reads, every 3 s
+            g.recheck = g_now + 3.0;
+            for (size_t k = g.lod.size(); k-- > 1;) {  // a level streamed out (every buffer of it dead): forgotten, found again if it comes back
+                bool live = !g.lod[k].read || g.lod[k].geo.empty();
+                for (const Geo& e : g.lod[k].geo) live = live || !e.dead;
+                if (!live) g.lod.erase(g.lod.begin() + intptr_t(k));
+            }
+            uintptr_t v = 0;
+            if (rd(g.tableAt, v) && v == g.draw) nearLevels(g, g.tableAt);
+            else g.tableAt = 0;
+        }
         search = search || g.find == 1;
         // (0.73.43) one level of detail a tick, read or written, the highest first: every row on thousands of vertices takes a millisecond or so
         // a level; a slider held down moves the highest level each tick, the others once it stops

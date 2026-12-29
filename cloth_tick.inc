@@ -199,11 +199,29 @@ const SkelSet* folSet() {  // (0.73.46) the follow's body: the played one, or th
     return nullptr;
 }
 std::string path() { return g_dir + "cloth_probe.txt"; }
+// (0.73.79) Both files only with On the Screen > Detailed Log on, and each started afresh past 1 MB: cloth_follow.txt was written every 5 s
+// on the game's thread (385 KB by 2026-12-28), a file opened, grown and shut each time (the user: "refine anything that could create a hitch")
+bool fileRoom(const std::string& p) {
+    if (!g_detailLog.load(std::memory_order_relaxed)) return false;
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (GetFileAttributesExW(wpath(p).c_str(), GetFileExInfoStandard, &a) && (a.nFileSizeHigh || a.nFileSizeLow > 1048576u)) DeleteFileW(wpath(p).c_str());
+    return true;
+}
+// (0.73.79) the lines of one report kept, and written at once when the next report begins (a line a time opened the file 6-20 times a report)
+std::string g_folBuf;
+void folFlush() {
+    if (g_folBuf.empty()) return;
+    if (fileRoom(g_dir + "cloth_follow.txt")) { std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::app); if (f) f << g_folBuf; }
+    g_folBuf.clear();
+}
 void folPut(const std::string& line) {  // (0.73.15) cloth_follow.txt: what Cloth Follows Body writes and the stutter counter
-    std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::app);
-    if (f) f << line << "\n";
+    if (!g_detailLog.load(std::memory_order_relaxed)) return g_folBuf.clear();
+    if (!line.empty() && line[0] == '\n') folFlush();
+    g_folBuf += line, g_folBuf += '\n';
+    if (g_folBuf.size() > 32768) folFlush();
 }
 void put(const std::string& line) {
+    if (!fileRoom(path())) return;
     std::ofstream f(wpath(path()), std::ios::app);
     if (f) f << line << "\n";
 }
@@ -642,7 +660,7 @@ void tick(const Ped& me, bool enabled) {
                 ++g_version, g_refreshAt = 0;  // (bound again: the list is made while it is on)
                 logf("cloth follows body: on (butt slider %.0f %%, belly slider %.0f %%, belly shape in cloth %.0f %%, top shape in cloth %.0f %%, eased in over %.1f s)", pct * 100.f, pctB * 100.f, pctSh * 100.f,
                      pctTp * 100.f, std::max(std::max(std::max(pct, pctB), pctSh), pctTp) * 0.5f);
-                { std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::trunc); if (f) f << "# Living Large 0.73.24: Clothes > Cloth Follows Body and Cloth Follows Belly. What it writes, and every 5 s each buffer her copies go into: how often it got the push,\n"
+                if (g_detailLog.load(std::memory_order_relaxed)) { std::ofstream f(wpath(g_dir + "cloth_follow.txt"), std::ios::trunc); if (f) f << "# Living Large 0.73.24: Clothes > Cloth Follows Body and Cloth Follows Belly. What it writes, and every 5 s each buffer her copies go into: how often it got the push,\n"
                                                                                    "# and each belly bone's push: out of the belly's rest shape, and the belly's live swing on top of it (mm, in its parent's frame: times the parent's size\n"
                                                                                    "# for real mm), and how far the belly's front swings there (the skeleton's space, real mm): the live swing follows that point.\n"; }
                 { OwnLock lk; for (Role& x : g_roles) x = Role{}; layForget(); }  // (layForget: 0.73.22 review)

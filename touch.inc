@@ -109,7 +109,10 @@ void onBody(What w, const Surface& s, const Frame& f, int side, float t, Aim& m)
     if (s.normal(a * g, h, 0.042f, n)) memcpy(m.out, n, 12);
 }
 struct Fit { float off = 0, bend[3] = {}; bool bends = false; };
-constexpr float kCloth = 0.008f;  // between skin and palm: what is worn
+// between skin and palm: what is worn. (0.73.79) By what she has on (g_handCloth, set as she is bound: living_large.cpp addFront): bare
+// 4 mm, a top 9 mm, a jacket, hoodie or coat over it 20 mm. It was 8 mm for all, and a hand went into a hoodie (the user, Hands Follow
+// the Body: "follow the character's mesh more precisely to avoid clipping").
+inline std::atomic<float> g_handCloth{0.008f};
 // An aim laid on the surface: from where it is meant to be the nearest place round the body; the palm flat on the skin there, over its whole size; the fingers as
 // the skin goes on before them. shift: so much further round to the hand's own side (radians).
 bool lay(const Surface& s, Aim& m, int side, float shift, Fit* fit) {
@@ -133,9 +136,11 @@ bool lay(const Surface& s, Aim& m, int side, float shift, Fit* fit) {
         return dot(e, n);
     };
     float most = 0;
-    static const float kPalm[8][2] = {{-0.055f, 0}, {-0.045f, 0.032f}, {-0.045f, -0.032f}, {0, 0.040f}, {0, -0.040f}, {0.030f, 0.036f}, {0.030f, -0.036f}, {0.042f, 0}};
+    // (0.73.79) 14 points over the palm, its heel too (-0.072): with 8 the heel and the edges went into a round belly between them
+    static const float kPalm[14][2] = {{-0.072f, 0}, {-0.062f, 0.026f}, {-0.062f, -0.026f}, {-0.055f, 0}, {-0.045f, 0.032f}, {-0.045f, -0.032f}, {-0.020f, 0.042f}, {-0.020f, -0.042f},
+                                       {0, 0.040f}, {0, -0.040f}, {0.030f, 0.036f}, {0.030f, -0.036f}, {0.042f, 0}, {0.015f, 0}};
     for (const auto& p : kPalm) most = std::max(most, high(p[0], p[1]));
-    fit->off = std::min(0.05f, most) + kCloth;
+    fit->off = std::min(0.05f, most) + g_handCloth.load(std::memory_order_relaxed);
     float g0 = 9, g1 = 9, g2 = 9;  // (the least of three fingers: none goes in)
     for (float v : {-0.028f, 0.f, 0.028f}) {
         const float k0 = high(0.040f, v), k1 = high(0.078f, v), k2 = high(0.104f, v), k3 = high(0.122f, v);

@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-28, up to 0.73.78)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-29, up to 0.73.79)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,19 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.79 (built 2026-12-29)
+A pass for hitches (the user: "refine anything that could create a hitch. Also clean up unused parts of the mod or trash from older versions").
+- 🔵 Changing clothes binds her skeleton again, up to 12 times while it settles, and "span and front" took up to 87 ms of each. The rest place of a bone was worked out by walking every garment part once for the bone and once for each bone above it, hundreds of times a bind. Now each is worked out once an update.
+- 🔵 Lean When Idle looked for a wall with 24 blocking probes in one frame, every 10 s while she stood still. Its 16 rays round the body now go two a frame in the second and a half before, and are kept for 2 s.
+- 🔵 Lifestyle's once-a-second work (calories, workouts, the mirror, the figure, the goal) is spread over four frames (2-3 ms in one before).
+- 🔵 cloth_follow.txt (Cloth Follows Body's report) was written every 5 s, the file opened for each line: now once a report, only with Detailed Log on, and started afresh past 1 MB. The same for cloth_probe.txt.
+- The log names the effects' slowest parts on a slow update ("slow update: the effects' slowest parts: ..."), and says it every 2 s (was 5 s), for the next pass.
+- Removed: what was left of Belly as a Shelf (removed in 0.73.62): its check at each start for a thing an earlier copy left listed every object in the world.
+- 🔵 Tight Clothes: a garment's close-up model ("+hi", streamed in near the camera; the sun dress has one of 5581 vertices) is found and moves too, looked for again every 3 s; one streamed out is forgotten. The log: "tight clothes: ...: its close-up model (...) found" and once the names next to it in the game's draw table.
+- 🔵 Hands Follow the Body: the gap between the skin and the palm goes by what she wears (bare 4 mm, a top 9 mm, a jacket, hoodie or coat 20 mm; 8 mm for all before), and 14 points over the palm, its heel too, keep it out of the body (8 before).
+- 🔵 Midday Heat: none in the rain or in a car (a bike still counts).
+- The mods folder: 84 old copies of the mod (279 MB) moved to Larp\backups\old-livinglarge-copies-2026-12-29.
 
 ## 0.73.78 (built 2026-12-28)
 - 🔵 Sitting or lying, the arms' angles are the game's (the user: "While the character is sitting, laying on a bed, on a couch etc, I'd rather have the arm angle adjustments turned off... The arm is contorted into the leg"). Found by the body itself, as the seat effects are: seated (the thighs out of line with the torso), or the torso laid back (a bed, a couch's back). Every seat counts, not only the game's bench scenarios. Arms Out, the arms off the hips, Arms Into the Belly's elbow and the gestures stop there; they come back over half a second once she is up. The played character only. The log: "arms: sitting or lying: ..." / "arms: up again: ...".

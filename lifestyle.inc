@@ -319,17 +319,27 @@ void endOfDay() {
 }
 
 void tick(int who) {
+    // (0.73.79) the once-a-second work in four pieces on four frames running (all in one frame it was 2-3 ms each second: the user,
+    // "refine anything that could create a hitch")
     static double clockAt = 0;
-    if (g_now >= clockAt && who >= 0) {
-        clockAt = g_now + 1.0;
+    static int piece = 0;
+    if (who < 0) piece = 0;
+    else if (piece == 0 && g_now >= clockAt) {
+        clockAt = g_now + 1.0, piece = 1;
         const int h = CLOCK::GET_CLOCK_HOURS();
         if (h >= 0 && h < 24) {
             if (g_lastHour >= 0 && h < g_lastHour && g_now >= g_quietUntil) endOfDay();
             g_lastHour = h;
         }
         kcalTick(who);
+    } else if (piece == 1) {
+        piece = 2;
         for (int w = 0; w < 2; ++w) workTick(w);
+    } else if (piece == 2) {
+        piece = 3;
         mirrorTick(who);
+    } else if (piece == 3) {
+        piece = 0;
         fx::figureTick();
         for (int w = 0; w < 2; ++w) g_burnNight[w] = std::max(g_today[w].burn, g_today[w].burnYesterday);
         bool met = false;

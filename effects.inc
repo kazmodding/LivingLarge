@@ -73,7 +73,7 @@ int wantedNow(const Ped& me) {
 }
 // (0.73.73) Try It for Heavy Gait (the user: "Needs testing. We have already worked on it, but didn't finish this part"): a limp
 // without a fall, and the hurt look for a while, without being sore or winded
-double g_limpAsk = -1, g_hurtLookUntil = -1;
+double g_limpAsk = -1;
 bool g_handsView = false;  // (0.73.77) the phone or a first-person view: the arms, the back and the hips the game's, as with the gun (cfit::g_gunUp)
 bool g_gunUp = false;  // (0.73.59) the gun is up, or was half a second ago (cfit::g_gunUp for the pose)
 
@@ -223,8 +223,8 @@ void writeDefaultCfg() {
          "catch.finish_seconds=30\n"
          "# Panting: a breath sound about every this many seconds while out of breath (the sound: Steps, Rest and Aches > Panting Sound).\n"
          "voice.pant_every=2.2\n"
-         "# Heavy gait: the game's hurt walk while sore, out of breath or too hot, from this stage on (how strong: Body in Motion >\n# Constant Hurt Look). After a hard\n"
-         "# landing the limp shows this many seconds longer than the walk-only spell.\n"
+         "# Heavy gait: after a hard landing the limp shows this many seconds longer than the walk-only spell. (gait.from: not used\n"
+         "# since 0.73.91, when Constant Hurt Look went.)\n"
          "gait.from=8\ngait.limp_extra=4\n"
          "# Food coma after a big meal: seconds at Chubby 1 and at Max, how much slower, percent, and the seconds of eating it\n"
          "# takes (the stagger: Food > Food Coma Stagger).\n"
@@ -380,11 +380,11 @@ enum Group { MOVE, STAMINA, CLIMB, SWIM, HEALTH, CAMERA, SWEAT, BIKES, HEAT, FOO
 bool g_on = true;
 bool g_tallOut = true;  // (0.71.14) Tall Walls Out of Reach: climbs past the stage's height are given up (off: every climb the game allows)
 bool g_group[GROUPS] = {true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, true, true, true};
-int g_pant = 0;                                          // the panting sound (PLAY_PAIN's type), 0 none
-int g_breathing = 200, g_chestAir = 100, g_waddle = 100, g_posture = 100, g_ripple = 100, g_dip = 100;
-float g_dipDelay = 1.5f;  // seconds from standing at the vehicle, getting in, to the dip (0.32.0; 0.31.2 counted from the order)  // percent (0.31.0): the moving body
-int g_limp = 100;                                        // percent: the limp after a hard landing (its lean and uneven steps)
-int g_gait = 0, g_stagger = 35;                          // percent: the heavy gait at Max, the food coma's drunkness
+int g_pant = 3;                                          // the panting sound (PLAY_PAIN's type), 0 none
+int g_breathing = 100, g_chestAir = 100, g_waddle = 100, g_posture = 100, g_ripple = 100, g_dip = 100;
+float g_dipDelay = 1.7f;  // seconds from standing at the vehicle, getting in, to the dip (0.32.0; 0.31.2 counted from the order)  // percent (0.31.0): the moving body
+int g_limp = 200;                                        // percent: the limp after a hard landing (its lean and uneven steps)
+int g_stagger = 80;                                      // percent: the food coma's drunkness
 int g_strength = 100;      // percent, all effects
 bool g_condOn = true;      // conditioning eases the debuffs and adds to the buffs
 int g_charStrength[2] = {100, 100};  // Profiles: each character's own strength, percent
@@ -807,28 +807,19 @@ void off() {
 // ---- the other character, for Companion ------------------------------------------------------------------------------
 // GET_PED_NEARBY_PEDS writes a pointer to the game's own array into the first cell (Kerosene's game.cpp, 2026-12-02):
 // {type, ?, count, ?, element type, then 16-byte references from qword 5}.
-bool readableMem(uint64_t p, size_t n) {
-    if (p < 0x10000 || p + n < p) return false;
-    MEMORY_BASIC_INFORMATION mi;
-    for (uint64_t q = p & ~0xFFFull; q < p + n; q += 0x1000)
-        if (!VirtualQuery(reinterpret_cast<void*>(q), &mi, sizeof mi) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
-            !(mi.Protect & 0xEE))
-            return false;
-    return true;
-}
 // Every ped near me (fn returns true to stop).
 template <class F> void forNearby(const Ped& me, F fn) {
     alignas(16) uint64_t buf[8] = {};
     PED::GET_PED_NEARBY_PEDS(me, reinterpret_cast<Any>(buf), -1);
     const uint64_t arr = buf[0];
-    if (!readableMem(arr, 0x30)) return;
+    if (!there(arr, 0x30)) return;
     const uint64_t* q = reinterpret_cast<const uint64_t*>(arr);
     const uint64_t count = q[2];
-    if (count == 0 || count > 512 || !readableMem(arr + 0x28, size_t(count) * 16)) return;
+    if (count == 0 || count > 512 || !there(arr + 0x28, size_t(count) * 16)) return;
     for (uint64_t i = 0; i < count; ++i) {
         Ped e;
         e.a = q[5 + i * 2], e.b = q[6 + i * 2];
-        if (e != me && alive(e) && ENTITY::IS_ENTITY_A_PED(e) && fn(e)) return;
+        if (e != me && alive(e) && fn(e)) return;  // (0.73.87: not asked whether each is a person: the list holds nobody else)
     }
 }
 Ped findMate(const Ped& me, int other) {
@@ -903,8 +894,9 @@ void tierNotice(int s) {
     g_run.tier = t;
     if (!first && t > was) tips::due(tips::TIER);  // (0.73.5)
     if (first || !on(NOTICES)) return;
-    if (t == 0) newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: back to the game's own movement.");  // (0.73.67: the Fitness app's card)
-    else newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: now moving at the %s tier. %s", kTier[t], summary(s).c_str());
+    // (0.73.82) the Fitness box: the ring is the tier, of the three
+    if (t == 0) fitnessf("Movement Tier", 0.f, fitbox::TIER, "Back to the game's own movement.");
+    else fitnessf("Movement Tier", float(t) / 3.f, fitbox::TIER, "Now moving at the %s tier. %s", kTier[t], summary(s).c_str());
     acted("Tier Notices");
 }
 
@@ -928,16 +920,25 @@ bool sceneMayBe() {
     return alive(me) && g_run.catchState < 2 && !g_run.act && !PED::IS_PED_IN_ANY_VEHICLE(me, TRUE, FALSE, FALSE) && !TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION(me, FALSE);
 }
 // The player wanting to do something now: the stick, a move key, A B X Y, the triggers or the mouse (to end catching breath).
+// (0.73.90) what moveInput saw last, for the log: catching breath ended "by the player" with nothing pressed (2026-12-30)
+char g_inputWhy[64] = "";
 bool moveInput() {
-    if (stickPushed() || pressed("INPUT_JUMP") || pressed("INPUT_SPRINT") || pressed("INPUT_AIM") || pressed("INPUT_ATTACK")) return true;
+    const auto why = [](const char* w, int v = 0) { std::snprintf(g_inputWhy, sizeof g_inputWhy, v ? "%s %d" : "%s", w, v); return true; };
+    if (stickPushed()) return why("the move control", int(100.f * std::max(std::fabs(ctl("INPUT_MOVE_LR")), std::fabs(ctl("INPUT_MOVE_UD")))));
+    for (const char* c : {"INPUT_JUMP", "INPUT_SPRINT", "INPUT_AIM", "INPUT_ATTACK"})
+        if (pressed(c)) return why(c);
     VhPad pad;
-    if (getPadState(&pad) && (std::abs(int(pad.thumbLX)) > 7000 || std::abs(int(pad.thumbLY)) > 7000 || (pad.buttons & 0xF000) ||
-                              pad.leftTrigger > 60 || pad.rightTrigger > 60)) return true;
+    if (getPadState(&pad)) {
+        if (std::abs(int(pad.thumbLX)) > 7000 || std::abs(int(pad.thumbLY)) > 7000) return why("the pad's left stick", std::max(std::abs(int(pad.thumbLX)), std::abs(int(pad.thumbLY))));
+        if (pad.buttons & 0xF000) return why("pad buttons", int(pad.buttons & 0xF000));
+        if (pad.leftTrigger > 60) return why("the pad's left trigger", pad.leftTrigger);
+        if (pad.rightTrigger > 60) return why("the pad's right trigger", pad.rightTrigger);
+    }
     DWORD pid = 0;
     const HWND fg = GetForegroundWindow();
     if (!fg || !GetWindowThreadProcessId(fg, &pid) || pid != GetCurrentProcessId()) return false;
     for (int k : {int('W'), int('A'), int('S'), int('D'), VK_SPACE, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_LBUTTON, VK_RBUTTON})
-        if (GetAsyncKeyState(k) & 0x8000) return true;
+        if (GetAsyncKeyState(k) & 0x8000) return why("key", k);
     return false;
 }
 // The game's eating scenarios (Kerosene's Animations list): standing, chair, armchair, bench, stool, curb, ground, ledge, wall.
@@ -970,8 +971,8 @@ uint32_t pickCatch(int s, float breath, uint32_t last, bool fight, bool& low) {
 // ---- leaning on a wall (0.33.0) ----
 // A wall near enough: flat, upright and standing on the same ground. Where to stand at it and which way to face for the game's idle.
 bool g_wall = true;
-int g_wallIdle = 0;          // seconds of standing still beside a wall after which they lean on it without being out of breath; 0: never
-float g_wallGap = 0.35f;     // metres from the wall to the middle of the body
+int g_wallIdle = 20;         // seconds of standing still beside a wall after which they lean on it without being out of breath; 0: never
+float g_wallGap = 0.60f;     // metres from the wall to the middle of the body
 double g_wallAsk = -1;       // Tools > Lean on Wall
 struct Wall { uint32_t hash = 0; Vector3 at; float heading = 0, far1 = 0, faces = 0, stands = 0; bool low = false; const char* side = ""; };  // heading, faces: degrees (the game counts in radians); faces: where they should look, stands: how high the body's middle is
 // What an idle turned out to do with the place it is given, put right the next time: degrees, metres (0.33.2).
@@ -996,7 +997,7 @@ float wallHeading(float nx, float ny, int how) {
 const char* g_wallWhy = "";
 // (0.73.79) The 16 rays round the body that look for the nearest wall, a few a frame: all in one frame they were a hitch (24 blocking
 // probes in all), every 10 s while she stood still for Lean When Idle. Done ahead of time, kept 2 s for where she stands.
-struct Fan { Vector3 c{}; double done = -10; int i = 0; float best = 1e9f, P[3] = {}, N[3] = {}; bool on = false; } g_fan;
+struct Fan { Vector3 c{}; double done = -10; int i = 0, hits = 0, upright = 0; float best = 1e9f, nearest = 1e9f, P[3] = {}, N[3] = {}; bool on = false; } g_fan;  // (0.73.90: hits, upright, nearest: for the log)
 constexpr float kWallReach = 1.8f;
 void fanStep(const Ped& me, int rays) {
     const Vector3 c = ENTITY::GET_ENTITY_COORDS(me, FALSE);  // (the middle of the body, about a metre up)
@@ -1007,6 +1008,8 @@ void fanStep(const Ped& me, int rays) {
         float p[3], n[3];
         if (!ray(vec3(o.x, o.y, o.z + 0.2f), vec3(o.x + x * kWallReach, o.y + y * kWallReach, o.z + 0.2f), me, p, n)) continue;
         const float d = std::sqrt((p[0] - o.x) * (p[0] - o.x) + (p[1] - o.y) * (p[1] - o.y));
+        ++g_fan.hits, g_fan.nearest = std::min(g_fan.nearest, d);
+        if (std::fabs(n[2]) <= 0.20f) ++g_fan.upright;
         if (std::fabs(n[2]) > 0.20f || x * n[0] + y * n[1] > -0.5f || d >= g_fan.best) continue;  // (0.73.63: a little out of upright is still a wall, 0.12 before)
         g_fan.best = d, memcpy(g_fan.P, p, 12), memcpy(g_fan.N, n, 12);
     }
@@ -1022,7 +1025,12 @@ bool findWall(const Ped& me, int s, Wall& w, bool tired, bool ground) {
     const float best = g_fan.best;
     float P[3], N[3];
     memcpy(P, g_fan.P, 12), memcpy(N, g_fan.N, 12);
-    if (best > reach) return g_wallWhy = "nothing upright within 1.8 m", false;
+    if (best > reach) {  // (0.73.90) what the rays did meet, for the log: "Lean on Wall" found nothing beside a wall (2026-12-30)
+        static char why[112];
+        std::snprintf(why, sizeof why, "nothing upright within 1.8 m: %d of 16 rays hit, %d of them upright, nearest %.2f m, %.0f m up", g_fan.hits, g_fan.upright,
+                      g_fan.hits ? g_fan.nearest : 0.f, g_fan.c.z);
+        return g_wallWhy = why, false;
+    }
     const float nl = std::sqrt(N[0] * N[0] + N[1] * N[1]), nx = N[0] / nl, ny = N[1] / nl;
     // flat and whole where the body goes: at the hip and the shoulder, and to both sides (0.73.63: 10 cm of give, was 7; the sides at 28 cm,
     // then at 18 cm, so a door frame or a pillar's edge beside her no longer rules out the whole wall)
@@ -1249,7 +1257,7 @@ void tick(const Ped& me, int who, double dtd) {
     if (g_now >= r.nextFight || g_now < r.nextFight - 1.0) {
         r.nextFight = g_now + 0.4;
         bool fight = g_gunUp || PED::IS_PED_IN_MELEE_COMBAT(me) || PED::IS_PED_SHOOTING(me);
-        if (!fight) forNearby(me, [&](const Ped& e) { return !PED::IS_PED_DEAD_OR_DYING(e, TRUE) && PED::IS_PED_IN_COMBAT(e, me) ? (fight = true) : false; });
+        if (!fight) forNearby(me, [&](const Ped& e) { return PED::IS_PED_IN_COMBAT(e, me) && !PED::IS_PED_DEAD_OR_DYING(e, TRUE) ? (fight = true) : false; });  // (0.73.87: the rare one first)
         static bool was = false;
         static int told = 0;
         if (fight && !was && g_now >= r.fightUntil && told < 30) ++told, logf("fight: begins (gun %d, melee %d, wanted %d)", int(g_gunUp), int(PED::IS_PED_IN_MELEE_COMBAT(me) != FALSE), wantedNow(me));
@@ -1765,7 +1773,7 @@ void tick(const Ped& me, int who, double dtd) {
         forNearby(me, [&](const Ped& e) {
             const Vector3 q = ENTITY::GET_ENTITY_COORDS(e, FALSE);
             const float dx = q.x - p.x, dy = q.y - p.y, d = std::sqrt(dx * dx + dy * dy);
-            if (d > 1.0f || d < 0.05f || std::fabs(q.z - p.z) > 1.0f || (dx * fw.x + dy * fw.y) / d < 0.5f) return false;  // (0.67.0: touching, ahead)
+            if (d > 0.5f + 0.25f * std::min(1.f, buf) || d < 0.05f || std::fabs(q.z - p.z) > 1.0f || (dx * fw.x + dy * fw.y) / d < 0.5f) return false;  // (0.67.0: touching, ahead; 0.73.90: 1.0 m was beyond a touch, F031)
             for (auto& k : r.knocked) if (k.first == e) return false;
             if (PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE) || PED::IS_PED_DEAD_OR_DYING(e, TRUE) || PED::IS_PED_RAGDOLL(e) || whoOf(e) >= 0) return false;
             // (0.67.0) The push is a change of speed (scaled by their mass): it was 30 m/s, so people flew off. Now what a heavy
@@ -2172,7 +2180,7 @@ void tick(const Ped& me, int who, double dtd) {
                     r.wallNext = g_now + 10.0;
                     if (findWall(me, s, w, false, false)) r.catchState = 1, r.leisure = true, r.wallTired = asked;
                     else if (asked) notifyf("Living Large: no flat wall within reach"), logf("effects: wall: none found (%s)", g_wallWhy);
-                    else { static int told = 0; if (told < 40 && *g_wallWhy && std::strcmp(g_wallWhy, "nothing upright within 1.8 m")) ++told, logf("effects: lean when idle: no lean (%s)", g_wallWhy); }
+                    else { static int told = 0; if (told < 40 && *g_wallWhy && std::strncmp(g_wallWhy, "nothing upright", 15)) ++told, logf("effects: lean when idle: no lean (%s)", g_wallWhy); }
                     g_wallAsk = -1;
                 }
             }
@@ -2245,7 +2253,7 @@ void tick(const Ped& me, int who, double dtd) {
                 else if (r.catchGone < 0) r.catchGone = g_now;
                 if (input || gunOut) {
                     leave(true);  // (0.71.4) the stick pushed, a weapon or a fight: the game's quick way out (the normal one took about 2 s)
-                    logf("effects: catching breath left %s after %.1f s (breath %.0f%% used)", gunOut ? "for the weapon in the hands" : "by the player", t, r.breath);
+                    logf("effects: catching breath left %s%s after %.1f s (breath %.0f%% used)", gunOut ? "for the weapon in the hands" : "by the player: ", gunOut ? "" : g_inputWhy, t, r.breath);
                 } else if (r.catchLow && g_now < r.fightUntil) {
                     leave(true);
                     logf("effects: catching breath: up from the ground after %.1f s: a fight", t);
@@ -2371,24 +2379,12 @@ void tick(const Ped& me, int who, double dtd) {
         float g = 0;
         if (on(GAIT) && foot && !swim && !special && deb > 0 && !inScenario(me) && r.catchState != 2) {
             if (g_now < r.limpShow) g = std::min(1.f, g_limp / 100.f);
-            else if (g_now < g_hurtLookUntil) g = std::max(0.5f, std::min(1.f, g_gait / 100.f));  // (0.73.73) Try It: Hurt Look Now
             else if (on(COMA) && g_now < r.comaUntil) g = 0.2f;  // the hurt look on the face: it was there in 0.30.0, which had this on
-            else if (s >= g_cfg.gaitFrom && g_gait > 0 && g_now >= r.gaitOff && !sprint && !run && !(TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO(me) > 1.5f) &&
-                     g_now >= r.fightUntil && wantedNow(me) == 0) {
-                // (0.73.59) Constant Hurt Look follows how she is: sore feet and back (from where they show in the walk), out of breath (all of
-                // it while winded, less as the breath comes back), the midday heat building up (all of it in a heat strain). Fine again: gone.
-                // Never in a fight or while wanted. Until now it was on all the time from High 1, tied to nothing.
-                const float span = float(kStages - 1 - g_cfg.gaitFrom);
-                const float sore = std::min(1.f, std::max(0.f, g_move.hurts));
-                const float breath = winded() ? 1.f : r.recovering ? std::min(1.f, std::max(0.f, (r.breath - g_cfg.recoverTo) / std::max(1.f, 100.f - g_cfg.recoverTo))) : 0.f;
-                const float hot = g_now < r.strainUntil ? 1.f : r.hot && g_cfg.strainAfter > 0 ? 0.6f * std::min(1.f, r.heatLoad / g_cfg.strainAfter) : 0.f;
-                const float feels = std::max(sore, std::max(breath, hot));
-                g = g_gait / 100.f * feels * (span > 0 ? 0.4f + 0.6f * float(s - g_cfg.gaitFrom) / span : 1.f) * std::min(1.f, deb / std::max(0.01f, partOfMax(s)));
-            }
+            // (0.73.91) Constant Hurt Look (0.73.59, from High 1 while sore, winded or hot) removed at the user's word, with Tools > Hurt Look Now
         }
         if (g > 0.01f) {
             ourHurtWalk(me, TRUE, std::min(1.f, g));
-            actedFor(g_now < r.limpShow ? "Limp Strength" : s >= g_cfg.gaitFrom && g_gait > 0 && !(on(COMA) && g_now < r.comaUntil) ? "Constant Hurt Look" : "Heavy Gait", dt);
+            actedFor(g_now < r.limpShow ? "Limp Strength" : "Heavy Gait", dt);
             if (!r.gaitSet && g_now >= r.nextGait) r.nextGait = g_now + 10.0, logf("effects: heavy gait %.2f%s", g, g_now < r.limpShow ? " (limping)" : "");
             r.gaitSet = true;
         } else if (r.gaitSet) ourHurtWalk(me, FALSE, 0.f), r.gaitSet = false;
@@ -2659,6 +2655,7 @@ void tick(const Ped& me, int who, double dtd) {
         if (asks) hideUntil = g_now + 0.6;
         if (g_now >= hideUntil) {
             life::drawMirror();
+            fitbox::draw();  // (0.73.82)
             drawStatus(who, s);
         }
     }
@@ -2722,7 +2719,6 @@ void onGroup(void* u, int32_t v) {
 }
 void onStrength(void*, int32_t v) { g_strength = std::max(0, std::min(200, v)); }
 void onCond(void*, int32_t v) { g_condOn = v != 0; }
-void onGait(void*, int32_t v) { g_gait = std::max(0, std::min(100, v)); }
 int pct(int32_t v) { return std::max(0, std::min(300, v)); }
 void onChestAir(void*, int32_t v) { g_chestAir = pct(v); }
 void onBreathing(void*, int32_t v) { g_breathing = pct(v); }
@@ -2802,7 +2798,7 @@ void makePage(void* c, KeroMenu main) {
     static const Row kNew[] = {
         {CATCH, "Catch Breath", "From Chubby 1, out of breath and standing still: a resting idle, a different one each time, until breath is back, which counts as rest. Walk off at any moment."},
         {GROUND, "Ground Rests", "Catch Breath now and then sits or (High 4 on) lies down on the ground, never in a fight, when there is a long rest ahead. Off: standing only."},
-        {GAIT, "Heavy Gait", "A limp after a hard landing (Limp Strength) and, if you want it, a hurt look from High 1 while sore, out of breath or too hot (Constant Hurt Look)."},
+        {GAIT, "Heavy Gait", "A limp after a hard landing (Limp Strength), and the hurt look of a food coma."},
         {COMA, "Food Coma", "After a big meal (eating seen, or Tools > Big Meal): sway, slower, no sprinting for a while; longer the heavier."},
     };
     auto rows = [&](const Row* r, size_t n) {
@@ -2885,7 +2881,7 @@ void makePage(void* c, KeroMenu main) {
         }, nullptr));
     }
     g_api->add_header(c, page, "Face");
-    saved.push_back(g_api->add_toggle(c, page, "Double Chin Looking Down", "Looking down pushes up a double chin, more with every stage. Off: the chin only goes by the stage.", 1, [](void*, int32_t v) { cfit::g_chinOn.store(v != 0); }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Double Chin Looking Down", "Looking down pushes up a double chin, more with every stage. Off: the chin only goes by the stage.", 0, [](void*, int32_t v) { cfit::g_chinOn.store(v != 0); }, nullptr));
     // (0.73.67) how much
     saved.push_back(g_api->add_int(c, page, "Double Chin Strength", "Percent. How far looking down pushes the double chin up. 100: all of the chin shape when she looks right down; above 100 more than that. 0: off.", cfit::g_chinBy.load(), 0, 400, 10, "%d%%",
                                    [](void*, int32_t v) { cfit::g_chinBy.store(std::max(0, std::min(400, v))); }, nullptr));
@@ -2894,8 +2890,7 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Wall Leaning", "Out of breath near a flat wall, they lean on it instead of the other idles. Walk off at any time. Needs Catch Breath. Try it: Tools > Lean on Wall.", 1, [](void*, int32_t v) { g_wall = v != 0; }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Lean When Idle", "Seconds of standing still beside a wall after which they lean on it though not out of breath. 0: never.", g_wallIdle, 0, 120, 5, "%d s", [](void*, int32_t v) { g_wallIdle = std::max(0, std::min(120, int(v))); }, nullptr));
     saved.push_back(g_api->add_float(c, page, "Wall Distance", "Metres from the wall to the middle of the body. Less if they lean on air, more if they sink into it.", g_wallGap, 0.1f, 0.8f, 0.01f, "%.2f m", [](void*, float v) { g_wallGap = std::max(0.1f, std::min(0.8f, v)); }, nullptr));
-    g_api->add_header(c, page, "Photo Mode");
-    saved.push_back(g_api->add_toggle(c, page, "Still in Photo Mode", "While the game's time stands (photo mode, pause) breathing, jiggle and every other movement of this mod stand still too. Off: they go on.", 1, [](void*, int32_t v) { cfit::g_photoStill.store(v != 0); }, nullptr));
+    // (0.73.91) Still in Photo Mode went: the mod always stands still while the game's time does (the user: "it is expected")
     g_api->add_header(c, page, "Riskier");
     rows(kNew, sizeof kNew / sizeof kNew[0]);
     saved.push_back(g_api->add_int(c, page, "Panting Sound", "A breath sound while out of breath: the game's voice lines have no known names, so pick one by ear "
@@ -2903,8 +2898,6 @@ void makePage(void* c, KeroMenu main) {
     saved.push_back(g_api->add_int(c, page, "Limp Strength", "Percent. How strong the limp after a hard landing is: the lean and the uneven steps. 0: none (a few seconds of walking only "
                                    "stay). Needs Heavy Gait on.", g_limp, 0, 200, 10, "%d%%", onLimp, nullptr));
     // (was Heavy Gait Strength until 0.30.6: taken for the limp's)
-    saved.push_back(g_api->add_int(c, page, "Constant Hurt Look", "Percent, from High 1 on. Above 0 the character looks hurt while she walks sore, out of breath or too hot, the more the worse it is "
-                                   "and the heavier she is; fine again, it goes. Never in a fight or while wanted. It has nothing to do with the limp. 0: off. Needs Heavy Gait on.", g_gait, 0, 100, 5, "%d%%", onGait, nullptr));
     saved.push_back(g_api->add_int(c, page, "Food Coma Stagger", "Percent. Low: a light sway; high: reeling like a drunk. The game's walk changes in steps (tipsy, slightly drunk, drunk, smashed), so small changes may not show. "
                                    "Use Tools > Big Meal and change it while it lasts.", g_stagger, 0, 100, 2, "%d%%", onStagger, nullptr));
     static const char* names[kStages + 1];

@@ -6,9 +6,9 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.66-blue)
+![Version](https://img.shields.io/badge/version-0.73.90_early_access-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
-![Kerosene](https://img.shields.io/badge/Kerosene-0.14.5-orange)
+![Kerosene](https://img.shields.io/badge/Kerosene-0.15.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
 </div>
@@ -25,6 +25,10 @@ where food, mood, money and effort all push the scale one way or the other.
 
 It shows the good days and the hard ones. Clothes get tight, stairs get long, strangers make jokes, and a good meal
 still feels like a reward. Eat too much and sleep, and the weight comes; train and eat less, and it goes again.
+
+> **Early access.** Most of the mod is built and in daily use, but it has been played on one PC so far, and many rows are
+> still waiting to be seen in play by more people. Rows marked "Experimental." in their description are still being worked on.
+> Back up your saves, and please report what goes wrong (see [Reporting a problem](#reporting-a-problem)).
 
 > **Not an adult mod.** The body is made more appealing and its challenges more real, without any nudity or sexual content.
 
@@ -158,8 +162,9 @@ The mod covers **43 of the 59** things players most often ask for in a weight mo
 ## Requirements
 
 - GTA VI, Xbox Series build **1.0.2.1**, story mode
-- [Kerosene](https://kerosene.gg) **0.10.0 or newer**, with its ViceHook (built and tested on 0.14.5; 0.15.0 not yet tested)
-- Tested under larp 1.4.0; other layers are untested
+- [Kerosene](https://kerosene.gg) **0.14.5 or newer**, with its ViceHook. Played on Kerosene 0.15.0 with ViceHook 0.33.0.
+- Played under larp 1.4.0; other layers are untested
+- On any other game build the mod switches itself off and says so in the log
 
 ## Install
 
@@ -171,7 +176,26 @@ Don't use Kerosene's own **Wardrobe > Body Shape** on Lucia or Jason at the same
 
 **Coming from Heavy Weight?** Remove `HeavyWeight.asi` from `mods` first. On its first start Living Large copies your settings and progress from `Kerosene\addons\heavy-weight` to its own folder, `Kerosene\addons\living-large`, and leaves the old one as it was.
 
-**To remove it,** delete `LivingLarge.asi` and the `Kerosene\addons\living-large` folder from `mods`.
+**To remove it,** close the game and delete `LivingLarge.asi` from `mods`. Delete the `Kerosene\addons\living-large` folder too if you
+don't want to keep your settings and progress. Your game saves are not changed by the mod; the body goes back to the game's own on the
+next start.
+
+## Known issues
+
+- **Short hitches** now and then, mostly when clothes change or a save loads.
+- **Hair and loose cloth can jump or snap** under larp 1.4.0. larp's own settings play a part in this; it is still being looked into.
+- **Catching breath and wall leaning** can end on their own after a few seconds (being looked into in 0.73.90).
+- **Kerosene's Wardrobe > Body Shape** and this mod shape the same body: use one of them, not both.
+- Only Lucia has the gestures and arm carriage; Jason has the rest.
+
+## Reporting a problem
+
+1. In Kerosene's menu, **Addons > Living Large > Tools > Detailed Log**: turn it on.
+2. Play the part that went wrong again.
+3. Send `mods\ViceHook.log` (the game writes it anew at each start, so send it before you start the game again) with what you did,
+   what you expected and what happened, the stage, Lucia or Jason, and your Kerosene and larp versions.
+
+The log shows your user folder as `%USERPROFILE%`, not your Windows name. Turn Detailed Log off again afterwards: the log stays small.
 
 ## Build from source
 

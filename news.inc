@@ -10,7 +10,7 @@ bool g_feed = true;    // Notices in the Game's Feed
 bool g_colour = true;  // Name in Colour
 int g_secs = 5;        // Notice Seconds
 const char* const kColour = "~HC_0x96085f9c~";  // COLOR_YELLOW, the game's own form; ~s~ ends it
-struct Line { char text[256]; int style; double at; };
+struct Line { char text[256]; int style; double at; char title[64]; char body[256]; float ring; int icon; };  // (0.73.82) title, body, ring, icon: a Fitness line (fitbox.inc)
 SRWLOCK g_lock = SRWLOCK_INIT;
 constexpr int kQueue = 8;
 Line g_q[kQueue];
@@ -49,6 +49,7 @@ void compose(char* out, size_t cap, const char* body, int style, bool colour, co
     }
     snprintf(out, cap, "%s", b);
 }
+void queue(const Line& l);  // into the queue: full, the oldest toast goes, never a milestone
 void newsf(int style, const char* fmt, ...) {
     char raw[512];
     va_list a;
@@ -65,6 +66,30 @@ void newsf(int style, const char* fmt, ...) {
         return;
     }
     l.style = style, l.at = g_now;
+    queue(l);
+}
+// (0.73.82) A line from the Fitness app: TITLE in its box, the text under it, RING (0..1, or -1 for none) and ICON (fitbox::Icon).
+// With Notices in the Game's Feed off it goes to Kerosene's box as "Fitness: <title>. <text>".
+void fitnessf(const char* title, float ring, int icon, const char* fmt, ...) {
+    char raw[512];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(raw, sizeof raw, fmt, a);
+    va_end(a);
+    Line l{};
+    char t[64];
+    clean(title, t, sizeof t);
+    char both[600];
+    snprintf(both, sizeof both, "Fitness: %s. %s", t, raw);
+    clean(both, l.text, sizeof l.text);
+    if (!g_feed) { notifyf("%s", l.text); return; }
+    snprintf(l.title, sizeof l.title, "%s", t);
+    clean(raw, l.body, sizeof l.body);
+    l.style = MILESTONE | OWN | FITNESS, l.at = g_now, l.ring = ring, l.icon = icon;
+    queue(l);
+}
+void queue(const Line& l) {
+    const int style = l.style;
     AcquireSRWLockExclusive(&g_lock);
     if (g_n == kQueue) {  // full: the oldest toast goes, never a milestone
         int drop = -1;
@@ -83,6 +108,7 @@ void newsf(int style, const char* fmt, ...) {
 }
 }  // namespace news
 using news::newsf;
+using news::fitnessf;
 
 namespace tips {
 enum Id { WELCOME, BELLY, TIER, RIP, TIGHT, SOAK, WEDGED, CRAVE, MOOD, STUFFED, COMA, SEAT, STAND, SLEEP, PEOPLE, N };

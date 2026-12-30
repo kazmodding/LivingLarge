@@ -274,7 +274,7 @@ int scrubIn() {
             if (x.ix & 0x8003) continue;
             const uintptr_t a = d.a + size_t(x.ix) * 4;
             const size_t len = x.q ? 16 : 12;  // (0.73.28) a turn or a place
-            if (readable(a, len) && memcmp(reinterpret_cast<const void*>(a), x.t, len) == 0) memcpy(reinterpret_cast<void*>(a), x.t0, len), ++n;
+            if (there(a, len) && memcmp(reinterpret_cast<const void*>(a), x.t, len) == 0) memcpy(reinterpret_cast<void*>(a), x.t0, len), ++n;
         }
         g_dw[di].n = 0, g_dw[di].over = false;
         for (const FWrote& r : g_fw) {
@@ -285,7 +285,7 @@ int scrubIn() {
             for (int c = 0; c < 3; ++c) {
                 if (!((r.ch >> c) & 1) || (r.ix[c] & 0x8003)) continue;
                 const uintptr_t a = d.a + size_t(r.ix[c]) * 4;
-                if (!readable(a, size_t(len[c]))) continue;
+                if (!there(a, size_t(len[c]))) continue;
                 if (memcmp(reinterpret_cast<const void*>(a), ours[c], size_t(len[c])) == 0) memcpy(reinterpret_cast<void*>(a), game[c], size_t(len[c])), ++n;
             }
         }

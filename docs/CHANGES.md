@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-29, up to 0.73.79)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-30, up to 0.73.91)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,71 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.91
+
+- ❌ Body in Motion > Constant Hurt Look removed, with Tools > Hurt Look Now, at the user's word. The limp after a hard landing and the food coma's hurt look stay (Heavy Gait).
+- ❌ Body in Motion > Still in Photo Mode removed: the mod always stands still while the game's time does (the user: it is expected, not an option).
+- 🔵 Defaults: the user's own settings (values.ini, 2026-12-30) are now the mod's defaults, every row but Body Shapes and Room in Clothes: 43 rows, each with its menu default and the value the mod starts from (Kerosene calls a row back only with a saved value). Among them: Cloth Follows Body, Cloth Follows Belly, Belly Shape in Cloth and Top Shape in Cloth 100, cloth room 0.5 cm, Chest Shape Under Tops 100, Clothes Move Together 100, Clothes Region Size 20 cm, Cloth Stretch Between 100 and Below 40, Belly Breathing 100, Double Chin Looking Down off and Strength 100, Loss Speed 50, Fullness per Bite 120, Food Coma Stagger 80, Full Belly Weight 200, Hiccups 30, Heavy Steps 100, Skin Sounds 50, Step Timing 50 ms, Panting Sound 3, Effort Sound 7, Lean When Idle 20 s, Wall Distance 0.60 m, Chafing 50, Limp Strength 200, Lucia Self-Conscious, How Often 20, Messages 0, Seats That Break 1, Dip Timing 1.7 s, City People 50 and Heaviest 100, Goal Reach a Stage at stage 4, status icon names always, at 0.98 / 0.12, size 90, Fitness box at 0.995 / 0.985.
+- 📄 Weight Past Max: never built past the preview. MORBIDLY-OBESE-STUDY.md (2026-12-21) planned a real state past Max (Allow Morbidly Obese); only its first step, Tools > Preview Past Max (look only), went in (0.63.0). The weight still stops at Max + 5 kg.
+
+## 0.73.90
+
+- 🔵 Catch Breath: the log now names the input that ended a rest "by the player" (the move control, a pad stick, button or trigger, a key). The rests were cut after 0.4 to 9 s with nothing pressed (2026-12-30), and the check has not changed since it was written, so something now reports input: this line finds what. A lean on a wall goes through the same check: the only lean that started on 2026-12-30 ended after 0.0 s "by the player".
+- 🔵 Leaning on a wall: when no wall is found, the log now says how many of the 16 rays hit something, how many of those were upright and how near the nearest was. Tools > Lean on Wall found "nothing upright within 1.8 m" beside a wall (2026-12-30).
+- 🔴 Pushing Through Crowds (F031): people were pushed from up to 1.45 m away and thrown to the ground. Now only who touches her (0.48 m + a quarter metre at Max, a little more with speed), and a nudge of at most 1.4 m/s instead of up to 4.6 m/s. Body Check's reach is down from 1.0 m to a touch as well; its knock-down stays.
+- 🔵 Early access: Detailed Log starts off on a new install (a saved value is kept). The rows still being worked on say "Experimental." at the start of their description: Cloth Stretch (3 rows), Laughs and Coughs, Furniture Complains, Seats That Break, Workouts, Build Conditioning, Metabolism, Feelings About Gaining and the Strangers rows. Labels unchanged, so saved values still load.
+
+## 0.73.89
+
+- Room in Clothes, Vest: a vest without values of its own takes All Other Clothes' values, never its layer's. Since 0.73.85 the shirt under it owns the top layer, and the vest (it hangs on the skin's bones, moved by its own vertices) took the layer's values, the shirt's. The user: "the top detects the shirt, but the sliders still change the vest, not the shirt underneath".
+
+## 0.73.88 (2026-12-30)
+
+- 🔴 A freeze as the game saved (an update of 608 ms on 2026-12-30, 10:13:51; the user: "Fix it"). One save of the game is about four files, and for each of them the mod wrote its own files again (stages, body, mood, playthrough: some twenty writes on the game's thread). Now they are written once per save, at its first file. In a test of 48,000 made-up saves, in play and in the pause menu, with loads between them: once instead of four times in play, the same kept as before.
+- If a stage changes in the middle of a save, the save keeps what she had as it began (before: what she had at its last file).
+- The log says when keeping a save took more than 20 ms, and which files took it.
+
+## 0.73.87 (built 2026-12-30)
+
+- 🔴 The quarter-second freezes of the evening of 2026-12-29 (the user: "there were still a lot of stuttering"). The names of worn models were read from memory the game had already used for something else; each failed read was caught, but LarpCity writes a report for every one, about 4 ms, and one lookup made about 45. Such reads now go through Windows, which only says no. An address no memory can have isn't tried at all. A garment whose model is gone is looked at once a second, not every update.
+- 🔴 Skeletons were checked with Windows' memory question (VirtualQuery), which takes 5 to 23 ms in the game's 1.1 GB heap: four times a second for the played character, twice for each change of a slider or of clothes, twice a second for each of up to 12 people with Body Physics, twice a second for Keep Its Skin Mask, and in every look at the people or vehicles nearby (a near miss: eight times a second). One byte of each page is read instead, under 0.01 ms.
+- The same question to the game is asked once an update (is she aiming, armed, in a car, where is she, and 18 more). Any call that may change something drops the answers.
+- People nearby: not asked whether each is a person (the list holds nobody else); in the look for a fight, whether they fight comes first.
+- The search for a garment's other levels of detail asks about each area of memory once, not for every MB.
+- Log: the steps before the timed parts of an update, when over 20 ms (one of 608 ms just after an autosave was in none of the parts: cause not known yet), and how many questions a frame were answered from the same update.
+
+## 0.73.86
+
+- Fitness app: log lines of why our text is in the app or not (on, stage, words made, ViceHook's label set), each time that changes. The user: "the information is still not there". The last log showed the body line read and our words made ("Musculatura - ~2~ ... Gordura corporal - ~3~"), but never "set through ViceHook" nor a refusal.
+
+## 0.73.85
+
+- Room in Clothes: For has a new choice, Vest: body armour (the swat, military, law and motocross vests, the swat loadout), gilets and life vests, waistcoats. The user: "When the character is wearing a bulletproof vest, the sliders dont align correctly. We need a new page for vests in room for clothes". The swat vest owned her top layer, so Top or Dress set the vest and the T-shirt under it took the vest's values. A vest is now like a jacket: never the top or the top layer's owner, its own values on its own parts.
+
+## 0.73.84 (built 2026-12-29)
+
+- Stomach capacity grows with the weight: Low 30, Chubby 1 50, High 3 100 (what every size held before), Max 130, straight between them and by the weight itself, not in jumps at a new stage. Weight and Measurements: Capacity at Low, Chubby 1, High 3 and Max.
+- Digestion is the same speed at every size: 100 points in about 12 hours of the game's clock. A bigger, fuller stomach stays full longer (a full Max stomach about 15.6 hours, a full Chubby 1 about 6).
+- Stretching as before: each stretch is a tenth more of the capacity, up to +100%; stuffed is a fifth over full.
+- Fullness, the log and the meal notices are in points ("32 of 50, stuffed at 60"). Full Belly unchanged (by how full the stomach is, for its size).
+- Room in Clothes: a log line of what the page reads when its pick or the clothes change (the user: nothing detected in Lucia's Top or Dress).
+
+## 0.73.83 (built 2026-12-29)
+
+- The Fitness box's ring now holds the mod's own icon for what the line is about: feet for the movement tier, fork and knife for the day's report, the scale for a new build. The ring's colour goes with it (red, blue, orange). 0.73.82's game stat icon was loaded but drawn as added light, which didn't show.
+
+## 0.73.82 (built 2026-12-29)
+
+- The Fitness app's lines (a new movement tier, the day's report, a heavier or lighter build) now come in a box of the mod's own drawing, shaped like the game's Fitness notification: a ring with the app's stat icon (the game's own pictures, read from the game files as it runs), a title and the text, sliding in at the bottom right. The game's own box can't be posted from outside: it is built inside one game script and handed to the phone's UI directly, with no native to call. ViceHook's phone card, used before, showed as plain side text.
+- The ring: the tier of three, what was eaten of what was used that day, and the stage of all of them.
+- On the Screen: Fitness Box Across, Down and Size, and Show a Fitness Box (sample words). Fitness as Phone Cards off: notices, as before.
+
+## 0.73.81 (built 2026-12-29)
+- 🔵 Room in Clothes > Body Under Clothes and Keep Its Skin Mask are each Jason's and Lucia's own (the user: "so Jason and Lucia can have their own settings"). The page shows the played character's, and what the game draws follows whoever you play. Both are kept in garments.ini (bodyunder.jason / bodyunder.lucia, keepmask.jason.<garment> / keepmask.lucia.<garment>); Body Under Clothes is no longer one of Kerosene's saved values. What was set before (one value, one list of garments) is given to both at the first start, so nothing changes until you change one.
+
+## 0.73.80 (built 2026-12-29)
+- 🔵 The stage names and details were gone from the Fitness app, and the stage from the pause menu's Body Fat row, since ViceHook 0.33.0 (with Kerosene 0.15.0). That ViceHook hooks the game's text lookup itself (for its text labels, pause rows and radio names), and the mod checked that function's first bytes before using it, so it found a jump there and gave up ("Fitness app names: the game's text lookup wasn't found"). With a ViceHook that has text labels, both now go through ViceHook's textLabelSet, the way it means them to be changed; the mod's own way only with an older ViceHook. A label holds up to 511 bytes: Fitness App Details lines past that are left out from the end.
 
 ## 0.73.79 (built 2026-12-29)
 A pass for hitches (the user: "refine anything that could create a hitch. Also clean up unused parts of the mod or trash from older versions").

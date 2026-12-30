@@ -1,5 +1,5 @@
 // Living Large: mood, strangers, food and sleep in the game (0.37.0), inside namespace fx. The sums are in mood.inc.
-int g_jokes = 100, g_kind = 100, g_stares = 100, g_often = 100, g_sounds = 50, g_comfort = 100, g_weak = 100, g_messages = 100, g_figPct = 100;
+int g_jokes = 100, g_kind = 100, g_stares = 100, g_often = 20, g_sounds = 50, g_comfort = 100, g_weak = 100, g_messages = 0, g_figPct = 100;
 bool g_shadeOn = true;
 int g_fig[2] = {};                 // Where Weight Goes: each character's
 float g_figFrom[2] = {-1, -1};     // the weight when it was chosen
@@ -428,10 +428,10 @@ bool carNear(const Ped& me, const Vector3& here) {
     alignas(16) uint64_t buf[8] = {};
     PED::GET_PED_NEARBY_VEHICLES(me, reinterpret_cast<Any>(buf));
     const uint64_t arr = buf[0];
-    if (!readableMem(arr, 0x30)) return false;
+    if (!there(arr, 0x30)) return false;
     const uint64_t* q = reinterpret_cast<const uint64_t*>(arr);
     const uint64_t count = q[2];
-    if (count == 0 || count > 512 || !readableMem(arr + 0x28, size_t(count) * 16)) return false;
+    if (count == 0 || count > 512 || !there(arr + 0x28, size_t(count) * 16)) return false;
     for (uint64_t i = 0; i < count && i < 12; ++i) {
         Vehicle v;
         v.a = q[5 + i * 2], v.b = q[6 + i * 2];

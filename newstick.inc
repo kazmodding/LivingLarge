@@ -6,12 +6,9 @@ constexpr bool kAllAsTips = true;  // (0.73.17) every line from play in the tip 
 using Notice = int (*)(int, const char*, float);
 Notice g_fn = nullptr;
 // (0.73.67) The user: "the game has that fitness app template ready, we want to use the same notification system... the game sends the
-// fitness app notification with our own information inside of it." The game's card for a message from an app or a contact (the small
-// card at the side, with a sender and its picture), through ViceHook's hudTextCard (ViceHook 0.33.0 on: Kerosene 0.15.0's; looked up,
-// so an older ViceHook keeps the notice at the side). The Fitness app's lines (tier changes, the day, a new stage) go there, with
-// "Fitness" as the sender; the rest stay notices.
-using Card = int (*)(const char*, const char*, uint64_t, float, int);
-Card g_card = nullptr;
+// fitness app notification with our own information inside of it." (0.73.82) The game's Fitness box can't be posted from outside (it is
+// built inside one game script), and ViceHook's phone card showed as plain side text, so the Fitness app's lines (tier changes, the
+// day, a new stage) go to a box drawn like the game's (fitbox.inc); the rest stay notices.
 bool g_tried = false, g_refusedSaid = false;
 double g_toastEnd[2] = {-1e9, -1e9};  // the two toasts that may be up
 double g_lastSend = -1e9, g_kind4Until = -1e9, g_lastTip = -1e9, g_welcomeAt = -1, g_play = 0;
@@ -68,8 +65,6 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
         const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         g_fn = vh ? reinterpret_cast<Notice>(GetProcAddress(vh, "hudNotice")) : nullptr;
         logf("notices: %s", g_fn ? "lines from play go to the game's notices at the side (hudNotice)" : "this ViceHook has no hudNotice: lines from play stay in Kerosene's box");
-        g_card = vh ? reinterpret_cast<Card>(GetProcAddress(vh, "hudTextCard")) : nullptr;
-        logf("notices: %s", g_card ? "the Fitness app's lines go in the game's phone card (hudTextCard)" : "this ViceHook has no hudTextCard (0.33.0 on): the Fitness app's lines stay notices");
     }
     if (!tips::g_read && !g_dir.empty()) tips::load();
     if (tips::g_showAsk.exchange(false)) {  // Tools > Show a Tip Now: the next one in the list, at once, not marked as seen
@@ -133,7 +128,8 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
             memmove(&g_q[i], &g_q[i + 1], sizeof(Line) * size_t(g_n - i - 1)), --g_n;
             continue;
         }
-        if (!have && (!g_fn || (inPlay && g_now - g_lastSend >= 3.0 && ((kAllAsTips || (l.style & MILESTONE)) ? g_now >= g_kind4Until : toastsUp() < 2)))) {
+        if (!have && (l.style & FITNESS) && g_cards && (fitbox::up() || !inPlay)) { ++i; continue; }  // (0.73.82) one Fitness box at a time
+        if (!have && ((l.style & FITNESS) && g_cards ? g_now - g_lastSend >= 3.0 : !g_fn || (inPlay && g_now - g_lastSend >= 3.0 && ((kAllAsTips || (l.style & MILESTONE)) ? g_now >= g_kind4Until : toastsUp() < 2)))) {
             pick = l, have = true;
             memmove(&g_q[i], &g_q[i + 1], sizeof(Line) * size_t(g_n - i - 1)), --g_n;
             continue;
@@ -152,20 +148,13 @@ void tick(const Ped& me, int who, double dt, bool still) {  // still: the photo 
         const bool ms = (pick.style & MILESTONE) != 0, box = ms || kAllAsTips;
         const float secs = ms ? 8.f : float(g_secs + ((pick.style & LONG) ? 2 : 0));
         char text[256];
-        // (0.73.67) the Fitness app's own card: the sender "Fitness", the line without its "Fitness:" in front
-        if ((pick.style & FITNESS) && g_cards && g_card && onScriptThread()) {
-            const char* body = pick.text;
-            if (!strncmp(body, "Fitness:", 8)) body += 8;
-            while (*body == ' ') ++body;
-            char b[256];
-            snprintf(b, sizeof b, "%s", body);
-            const int cid = g_card("Fitness", b, 0, 8.f, 0);
-            static int toldCard = 0;
-            if (toldCard++ < 40) logf("notices: Fitness card \"%.60s\" %s", b, cid ? "shown" : "refused: as a notice");
-            if (cid) {
-                g_kind4Until = g_now + 8.0, g_lastSend = g_now;
-                goto sent;
-            }
+        // (0.73.82) the Fitness app's lines in our drawn box: its title, its text, its ring and its icon
+        if ((pick.style & FITNESS) && g_cards) {
+            fitbox::show(pick.title, pick.body, pick.ring, pick.icon);
+            g_lastSend = g_now;
+            static int toldBox = 0;
+            if (toldBox++ < 40) logf("notices: Fitness box \"%s\": \"%.60s\"", pick.title, pick.body);
+            goto sent;
         }
         compose(text, sizeof text, pick.text, pick.style, g_colour, "Living Large");
         const int id = send(box ? 4 : 11, text, secs);

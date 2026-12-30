@@ -233,7 +233,7 @@ void burnUsed(int w) {
 
 // ---- goals ----------------------------------------------------------------------------------------------------------
 enum Goal { G_OFF, G_STAGE, G_DISTANCE, G_SPRINT, G_COND, GOALS };
-int g_goal = G_OFF, g_goalStage = 8, g_goalKm = 3, g_goalSprint = 2, g_goalCond = 50;
+int g_goal = G_STAGE, g_goalStage = 4, g_goalKm = 3, g_goalSprint = 2, g_goalCond = 50;
 bool g_goalMet = false;
 std::string goalText(int who, bool* met) {
     char b[128] = "";
@@ -296,7 +296,11 @@ void endOfDay() {
                 fx::Mood::add(km, lift, fx::SRC_LOOKS);
                 logf("mood: %s on the scale, %+.1f kg: %+.1f (%s)", whoName(w), by, lift, att == fx::LOVES ? "loves it" : att == fx::SELF_CONSCIOUS ? "self-conscious" : "mixed");
             }
-            if (fx::on(fx::NOTICES) && w == pageWho()) newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: %s's day: %.0f kcal in, %.0f out (%.0f by effort). %.1f %s%s, %s.", whoName(w), t.eaten, t.used, 3.f * t.burn, wtv(d.kg), wtu(), was, way);
+            if (fx::on(fx::NOTICES) && w == pageWho()) {  // (0.73.82) the Fitness box: the ring is what was eaten of what was used
+                char title[64];
+                snprintf(title, sizeof title, "%s's Day", whoName(w));
+                fitnessf(title, t.used > 1.f ? t.eaten / t.used : 0.f, fitbox::DAY, "%.0f kcal in, %.0f out (%.0f by effort). %.1f %s%s, %s.", t.eaten, t.used, 3.f * t.burn, wtv(d.kg), wtu(), was, way);
+            }
         }
         tapeDay(w);
         fx::dayOver(w, t.eaten, t.used, t.effort, d.stage);
@@ -394,7 +398,7 @@ void onBigMeal(void*) {
     const int s = fx::g_run.stage;
     if (g_kcalOn) {
         const int w = pageWho();
-        if (stageOf(w) >= 0) ate(w, 0.45f * kcal::room(stageOf(w)), 0.1f, 0.6f * kcal::room(stageOf(w)));
+        if (stageOf(w) >= 0) ate(w, 0.45f * kcal::room(stageNow(w)), 0.1f, 0.6f * kcal::room(stageNow(w)));
         return;
     }
     if (s <= kVanillaMax) return notifyf("Living Large: no food coma below Chubby 1");
@@ -477,13 +481,13 @@ void makePage(void* c, KeroMenu main) {
                     "a sixth more burned over the next half hour; but hungry sooner for that half hour. Workouts on days in a row make a streak; "
                     "from three days on conditioning builds 15% faster.", txtWork, nullptr);
     std::vector<KeroItem> saved;
-    saved.push_back(g_api->add_toggle(c, page, "Workouts", "Off: effort only burns; no workouts, afterburn, hunger or streaks.", 1, [](void*, int32_t v) { g_workOn = v != 0; }, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Workouts", "Experimental. Off: effort only burns; no workouts, afterburn, hunger or streaks.", 1, [](void*, int32_t v) { g_workOn = v != 0; }, nullptr));
     g_api->add_action(c, page, "Mirror Check", "A look in the mirror: the stage, the scale and the tape, the hands where the mood puts them, and what they think of it. "
                       "Stand still with empty hands.", [](void*) { g_mirrorAsk = g_now; }, nullptr);
     saved.push_back(g_api->add_toggle(c, page, "Mirror Check at Home", "Once a game day, from Chubby 1: standing still at home facing one of the game's mirrors, or after the game's own mirror interaction, a look at themselves and what they think of it.", 1,
                                       [](void*, int32_t v) { g_mirrorHome = v != 0; }, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Build Conditioning", "Off: conditioning stays where it is.", g_track ? 1 : 0, onTrack, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Only with Calories and Weight off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Build Conditioning", "Experimental. Off: conditioning stays where it is.", g_track ? 1 : 0, onTrack, nullptr));
+    saved.push_back(g_api->add_toggle(c, page, "Metabolism", "Experimental. Only with Calories and Weight off. Off: the day's burn changes nothing.", g_metab ? 1 : 0, onMetab, nullptr));
     g_api->add_action(c, page, "Reset Conditioning", "Back to where the game's muscle level puts it.", onConditionReset, nullptr);
     g_api->add_header(c, page, "Goal");
     static const char* const kGoals[GOALS] = {"Off", "Reach a Stage", "Distance Today", "Sprint Today", "Conditioning"};

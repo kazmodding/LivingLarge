@@ -138,6 +138,7 @@ struct Gar {
     int find = 0;            // 0 not looked for, 1 looking, 2 found, -1 not found
     uintptr_t tableAt = 0;   // (0.73.79) where its entry in the look's draw table was found: looked at again for a close-up level (+hi)
     double recheck = 0;      // (0.73.79) when to look there again
+    double goneTill = 0;     // (0.73.87) its drawable is gone: looked at again then, not every update
     bool saidNear = false;   // (0.73.79) the names next to it, once, for the log
     double since = 0;        // when it was first looked for
     room::Vals want{};
@@ -151,7 +152,8 @@ std::vector<Gar> g_g;
 std::string nameAt(uintptr_t draw) {  // the drawable's model name, up to ".#"
     uintptr_t p = 0;
     char s[112] = {};
-    if (!rd(draw + 0xA8, p) || p < 0x10000 || !peek(p, s, sizeof s - 1)) return "";
+    if (!sureRd(draw + 0xA8, p) || p < 0x10000) return "";  // (0.73.87: sure, it is asked of drawables that may be gone)
+    sureText(p, s, sizeof s);
     const char* dot = strstr(s, ".#");
     return dot ? std::string(static_cast<const char*>(s), dot) : "";
 }
@@ -593,7 +595,8 @@ using QWSEx = BOOL(WINAPI*)(HANDLE, PVOID, DWORD);
 struct WsEx { void* va; ULONG_PTR attr; };
 // (0.73.42) From her skeleton on to the heap's end, then from its start up to the skeleton: the look's draw table is made after her
 // skeleton (0.73.41's test: about 77 MB after it, 887 MB into the heap; found after 43 s from the start)
-struct Find { uintptr_t lo = 0, hi = 0, at = 0, from = 0; double began = 0; uint64_t read = 0; bool on = false, wrapped = false; } g_find;
+struct Find { uintptr_t lo = 0, hi = 0, at = 0, from = 0; double began = 0; uint64_t read = 0; bool on = false, wrapped = false;
+              uintptr_t areaEnd = 0; bool area = false; } g_find;  // (0.73.87) the area of memory it is in: where it ends, and whether it is looked through
 int scanRun(const uint64_t* p, size_t n, uint64_t lo, uint64_t hi, const uint64_t* want, int nw, uintptr_t* hits, int most) {
     int got = 0;
     __try {
@@ -615,9 +618,9 @@ int nearLevels(Gar& g, uintptr_t at) {
     std::string nearBy;
     for (int k = -4; k <= 4; ++k) {
         uintptr_t d = 0;
-        if (k == 0 || !rd(at + intptr_t(k) * 0x18, d) || d < 0x10000 || d == g.draw) continue;
+        if (k == 0 || !sureRd(at + intptr_t(k) * 0x18, d) || d < 0x10000 || d == g.draw) continue;
         uintptr_t ml = 0;
-        if (!rd(d + 0x50, ml) || ml <= 0x10000) continue;
+        if (!sureRd(d + 0x50, ml) || ml <= 0x10000) continue;
         const std::string n = nameAt(d);
         if (!g.saidNear && !n.empty()) nearBy += (nearBy.empty() ? "" : ", ") + std::to_string(k) + " " + n;
         if (!sameGarment(n, g.model)) continue;
@@ -660,11 +663,15 @@ void findStep(double budgetMs) {
             g_find.wrapped = true, g_find.at = g_find.lo;
             continue;
         }
-        MEMORY_BASIC_INFORMATION mi{};
-        if (!VirtualQuery(reinterpret_cast<void*>(g_find.at), &mi, sizeof mi)) { g_find.at = stop; continue; }
-        const uintptr_t end = std::min(stop, uintptr_t(mi.BaseAddress) + mi.RegionSize);
+        if (g_find.at >= g_find.areaEnd || g_find.at == g_find.lo) {  // (0.73.87) asked once for each area, not for each MB of it (see there())
+            MEMORY_BASIC_INFORMATION mi{};
+            if (!VirtualQuery(reinterpret_cast<void*>(g_find.at), &mi, sizeof mi)) { g_find.at = stop; continue; }
+            g_find.areaEnd = uintptr_t(mi.BaseAddress) + mi.RegionSize;
+            g_find.area = mi.State == MEM_COMMIT && mi.Type == MEM_PRIVATE && (mi.Protect & 0xFF) == PAGE_READWRITE && !(mi.Protect & PAGE_GUARD);
+        }
+        const uintptr_t end = std::min(stop, g_find.areaEnd);
         if (end <= g_find.at) { g_find.at = stop; continue; }
-        if (mi.State != MEM_COMMIT || mi.Type != MEM_PRIVATE || (mi.Protect & 0xFF) != PAGE_READWRITE || (mi.Protect & PAGE_GUARD)) { g_find.at = end; continue; }
+        if (!g_find.area) { g_find.at = end; continue; }
         const uintptr_t c = g_find.at, ce = std::min(end, (c & ~uintptr_t(0xFFFFF)) + 0x100000);
         const size_t pages = (ce - c + 0xFFF) / 0x1000;
         for (size_t i = 0; i < pages; ++i) ws[i].va = reinterpret_cast<void*>(c + i * 0x1000), ws[i].attr = 0;
@@ -795,8 +802,10 @@ void tick(bool stop) {
             for (const Lod& L : g.lod) for (const Geo& e : L.geo) ours = ours || !e.put.empty();
             if (!ours) continue;
         }
+        if (g_now < g.goneTill) continue;
         if (nameAt(g.draw) != g.model) {  // its drawable is gone (reloaded elsewhere): nothing of it is written again
             for (Lod& L : g.lod) for (Geo& e : L.geo) e.dead = true;
+            if (g.lod[0].read) g.goneTill = g_now + 1.0;  // (0.73.87) (not read yet: it may still be loading, looked at each update)
             continue;
         }
         if (!g.lod[0].read) {
@@ -820,7 +829,7 @@ void tick(bool stop) {
                 if (!live) g.lod.erase(g.lod.begin() + intptr_t(k));
             }
             uintptr_t v = 0;
-            if (rd(g.tableAt, v) && v == g.draw) nearLevels(g, g.tableAt);
+            if (sureRd(g.tableAt, v) && v == g.draw) nearLevels(g, g.tableAt);
             else g.tableAt = 0;
         }
         search = search || g.find == 1;

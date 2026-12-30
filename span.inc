@@ -2,7 +2,7 @@
 // below them it hangs towards the belly instead of going back in. The last thing done to the clothes in a frame, and only ever outwards, so the skin
 // can't come through by it. Only arithmetic here, so that it can be tried outside the game (rotate and Keep are the file's own).
 std::atomic<bool> g_spanOn{true};
-std::atomic<float> g_spanMid{0.8f}, g_spanLow{0.5f};  // the menu's: across, and below
+std::atomic<float> g_spanMid{1.f}, g_spanLow{0.4f};  // the menu's: across, and below
 std::atomic<float> g_spanDip{0.f}, g_spanGo{0.f}, g_spanHang{0.f};  // for the log: how far the middle lay back, how far it was brought, how far below
 constexpr float kSpanMost = 0.07f;
 struct SpanBone { int bone = -1, up = -1; Keep t; };
@@ -76,7 +76,7 @@ template <class Local> void spanBack(Span& s, Local D) {
 
 // ---- the whole region (0.58.0): what the mod moves one of a top's bones by, the ones around it follow, the nearer the more; so a jacket's chest goes
 // as one instead of a single panel standing off. Only what the mod itself does counts, not the game's own shape.
-std::atomic<float> g_joinMuch{0.8f}, g_joinFar{0.30f};  // the menu's: how much, how far around (metres)
+std::atomic<float> g_joinMuch{1.f}, g_joinFar{0.20f};  // the menu's: how much, how far around (metres)
 std::atomic<float> g_joinGo{0.f};                        // for the log: the furthest a follower went
 constexpr int kJoins = 72;
 struct JoinBone { int up = -1; SpanBone b[3]; float at[3] = {}, out[3] = {}; };  // the top's own, on it, the shell; at: at rest, in the body's space; out: away from the body, as its parent has it

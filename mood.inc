@@ -18,7 +18,7 @@ float g_fullNice = 0;                  // (0.73.0) how pleasantly full now, ease
 enum Src { SRC_FOOD, SRC_PEOPLE, SRC_BODY, SRC_REST, SRC_ACTIVE, SRC_LOOKS, SRC_OTHER, SRCS };
 const char* const kSrcName[SRCS] = {"food", "people", "the body", "rest and sleep", "activity", "looks and size", "settling, and the rest"};
 enum Attitude { LOVES, MIXED, SELF_CONSCIOUS };
-int g_att[2] = {MIXED, MIXED};  // Feelings About Gaining, Jason and Lucia (moodWho order)
+int g_att[2] = {MIXED, SELF_CONSCIOUS};  // Feelings About Gaining, Jason and Lucia (moodWho order)
 struct Kept {  // (kept in mood.ini, per character)
     float mood = 55, day = 0, strain = 0, deficit = 0; uint32_t fav = 0; bool badNight = false;  // (strain: shown as Out of Shape since 0.73.50)
     float lastSize = 0, lastFood = 0, lastActive = 0, lastMin = -1;  // (0.73.50) the last day's parts of Out of Shape (lastMin < 0: no day over yet)

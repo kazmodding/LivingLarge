@@ -85,6 +85,10 @@ inline uint64_t name64(const std::string& name) {
 }
 // (0.73.36) Room in Clothes > Keep Its Skin Mask: the garments (as garmentOf names them) whose masks the test leaves; garments.ini
 std::set<std::string> g_keep;
+// (0.73.81) Both settings for each character (Jason 0, Lucia 1; the user: "so Jason and Lucia can have their own settings"). g_keepOf and
+// g_wantOf are what is saved; g_keep and g_want are the played character's, copied in on the script thread as play goes on.
+std::set<std::string> g_keepOf[2];
+int g_keepWho = -1;  // whose set g_keep holds now (-1: copy again)
 // (0.73.36) the played character's garment models, as the last bind saw them: name64 of the model's name, and its garment
 std::vector<std::pair<uint64_t, std::string>> g_names;
 // (0.73.38) Footwear under Room in Clothes' For: a shoe has no garment bones and no name the mod can read, so it goes by its
@@ -117,7 +121,8 @@ std::vector<Piece> g_pieces;
 uint64_t g_nextLook = 0, g_idsSig = 0;
 int g_appliedWant = 0;
 bool g_warned = false;
-std::atomic<int> g_want{0};  // Room in Clothes > Body Under Clothes (0.73.42; saved): 0 off, 1 upper body, 2 legs, 3 both
+std::atomic<int> g_want{0};  // Room in Clothes > Body Under Clothes (0.73.42; saved): 0 off, 1 upper body, 2 legs, 3 both; the played character's
+std::atomic<int> g_wantOf[2]{};  // (0.73.81) each character's
 // (0.73.39) The game hides the skin under clothes when it builds her look, not when a mask changes afterwards: what the test
 // changed in the kit showed only after a scene built her again. So whenever it clears or puts back masks in the kit, her look
 // is built again as a whole a moment later (living_large.cpp, lookRebuild): when this time (GetTickCount64) is reached, 0 none.

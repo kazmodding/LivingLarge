@@ -15,11 +15,25 @@
 namespace kcal {
 constexpr float kPoint = 25.f;            // kilocalories a point of the game's balance stands for (its 100: 2500)
 constexpr float kGain = 1.f / 300.f, kLose = 1.f / 1000.f;  // kilograms a kilocalorie over, or short, is worth (much more than in life)
-constexpr float kDigest = 720.f;          // (0.32.1; 300 was two minutes of play for a sandwich) minutes of the game's clock a full stomach takes
+constexpr float kDigest = 720.f;          // (0.32.1; 300 was two minutes of play for a sandwich) minutes of the game's clock 100 points take
+// (0.73.84) at every size: the user, "the digestion takes the same time always. The negative of growing the capacity is that the player will
+// have to spend more time full if they go overboard." Before, a full stomach took 720 minutes whatever it held.
 constexpr float kOver = 0.70f;            // how much of the way to the next size has to be gone for it
 
-// How much fits: more the heavier they are.
-inline float room(int stage) { return 1500.f + 1500.f * float(std::max(0, stage)) / float(kStages - 1); }
+// How much fits: more the heavier they are. (0.73.84) The user: "starts lower and scales with the weight stages. Chubby 1 gets 50 capacity
+// and it grows along the way, so High 3 could have 100 and Max could have 130." A capacity in points, the same amount of food at every
+// stage: 100 is what High 3 held before (1500 + 1500 * 10 / 13 of room). Straight between Low, Chubby 1, High 3 and Max (Weight and
+// Measurements > Capacity at ...), by the stage the weight stands for (stageNow: between two stages it is between their capacities).
+constexpr float kUnit = (1500.f + 1500.f * 10.f / 13.f) / 100.f;  // room a point of capacity is
+float g_capAt[4] = {30.f, 50.f, 100.f, 130.f};                     // at Low, Chubby 1, High 3 and Max
+constexpr int kCapStage[4] = {0, 4, 10, 13};
+inline float capacity(float stage) {  // points
+    const float s = std::isfinite(stage) ? std::max(0.f, std::min(float(kStages - 1), stage)) : 0.f;
+    for (int i = 0; i < 3; ++i)
+        if (s <= float(kCapStage[i + 1])) return g_capAt[i] + (g_capAt[i + 1] - g_capAt[i]) * (s - float(kCapStage[i])) / float(kCapStage[i + 1] - kCapStage[i]);
+    return g_capAt[3];
+}
+inline float room(float stage) { return std::max(1.f, capacity(stage)) * kUnit; }
 // What a day uses without any effort.
 inline float need(float kg) { return 1200.f + 8.f * kg; }
 // The stage a weight stands for, from the one it is at now. at(stage): the weight each is made for.
@@ -38,9 +52,9 @@ struct Body { float energy = -1;  // (0.69.0) kilocalories still to digest; the 
 // The stomach stretches (0.52.0). Full is 100 at first; stuffed is 20 over whatever full is. Stuffed so many times, and full is 10 more
 constexpr float kStuffed = 0.20f;
 inline float limit(const Body& b) { return (1.f + 0.1f * float(b.grown)) * b.more; }
-inline float holds(const Body& b, int stage) { return room(stage) * limit(b); }
+inline float holds(const Body& b, float stage) { return room(stage) * limit(b); }
 // After a meal: 0 nothing new, 1 stuffed once more, 2 and stretched with that. need: times (0: never), most: tens at most
-inline int stretch(Body& b, int stage, int need, int most) {
+inline int stretch(Body& b, float stage, int need, int most) {
     if (b.was || b.stomach < room(stage) * (limit(b) + kStuffed) - 1.f) return 0;
     b.was = true;
     if (need <= 0 || b.grown >= most) return 0;
@@ -48,19 +62,20 @@ inline int stretch(Body& b, int stage, int need, int most) {
     b.times = 0, ++b.grown;
     return 2;
 }
-inline void settles(Body& b, int stage) { if (b.stomach < 0.7f * holds(b, stage)) b.was = false; }  // (counts again once it has emptied a good part)
+inline void settles(Body& b, float stage) { if (b.stomach < 0.7f * holds(b, stage)) b.was = false; }  // (counts again once it has emptied a good part)
 // A meal: what fits goes in; the rest, past stuffed, doesn't count. (0.69.0) fill: how much room it takes, apart from its calories
 // (a sandwich fills, a soda hardly). Returns the kilocalories that went in.
-inline float eat(Body& b, float kc, float fill, int stage) {
+inline float eat(Body& b, float kc, float fill, float stage) {
     if (b.energy < 0) b.energy = b.stomach;
     const float in = std::max(0.f, std::min(fill, room(stage) * (limit(b) + kStuffed) - b.stomach)), share = fill > 0.01f ? in / fill : 1.f, kin = kc * share;
     b.stomach += in, b.energy += kin;
     return kin;
 }
 // Some minutes of the game's clock and the effort in them (kilocalories); returns what was used up.
-inline float live(Body& b, float minutes, float effort, int stage, float gain, float lose) {
+inline float live(Body& b, float minutes, float effort, float stage, float gain, float lose) {
+    (void)stage;  // (0.73.84: digestion no longer goes by the size)
     if (b.energy < 0) b.energy = b.stomach;
-    const float got = std::min(b.stomach, holds(b, stage) * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
+    const float got = std::min(b.stomach, 100.f * kUnit * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
     const float rel = b.stomach - got < 1.f ? b.energy : b.stomach > 0 ? b.energy * got / b.stomach : 0.f, over = rel - used;  // (the calories go with the room they took)
     b.stomach -= got, b.energy = std::max(0.f, b.energy - rel);
     if (!(gain > 0) && !(lose > 0)) return used;  // (Hold This Size: the weight stays, and nothing is owed)
@@ -77,8 +92,8 @@ inline float live(Body& b, float minutes, float effort, int stage, float gain, f
 
 bool g_kcalOn = true;
 int g_stretchAfter = 3, g_stretchMost = 100;  // (0.52.0) times stuffed for ten more; how much more at most
-int g_gainPct = 100, g_losePct = 100, g_mealPct = 100, g_swellPct = 100;
-int g_fillPct = 200;  // (0.71.14) Fullness per Bite: how much room food takes, its calories apart (the user: a stomach took far too many items)
+int g_gainPct = 100, g_losePct = 50, g_mealPct = 100, g_swellPct = 100;
+int g_fillPct = 120;  // (0.71.14) Fullness per Bite: how much room food takes, its calories apart (the user: a stomach took far too many items)
 // (0.73.50) The kilocalories in a stomach whose own weren't kept (a save slot from before 0.73.50): as much as food of no known kind brings for
 // that room. Before, they were taken as the room itself: her save loaded with the stomach at 123 % of full (about 3200 of room) and that came in as
 // 3200 kcal, 101.7 to 108.4 kg in the next game hours on 142 kcal eaten (the user: "It seems I'm always gaining weight, and never losing it").
@@ -122,7 +137,11 @@ float stageNow(int w) {
     return float(s) + (std::isfinite(f) ? std::max(-0.5f, std::min(0.5f, f)) : 0.f);
 }
 float fullLimit(int w) { return kcal::limit(g_bodyOf[w]); }
-float fullness(int w) { return g_bodyOf[w].stomach / kcal::holds(g_bodyOf[w], stageOf(w)); }  // 1: full, whatever full is by now
+float fullness(int w) { return g_bodyOf[w].stomach / kcal::holds(g_bodyOf[w], stageNow(w)); }  // 1: full, whatever full is by now
+// (0.73.84) In points of capacity: what is in the stomach, full, and stuffed
+float fullPts(int w) { return g_bodyOf[w].stomach / kcal::kUnit; }
+float fullMost(int w) { return kcal::holds(g_bodyOf[w], stageNow(w)) / kcal::kUnit; }
+float stuffedPts(int w) { return kcal::room(stageNow(w)) * (kcal::limit(g_bodyOf[w]) + kcal::kStuffed) / kcal::kUnit; }
 void matchKg(int w) {  // the stage was set by something else (a load, the menu, the first time): the weight goes with it
     const int s = stageOf(w);
     if (s < 0 || (s == g_kgStage[w] && g_bodyOf[w].kg > 0)) return;
@@ -140,7 +159,7 @@ void toStage(int w) {  // the weight may have gone over to another size
     g_st[w].extra = to - g_st[w].vanilla, g_dirty = true, g_kgStage[w] = to;
     logf("weight: %s at %.1f kg: %s -> %s", whoName(w), g_bodyOf[w].kg, kStageName[s], kStageName[to]);
     if (to > kVanillaMax) tips::due(tips::BELLY);  // (0.73.5)
-    if (fx::on(fx::NOTICES)) newsf(news::MILESTONE | news::OWN | news::FITNESS, "Fitness: %s is %s now, at %.1f %s.", whoName(w), kStageName[to], wtv(g_bodyOf[w].kg), wtu());
+    if (fx::on(fx::NOTICES)) fitnessf(to > s ? "Heavier Build" : "Lighter Build", float(to) / float(kStages - 1), fitbox::BUILD, "%s is %s now, at %.1f %s.", whoName(w), kStageName[to], wtv(g_bodyOf[w].kg), wtu());  // (0.73.82) the ring: the stage, of all of them
 }
 // (0.69.0) How much room a food takes, from its calories as the game's table has them and its kind: meat, bread and fish fill most,
 // fruit and juice well, fried and salty about as much as their calories, sweets less; fizzy drinks and alcohol take less (the bubbles go)
@@ -160,16 +179,17 @@ float fillOf(float kc, uint16_t taste) {
 }
 void ate(int w, float kc, float pts, float fill = -1.f) {
     const int s = stageOf(w);
-    const float before = fullness(w), in = kcal::eat(g_bodyOf[w], kc, (fill >= 0 ? fill : 1.2f * kc) * float(g_fillPct) / 100.f, s);
+    const float sf = stageNow(w);  // (0.73.84) the capacity goes by the weight
+    const float before = fullness(w), in = kcal::eat(g_bodyOf[w], kc, (fill >= 0 ? fill : 1.2f * kc) * float(g_fillPct) / 100.f, sf);
     g_today[w].eaten += in;
     g_mealIn += in, g_mealPts += pts, g_mealLost += kc - in, g_mealAt = g_now;
     if (before < 0.85f && fullness(w) >= 0.85f && g_now >= fx::g_run.comaUntil) fx::startComa(s, "a full stomach");
-    if (const int did = kcal::stretch(g_bodyOf[w], s, g_stretchAfter, g_stretchMost / 10)) {
+    if (const int did = kcal::stretch(g_bodyOf[w], sf, g_stretchAfter, g_stretchMost / 10)) {
         const kcal::Body& b = g_bodyOf[w];
-        logf("weight: %s is stuffed (%d of %d)%s: full is %.0f, stuffed %.0f", whoName(w), did == 2 ? g_stretchAfter : b.times, g_stretchAfter, did == 2 ? ", the stomach has stretched" : "", kcal::limit(b) * 100.f, (kcal::limit(b) + kcal::kStuffed) * 100.f);
+        logf("weight: %s is stuffed (%d of %d)%s: full is %.0f, stuffed %.0f", whoName(w), did == 2 ? g_stretchAfter : b.times, g_stretchAfter, did == 2 ? ", the stomach has stretched" : "", fullMost(w), stuffedPts(w));
         tips::due(tips::STUFFED);  // (0.73.5)
         if (fx::on(fx::NOTICES)) {
-            if (did == 2) newsf(news::TOAST, "Living Large: %s's stomach has stretched: full is %.0f now", whoName(w), kcal::limit(b) * 100.f);
+            if (did == 2) newsf(news::TOAST, "Living Large: %s's stomach has stretched: full is %.0f now", whoName(w), fullMost(w));
             else newsf(news::TOAST, "Living Large: %s is stuffed (%d of %d until the stomach stretches)", whoName(w), b.times, g_stretchAfter);
         }
     }
@@ -286,19 +306,19 @@ void kcalTick(int who) {  // once a second
     for (int w = 0; w < 2; ++w) g_bodyOf[w].more = fx::perk::roomBy(fx::moodWho(w)), g_bodyOf[w].pace = fx::perk::hungerBy(fx::moodWho(w)) * workHunger(w), g_bodyOf[w].rest = restBy(w);
     const float diet = fx::Mood::starved(fx::g_kept[fx::moodWho(who)]);  // (a crash diet: off slower, back faster)
     const float held = g_hold ? 0.f : 1.f;  // (0.62.0) Hold This Size: digested and used, but the weight stays
-    const float used = kcal::live(b, float(gone), g_effortKcal[who], stageOf(who), held * g_gainPct / 100.f * (1.f + 0.5f * diet), held * g_losePct / 100.f * (1.f - 0.4f * diet));
+    const float used = kcal::live(b, float(gone), g_effortKcal[who], stageNow(who), held * g_gainPct / 100.f * (1.f + 0.5f * diet), held * g_losePct / 100.f * (1.f - 0.4f * diet));
     fx::Mood::lived(fx::g_kept[fx::moodWho(who)], used, fullness(who));  // (0.73.1: by the stomach too: something in it pays the deficit back)
     g_effortKcal[who] = 0, g_today[who].used += used;
     if (used > 0) g_lifeDirty = true;
-    kcal::settles(b, stageOf(who));
+    kcal::settles(b, stageNow(who));
     toStage(who);
     if (g_mealPts > 0 && g_now - g_mealAt > 3.0) {
         const fx::FoodRow* what = fx::food::g_byItem && g_now - fx::food::g_itemAt < 20.0 ? fx::food::row(fx::food::g_item) : nullptr;
         logf("weight: %s ate %.0f kcal (%.1f of the game's balance%s): %.0f of %.0f full, %.1f kg", whoName(who), g_mealIn, g_mealPts,
-             g_mealLost > 1 ? ", more than fits" : "", fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f, b.kg);
+             g_mealLost > 1 ? ", more than fits" : "", fullPts(who), fullMost(who), b.kg);
         if (fx::on(fx::NOTICES)) {
             if (g_mealLost > 1) newsf(news::TOAST, "Living Large: %s is too full: the rest doesn't count", whoName(who));
-            else newsf(news::TOAST, "Living Large: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullness(who) * fullLimit(who) * 100.f, fullLimit(who) * 100.f);
+            else newsf(news::TOAST, "Living Large: %s%s+%.0f kcal, %.0f of %.0f full", what ? what->name : "", what ? ", " : "", g_mealIn, fullPts(who), fullMost(who));
         }
         fx::fed(who, g_mealIn);
         g_mealIn = g_mealPts = g_mealLost = 0;
@@ -344,14 +364,13 @@ void txtNext(void*, char* o, uint32_t n) {
 }
 void txtFull(void*, char* o, uint32_t n) {
     const int w = pageWho();
-    const float most = fullLimit(w) * 100.f;
-    snprintf(o, n, "%.0f of %.0f, stuffed at %.0f (%.0f kcal to digest)", fullness(w) * most, most, most + kcal::kStuffed * 100.f, g_bodyOf[w].energy < 0 ? g_bodyOf[w].stomach : g_bodyOf[w].energy);
+    snprintf(o, n, "%.0f of %.0f, stuffed at %.0f (%.0f kcal to digest)", fullPts(w), fullMost(w), stuffedPts(w), g_bodyOf[w].energy < 0 ? g_bodyOf[w].stomach : g_bodyOf[w].energy);
 }
 void txtStretch(void*, char* o, uint32_t n) {
     const kcal::Body& b = g_bodyOf[pageWho()];
-    if (g_stretchAfter <= 0) return (void)snprintf(o, n, "+%d, off", b.grown * 10);
-    if (b.grown >= g_stretchMost / 10) return (void)snprintf(o, n, "+%d, as far as it goes", b.grown * 10);
-    snprintf(o, n, "+%d, stuffed %d of %d times%s", b.grown * 10, b.times, g_stretchAfter, b.was ? " (counts again once emptier)" : "");
+    if (g_stretchAfter <= 0) return (void)snprintf(o, n, "+%d%%, off", b.grown * 10);  // (0.73.84: a share of the capacity, as before)
+    if (b.grown >= g_stretchMost / 10) return (void)snprintf(o, n, "+%d%%, as far as it goes", b.grown * 10);
+    snprintf(o, n, "+%d%%, stuffed %d of %d times%s", b.grown * 10, b.times, g_stretchAfter, b.was ? " (counts again once emptier)" : "");
 }
 void txtKcal(void*, char* o, uint32_t n) {
     const Today& t = g_today[pageWho()];
@@ -376,8 +395,8 @@ void makeScale(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Weight", "The scale. The size follows it.", txtKg, nullptr);
     measureRows(c, page);
     g_api->add_info(c, page, "Next Sizes", "The way back is further than the way there, so a size doesn't come and go.", txtNext, nullptr);
-    g_api->add_info(c, page, "Fullness", "A full stomach takes about 12 hours of the game's clock (24 minutes of play). What doesn't fit doesn't count.", txtFull, nullptr);
-    g_api->add_info(c, page, "Stretched", "Stuffed is 20 over full. Each time they get there counts once, and again only after the stomach has emptied to about two thirds. Often enough, and full is 10 more.", txtStretch, nullptr);
+    g_api->add_info(c, page, "Fullness", "In points: the capacity grows with the weight (the Capacity rows). 100 points digest in about 12 hours of the game's clock (24 minutes of play) at every size, so a bigger, fuller stomach stays full longer. What doesn't fit doesn't count.", txtFull, nullptr);
+    g_api->add_info(c, page, "Stretched", "Stuffed is a fifth over full. Each time they get there counts once, and again only after the stomach has emptied to about two thirds. Often enough, and full is a tenth more.", txtStretch, nullptr);
     g_api->add_info(c, page, "Today", "Eaten and used since midnight. Being alive, moving and training use calories; more the heavier.", txtKcal, nullptr);
     g_api->add_info(c, page, "Game's Balance", "The calorie balance of the phone's Fitness app, where the mod sees meals.", txtGame, nullptr);
     std::vector<KeroItem> saved;
@@ -390,8 +409,15 @@ void makeScale(void* c, KeroMenu main) {
                                    [](void*, int32_t v) { g_fillPct = std::max(50, std::min(400, int(v))); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Meal Size", "Percent. How many calories food and drink have (how much they fill: Fullness per Bite).", g_mealPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_mealPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Full Belly", "Percent. From Chubby 1 a full stomach adds to Belly Fat and Belly Roundness (100: 35 and 45 at 100, more past it) and it goes back as it empties. 0: off.", g_swellPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_swellPct = pct300(v); }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Stretches After", "How often they have to be stuffed until the stomach holds 10 more. 0: it never stretches.", g_stretchAfter, 0, 20, 1, "%d times", [](void*, int32_t v) { g_stretchAfter = std::max(0, std::min(20, v)); }, nullptr));
-    saved.push_back(g_api->add_int(c, page, "Most Stretch", "How far over 100 it may go. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.", g_stretchMost, 0, 100, 10, "+%d", [](void*, int32_t v) { g_stretchMost = std::max(0, std::min(100, v)); }, nullptr));
+    {   // (0.73.84) the capacity at four stages, straight between them
+        static const char* const kName[4] = {"Capacity at Low", "Capacity at Chubby 1", "Capacity at High 3", "Capacity at Max"};
+        static const char* const kDesc[4] = {"Points the stomach holds at Low. Between two of these rows it grows with the weight.", "Points the stomach holds at Chubby 1.",
+                                             "Points the stomach holds at High 3. 100: what every size held before 0.73.84.", "Points the stomach holds at Max."};
+        for (int k = 0; k < 4; ++k)
+            saved.push_back(g_api->add_int(c, page, kName[k], kDesc[k], int(kcal::g_capAt[k]), 10, 300, 5, "%d", [](void* u, int32_t v) { kcal::g_capAt[reinterpret_cast<intptr_t>(u)] = float(std::max(10, std::min(300, int(v)))); }, reinterpret_cast<void*>(intptr_t(k))));
+    }
+    saved.push_back(g_api->add_int(c, page, "Stretches After", "How often they have to be stuffed until the stomach holds a tenth more. 0: it never stretches.", g_stretchAfter, 0, 20, 1, "%d times", [](void*, int32_t v) { g_stretchAfter = std::max(0, std::min(20, v)); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Most Stretch", "How far over the capacity it may go, in percent. The most Full Belly adds to Belly Fat and Belly Roundness grows with it.", g_stretchMost, 0, 100, 10, "+%d%%", [](void*, int32_t v) { g_stretchMost = std::max(0, std::min(100, v)); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Count Every Meal", "The game's calorie balance stops at 125 and shows no more meals then. On: it is kept a little lower (104, still an excess for the game), so every meal counts. Off: the balance is left alone.",
                                       g_room ? 1 : 0, [](void*, int32_t v) { g_room = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Game's Own Weight Off", "On: only the mod's weight counts. The game's calorie balance is kept in the middle (40 to 60 of its 100, back to 50), so the game never warns of a gain or a loss, nor changes the body at night; every meal is still counted. Off: the game's balance is left to it (with Count Every Meal as set).",
@@ -400,6 +426,6 @@ void makeScale(void* c, KeroMenu main) {
     g_api->add_action(c, page, "Gain 1 kg", "1 kg more on the scale at once; the size follows once a stage's weight is passed. Needs Calories and Weight on.", [](void*) { moreKg(1.f); }, nullptr);
     g_api->add_action(c, page, "Lose 1 kg", "1 kg off the scale at once; the size follows once a stage's weight is passed. Needs Calories and Weight on.", [](void*) { moreKg(-1.f); }, nullptr);
     g_api->add_action(c, page, "Empty Stomach", "Nothing left in the stomach or to digest, at once; the weight stays. Needs Calories and Weight on.", [](void*) { if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off"); g_bodyOf[pageWho()].stomach = 0, g_bodyOf[pageWho()].energy = 0, g_lifeDirty = true; }, nullptr);
-    g_api->add_action(c, page, "Unstretch the Stomach", "The stomach back to its first size (Stretched: +0), and the times stuffed count from 0 again. Needs Calories and Weight on.", [](void*) { if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off"); kcal::Body& b = g_bodyOf[pageWho()]; b.grown = b.times = 0, b.was = false, b.stomach = std::min(b.stomach, kcal::room(stageOf(pageWho())) * (1.f + kcal::kStuffed)), g_lifeDirty = true; }, nullptr);
+    g_api->add_action(c, page, "Unstretch the Stomach", "The stomach back to its first size (Stretched: +0), and the times stuffed count from 0 again. Needs Calories and Weight on.", [](void*) { if (!g_kcalOn) return notifyf("Living Large: Calories and Weight is off"); kcal::Body& b = g_bodyOf[pageWho()]; b.grown = b.times = 0, b.was = false, b.stomach = std::min(b.stomach, kcal::room(stageNow(pageWho())) * (1.f + kcal::kStuffed)), g_lifeDirty = true; }, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }

@@ -12,7 +12,7 @@ int g_landing = 100, g_softArms = 100;  // 0.51.0
 int g_standBy = 100;  // (0.53.0) Tired of Standing
 int g_sweatBy = 100;  // (0.53.0) Sweat Buildup: how fast it comes, not how much
 int g_byFore = 100;  // (0.73.74) Arms Into the Belly
-int g_byBounce = 100, g_byCurve = 100, g_momentum = 100, g_stepKnock = 50, g_rumble = 40, g_stairs = 100, g_settle = 100, g_lap = 100, g_give = 100, g_bySides = 100, g_byChest = 100, g_byArms = 100, g_byLegs = 100, g_byWall = 100, g_byBack = 100, g_byLie = 100, g_byFall = 100, g_byWheel = 100, g_byPeople = 100, g_byFold = 100, g_effort = 100, g_effortSound = 0, g_soreBy = 100, g_chafeBy = 100, g_hiccup = 100, g_dance = 100, g_fullBy = 100;
+int g_byBounce = 100, g_byCurve = 100, g_momentum = 100, g_stepKnock = 100, g_rumble = 40, g_stairs = 100, g_settle = 100, g_lap = 100, g_give = 100, g_bySides = 100, g_byChest = 100, g_byArms = 100, g_byLegs = 100, g_byWall = 100, g_byBack = 100, g_byLie = 100, g_byFall = 100, g_byWheel = 100, g_byPeople = 100, g_byFold = 100, g_effort = 100, g_effortSound = 7, g_soreBy = 100, g_chafeBy = 50, g_hiccup = 30, g_dance = 100, g_fullBy = 200;
 struct Tired { float sore = 0, chafe = 0, deep = 0; };  // (deep: the worst of it since they slept: a rest takes only the top off)
 // (0.73.59) Sore feet builds half as fast as before, from everything that builds it (jogging, running, standing long, a squeeze). A seat
 // takes it down to below where it shows in the walk (the hobble starts at 15) in about four minutes; sleep still takes all of it. Before,

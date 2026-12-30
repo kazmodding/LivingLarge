@@ -358,10 +358,10 @@ float smallCarDrag(const Ped& me, const Vehicle& v, int s) {
 #include "world.inc"
 // ---- the status icons ------------------------------------------------------------------------------------------------------------------
 int g_show = 2;                // 0 off, 1 when they matter, 2 weight, food and mood always, 3 all of them always
-int g_names = 1;               // 0 never, 1 when something changes, 2 always
+int g_names = 2;               // 0 never, 1 when something changes, 2 always
 bool g_numbers = true;
-float g_iconX = 0.962f, g_iconY = 0.26f;
-int g_iconSize = 100;
+float g_iconX = 0.98f, g_iconY = 0.12f;
+int g_iconSize = 90;
 enum Stat { S_WEIGHT, S_FOOD, S_MOOD, S_BREATH, S_FEET, S_CHAFE, S_TIGHT, S_SEAT, S_CRAVE, S_HEAT, S_SLEEP, S_STRAIN, S_COMA, S_SOAK, STATS };
 struct Tile { bool is = false; int icon = 0, level = 0; bool good = false; float fill = 0; char name[40] = {}, num[24] = {}; };
 Tile g_tiles[STATS];
@@ -669,9 +669,9 @@ void makeMood(void* c, KeroMenu main) {
         for (int w : {LUCIA, JASON}) {
             char label[48];
             snprintf(label, sizeof label, "%s: Feelings About Gaining", whoName(w));
-            saved.push_back(g_api->add_list(c, page, label, "Loves It: a gain on the scale and a bigger size lift the mood, jokes sting less, kind words more, tight clothes "
+            saved.push_back(g_api->add_list(c, page, label, "Experimental. Loves It: a gain on the scale and a bigger size lift the mood, jokes sting less, kind words more, tight clothes "
                             "bother less, the mirror is kinder. Self-Conscious: the other way round. Mixed: a gain feels good on a good day, bad on a bad one.",
-                            kAtt, 3, MIXED, [](void* u, int32_t v) { g_att[moodWho(int(reinterpret_cast<intptr_t>(u)))] = std::max(0, std::min(2, int(v))); },
+                            kAtt, 3, w == LUCIA ? SELF_CONSCIOUS : MIXED, [](void* u, int32_t v) { g_att[moodWho(int(reinterpret_cast<intptr_t>(u)))] = std::max(0, std::min(2, int(v))); },
                             reinterpret_cast<void*>(intptr_t(w))));
         }
     }
@@ -726,8 +726,8 @@ void makeMood(void* c, KeroMenu main) {
         {"Narrow Gaps", "Between two walls closer than the body is wide they squeeze through slowly; they never get stuck. 0: off.", &g_gapBy, 200},
         {"Doorways", "Wide hips and a narrow frame: they turn sideways before it, hips and all, belly and hips brush along it, and turn back behind it. Hardly slower, never in a fight or a chase. 0: off.", &g_doorBy, 200},
         {"Floating in Water", "Belly, chest and hips rise and drift slowly in the water, and jumping in makes a bigger splash. 0: off.", &g_waterBy, 200},
-        {"Laughs and Coughs", "The belly shakes with a laugh, a cough or a fright (a car just missing them), and a little as they speak. 0: off.", &g_laughBy, 250},
-        {"Furniture Complains", "Seats creak as they sit down, more often the heavier they are, and again as they get up; a loose chair is pushed back and scrapes over the floor. "
+        {"Laughs and Coughs", "Experimental. The belly shakes with a laugh, a cough or a fright (a car just missing them), and a little as they speak. 0: off.", &g_laughBy, 250},
+        {"Furniture Complains", "Experimental. Seats creak as they sit down, more often the heavier they are, and again as they get up; a loose chair is pushed back and scrapes over the floor. "
                                 "A seat about to give way groans first, for about five seconds, with a line on the screen: get up in time and it holds. Flimsy ones give way most, benches least. "
                                 "At home seats make no sound and never break. 0: off.", &g_furnBy, 300},
         {"Pushing Through Crowds", "Whoever stands or walks in the way is pushed aside, and says so; a little slower for a moment. Never in a fight. 0: off.", &g_crowdBy, 200},
@@ -743,12 +743,12 @@ void makeMood(void* c, KeroMenu main) {
                                "they notice once and feel about it as Feelings About Gaining say; while a gain is new, jokes sting a self-conscious one a little more. 0: off.", &g_usedTo, 300},  // (0.73.0)
     };
     static const Dial kPeople[] = {
-        {"How Often", "100: about once a minute or two in a busy street. 0: never.", &g_often, 300},
-        {"Jokes", "Strangers make fun of their size; also when out of breath, eating or sitting. 0: none.", &g_jokes, 300},
-        {"Kind Words", "Strangers say something nice; more in a new outfit and a good mood. 0: none.", &g_kind, 300},
-        {"Stares", "People who stand about turn to look. 0: none.", &g_stares, 300},
-        {"Step Aside", "People who stand in the way make a show of stepping aside. 0: none.", &g_aside, 300},
-        {"Messages", "A message now and then, mean or kind, as a notice. 0: none.", &g_messages, 300},
+        {"How Often", "Experimental. 100: about once a minute or two in a busy street. 0: never.", &g_often, 300},
+        {"Jokes", "Experimental. Strangers make fun of their size; also when out of breath, eating or sitting. 0: none.", &g_jokes, 300},
+        {"Kind Words", "Experimental. Strangers say something nice; more in a new outfit and a good mood. 0: none.", &g_kind, 300},
+        {"Stares", "Experimental. People who stand about turn to look. 0: none.", &g_stares, 300},
+        {"Step Aside", "Experimental. People who stand in the way make a show of stepping aside. 0: none.", &g_aside, 300},
+        {"Messages", "Experimental. A message now and then, mean or kind, as a notice. 0: none.", &g_messages, 300},
     };
     g_api->add_header(c, page, "How They Feel");
     for (const Dial& d : kFeel) dial(d);
@@ -782,7 +782,7 @@ void makeMood(void* c, KeroMenu main) {
     saved.push_back(g_api->add_toggle(c, page, "Gradual Change", "From Chubby 1 on the body grows and shrinks with the scale a little at a time, also between two sizes. Off: in steps, one size to the next. "
                                       "Needs Calories and Weight.", 1, [](void*, int32_t v) { g_gradual = v != 0; }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Burps", "One after eating a lot; the next only after the stomach has emptied a good part and they eat a lot again. How loud: Body Sounds. Needs Calories and Weight.", 1, [](void*, int32_t v) { g_burps = v != 0; }, nullptr));
-    saved.push_back(g_api->add_list(c, page, "Seats That Break", "Which seats Furniture Complains may break, outside the home. Never anything else.", kBreakable, 3, g_breaks, [](void*, int32_t v) { g_breaks = std::max(0, std::min(2, v)); }, nullptr));
+    saved.push_back(g_api->add_list(c, page, "Seats That Break", "Experimental. Which seats Furniture Complains may break, outside the home. Never anything else.", kBreakable, 3, g_breaks, [](void*, int32_t v) { g_breaks = std::max(0, std::min(2, v)); }, nullptr));
     g_api->add_info(c, page, "Home", "Seats at home make no sound and never break. A home is learnt when they sleep there. Until one is known, that goes for every seat indoors.", txtHome, nullptr);
     g_api->add_action(c, page, "This Is Home", "Stand in their home: from now on no seat within 25 metres breaks.", [](void*) { g_homeAsk = true; }, nullptr);
     g_api->add_action(c, page, "Forget Homes", "All of them.", [](void*) { g_homes.clear(), saveHomes(), notifyf("Living Large: no home known now"); }, nullptr);
@@ -808,7 +808,6 @@ void makeMood(void* c, KeroMenu main) {
     g_api->add_action(c, page, "Hiccup Now", "One hiccup: the sound, the head and the jaw. How loud: Body Sounds (0: no sound).", [](void*) { hear(HICCUP), cfit::g_hicAt.store(int64_t((cfit::clockNow() + 0.02) * 1e6)); }, nullptr);
     g_api->add_action(c, page, "Pop a Button", "What a burst seam or button does to the clothes worn now; other clothes are whole again.", [](void*) { hear(RIP), gape(); }, nullptr);
     g_api->add_action(c, page, "Limp Now", "Six seconds of the limp a hard landing gives, and the few seconds of walking after it; no fall, no health lost. Needs Heavy Gait on; how strong: Limp Strength. Close the menu and walk.", [](void*) { if (tryable()) g_limpAsk = g_now; }, nullptr);
-    g_api->add_action(c, page, "Hurt Look Now", "Fifteen seconds of the hurt walk Constant Hurt Look gives when sore, out of breath or too hot, at least half of it. Needs Heavy Gait on. Close the menu and walk.", [](void*) { if (tryable()) g_hurtLookUntil = g_now + 15.0, logf("effects: Try It: the hurt look for 15 s"); }, nullptr);
     g_api->add_action(c, page, "Stumble Now", "A missed step: the body pitches forward for a moment; they never fall. On foot, from Chubby 1. Close the menu and walk.", [](void*) { if (tryable()) g_mood.tripAt = g_now; }, nullptr);
     for (KeroItem i : saved) g_api->item_set_saved(c, i, 1);
 }
@@ -836,8 +835,13 @@ void makeStatus(void* c, KeroMenu main) {
                                    [](void*, int32_t v) { tips::g_gapMin = std::max(2, std::min(30, int(v))); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Notices in the Game's Feed", "The mod's lines show in the game's notices at the side. Off: in Kerosene's box. Menu answers always use Kerosene.", 1,
                                       [](void*, int32_t v) { news::g_feed = v != 0; }, nullptr));
-    saved.push_back(g_api->add_toggle(c, page, "Fitness as Phone Cards", "The Fitness app's lines (a new tier, the day's report, a new stage) come as the game's own phone card from the Fitness app. Needs ViceHook 0.33.0 or newer (Kerosene 0.15.0); with an older one they stay notices. Off: notices.", 1,
-                                      [](void*, int32_t v) { news::g_cards = v != 0; }, nullptr));  // (0.73.67)
+    saved.push_back(g_api->add_toggle(c, page, "Fitness as Phone Cards", "The Fitness app's lines (a new tier, the day's report, a new stage) come in a box like the game's Fitness notification: a title, the text, a ring and the app's icon. Off: notices.", 1,
+                                      [](void*, int32_t v) { news::g_cards = v != 0; }, nullptr));  // (0.73.67; 0.73.82: our drawn box)
+    // (0.73.82) the box's place and size (fitbox.inc)
+    saved.push_back(g_api->add_float(c, page, "Fitness Box Across", "Where its right edge is, from the left edge (share of the screen).", fitbox::g_x, 0.3f, 1.f, 0.005f, "%.3f", [](void*, float v) { if (std::isfinite(v)) fitbox::g_x = std::max(0.3f, std::min(1.f, v)); }, nullptr));
+    saved.push_back(g_api->add_float(c, page, "Fitness Box Down", "Where its bottom is, from the top (share of the screen).", fitbox::g_y, 0.2f, 1.f, 0.005f, "%.3f", [](void*, float v) { if (std::isfinite(v)) fitbox::g_y = std::max(0.2f, std::min(1.f, v)); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Fitness Box Size", "How large.", fitbox::g_size, 50, 200, 10, "%d%%", [](void*, int32_t v) { fitbox::g_size = std::max(50, std::min(200, int(v))); }, nullptr));
+    g_api->add_action(c, page, "Show a Fitness Box", "One with sample words, to see where it sits and how large it is.", [](void*) { fitbox::g_testAsk.store(true); }, nullptr);
     saved.push_back(g_api->add_int(c, page, "Notice Seconds", "How long a notice stays up. Tips stay 9 s.", 5, 3, 15, 1, "%d s",
                                    [](void*, int32_t v) { news::g_secs = std::max(3, std::min(15, int(v))); }, nullptr));
     saved.push_back(g_api->add_toggle(c, page, "Name in Colour", "\"Living Large\" in yellow at the start of each notice. Off: plain.", 1,

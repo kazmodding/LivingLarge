@@ -53,7 +53,7 @@ std::vector<uint8_t> slapFile(Flesh what, float loud, float high, float cloth, f
 }
 #ifndef SLAP_TEST
 const std::vector<std::vector<int16_t>>& recorded(const std::string& name);  // people.inc
-int g_skin = 100, g_stepEarly = 60;  // percent; 0: off. milliseconds
+int g_skin = 50, g_stepEarly = 50;  // percent; 0: off. milliseconds
 double g_voiceUntil = 0;  // another sound of the body plays until then
 std::atomic<int> g_slapsPlayed{0};
 // One of them: how loud (1: a sprint at Max), and which foot (-1 left, 1 right, 0 both). From small files, made when first needed, as the other body

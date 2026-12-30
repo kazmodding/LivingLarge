@@ -70,7 +70,7 @@ void npcTick(const Ped& me) {
 }
 // ---- the whole city (0.54.0): everybody with an adult body, each with a weight and a figure of their own. Off until City: People is above 0.
 #include "city_math.inc"
-int g_cityShare = 0, g_cityMost = 60;  // percent of the people, percent of the body at Max
+int g_cityShare = 50, g_cityMost = 100;  // percent of the people, percent of the body at Max
 int g_cityWho = 0;  // (0.54.1) 0 everyone, 1 men, 2 women
 int g_cityGen = 0;
 bool cityFor(int whose) { return g_cityWho == 0 || whose == (g_cityWho == 1 ? JASON : LUCIA); }

@@ -78,10 +78,10 @@ void nearMiss(const Ped& me, const Vector3& here) {
     alignas(16) uint64_t buf[8] = {};
     PED::GET_PED_NEARBY_VEHICLES(me, reinterpret_cast<Any>(buf));  // (the same kind of list as the people's)
     const uint64_t arr = buf[0];
-    if (!readableMem(arr, 0x30)) return;
+    if (!there(arr, 0x30)) return;
     const uint64_t* q = reinterpret_cast<const uint64_t*>(arr);
     const uint64_t count = q[2];
-    if (count == 0 || count > 512 || !readableMem(arr + 0x28, size_t(count) * 16)) return;
+    if (count == 0 || count > 512 || !there(arr + 0x28, size_t(count) * 16)) return;
     for (uint64_t i = 0; i < count && i < 12; ++i) {
         Vehicle v;
         v.a = q[5 + i * 2], v.b = q[6 + i * 2];
@@ -205,7 +205,7 @@ int seatKind(uint64_t key) {
     const auto it = key ? all.find(key) : all.end();
     return it != all.end() ? it->second : 0;
 }
-int g_breaks = 2;
+int g_breaks = 1;
 const char* const kBreakable[] = {"Flimsy Chairs and Stools", "All Chairs and Stools", "Chairs, Stools, Benches"};
 // ---- homes: learnt when they sleep somewhere indoors, or by the menu. No seat within 25 metres of one breaks
 struct Home { float x, y, z; };
@@ -376,7 +376,10 @@ void crowdTick(const Ped& me, float dt, const Vector3& here, bool may, float spe
     next = g_now + 0.1;
     had.erase(std::remove_if(had.begin(), had.end(), [](const std::pair<Entity, double>& k) { return g_now - k.second > 5.0; }), had.end());
     const Vector3 f = ENTITY::GET_ENTITY_FORWARD_VECTOR(me);
-    const float reach = 0.62f + 0.34f * part + 0.10f * speed, wide = 0.30f + 0.30f * part, by = std::min(2.f, g_crowdBy / 100.f);
+    // (0.73.90) Only who really touches her: centre to centre, her front (about 0.2 m, 0.45 m at Max) and theirs (about 0.25 m), a
+    // little ahead for her speed. It reached 0.62 + 0.34 * part + 0.1 * speed (up to 1.45 m), so people were pushed from well
+    // away (F031, 2026-12-27: "pushed aside without even touching them").
+    const float reach = 0.48f + 0.25f * part + 0.04f * speed, wide = 0.28f + 0.22f * part, by = std::min(2.f, g_crowdBy / 100.f);
     forNearby(me, [&](const Ped& e) {
         const Vector3 q = ENTITY::GET_ENTITY_COORDS(e, FALSE);
         const float dx = q.x - here.x, dy = q.y - here.y, ahead = dx * f.x + dy * f.y, right = dx * f.y - dy * f.x;
@@ -390,7 +393,9 @@ void crowdTick(const Ped& me, float dt, const Vector3& here, bool may, float spe
         if (stands && !ray(vec3(q.x, q.y, q.z), vec3(q.x + x * 1.2f, q.y + y * 1.2f, q.z), e, p, n))  // a quick step to their side, where there is room
             TASK::TASK_GO_STRAIGHT_TO_COORD(e, q.x + x * 0.8f + f.x * 0.2f, q.y + y * 0.8f + f.y * 0.2f, q.z, 1.6f, Any(1600), 0, Any(0), 0.2f, 0.f, 0);
         else {
-            const float push = (1.0f + 1.3f * part) * by;
+            // (0.73.90) a nudge, a change of their speed: it was up to 4.6 m/s, which threw people to the ground (F031). Now at most
+            // about a walking step's worth, 1.4 m/s at Max with the row at 200 %: they are moved aside on their feet.
+            const float push = std::min(1.4f, (0.45f + 0.35f * part) * by);
             ENTITY::APPLY_FORCE_TO_ENTITY(e, 1, vec3((x * 0.85f + f.x * 0.4f) * push, (y * 0.85f + f.y * 0.4f) * push, 0.f), Vector3{}, 0, FALSE, TRUE, TRUE, FALSE, TRUE);
         }
         shake(-x * 0.5f - f.x * 0.6f, -y * 0.5f - f.y * 0.6f, 0.1f, (0.35f + 0.16f * speed) * (0.5f + 0.5f * part) * by);

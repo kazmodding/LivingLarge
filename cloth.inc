@@ -9,13 +9,13 @@ constexpr int kJobs = 32, kPoses = 8;
 std::atomic<bool> g_probing{false};   // the probe is on (the script thread starts and ends it)
 std::atomic<bool> g_fault{false};     // a read of ours went wrong in a worker: the probe and the follow off for the session
 // (0.73.13) Cloth Follows Body
-std::atomic<float> g_folPct{0.f};     // the menu's (1: 100 %; 0: off); its saved value comes through the row's callback
+std::atomic<float> g_folPct{1.f};     // the menu's (1: 100 %; 0: off); its saved value comes through the row's callback
 std::atomic<float> g_folK{0.f};       // how much of it now, eased by the script thread (never a jump)
-std::atomic<float> g_bellyPct{0.f}, g_bellyK{0.f};  // (0.73.18) Cloth Follows Belly's slider and how much of it now (eased the same way)
+std::atomic<float> g_bellyPct{1.f}, g_bellyK{0.f};  // (0.73.18) Cloth Follows Belly's slider and how much of it now (eased the same way)
 // (0.73.28) Belly Shape in Cloth: the slider (1: 100 %; 0: off, nothing of it listed or written) and how much of it now (eased the same way);
 // g_shapeListed: its bones are in the follow's list (the script thread's; a change binds again). Those bones (kShapeShp) get 0.73.13's whole
 // change, the place and the turn, as the mod has them in the skeleton, times the slider; no sizes. kShapeTurnMost: a turn at most 30 degrees.
-std::atomic<float> g_shapePct{0.f}, g_shapeK{0.f};
+std::atomic<float> g_shapePct{1.f}, g_shapeK{0.f};
 std::atomic<bool> g_shapeListed{false};
 constexpr int kShapeShp = -400;
 constexpr float kShapeTurnMost = 0.5236f;
@@ -25,7 +25,7 @@ constexpr float kShapeTurnMost = 0.5236f;
 // bone stayed where the game's copies have it, a sharp step between the two. Never the waist (Spine0-2: the belly's), the hips, the butt or the legs.
 // Its own slider; its bones are evidence of the layout as Belly Shape in Cloth's are (grp 3). Listed before Lower Sternum's: while it is on, those bones take
 // the whole change (their Lower Sternum room is in it).
-std::atomic<float> g_topPct{0.f}, g_topK{0.f};
+std::atomic<float> g_topPct{1.f}, g_topK{0.f};
 std::atomic<bool> g_topListed{false};
 constexpr int kTopShp = -500;
 // (0.73.46) The body the follow works on. In the wardrobe the game shows a double of her (the preview), not the played body: every slider of the follow
@@ -35,7 +35,7 @@ constexpr int kTopShp = -500;
 std::atomic<uintptr_t> g_folWant{0}, g_folPed{0};
 // (0.73.22) Cloth Room From Belly and Cloth Room From Butt: a constant room out along the skin's way out, on top of the follow's push (metres; 0: off),
 // the menu's and how much of it now (eased by the script thread, kRoomRate). Only while that follow's slider is above 0, and times its k up to 1.
-std::atomic<float> g_roomBelly{0.f}, g_roomBellyK{0.f}, g_roomButt{0.f}, g_roomButtK{0.f};
+std::atomic<float> g_roomBelly{0.005f}, g_roomBellyK{0.f}, g_roomButt{0.005f}, g_roomButtK{0.f};
 std::atomic<bool> g_follow{false};    // its bones are listed and the pose says what it changed (the script thread's)
 std::atomic<bool> g_folLive{false};   // and the copies may be written now
 std::atomic<bool> g_draining{false};  // off, but what it wrote may still be in the game's buffers: copies of those get the game's values back

@@ -31,7 +31,7 @@ const Spot kSpots[] = {
 
     {MOTION, "#Swing and Breathing"}, {MOTION, "M/Body Physics"}, {MOTION, "E/Bounce"}, {MOTION, "E/Physics by Stage"}, {MOTION, "E/*: Belly Type"}, {MOTION, "E/Falls with Gravity*"}, {MOTION, "E/Impact Ripple"}, {MOTION, "E/Landing Squash"}, {MOTION, "E/Soft Upper Arms"},
     {MOTION, "E/Belly Breathing"}, {MOTION, "E/Chest Breathing"}, {MOTION, "E/Waddle"}, {MOTION, "E/Heavy Posture"}, {MOTION, "E/Dancing and Shifting"}, {MOTION, "E/Hair Follows Lean"},
-    {MOTION, "E/Double Chin Looking Down"}, {MOTION, "E/Double Chin Strength"}, {MOTION, "E/Constant Hurt Look"}, {MOTION, "E/Still in Photo Mode"},
+    {MOTION, "E/Double Chin Looking Down"}, {MOTION, "E/Double Chin Strength"},
     {MOTION, "#What Touches What"}, {MOTION, "E/Soft Touch"}, {MOTION, "E/Arms at the Sides"}, {MOTION, "E/Arms Into the Belly"}, {MOTION, "E/Arms Against the Chest"}, {MOTION, "E/Chest on the Belly"}, {MOTION, "E/Belly Folds"},
     {MOTION, "E/Thighs Together"}, {MOTION, "M/Arms Avoid Hips"}, {MOTION, "E/Belly Against Things"}, {MOTION, "E/Belly Reaches Walls"}, {MOTION, "E/Brushing Past People"},
     {MOTION, "#Sitting and Lying"}, {MOTION, "E/Soft Sitting"}, {MOTION, "E/Belly on the Lap"}, {MOTION, "E/Seats and Walls Behind"}, {MOTION, "E/Lying Down"}, {MOTION, "E/Belly on the Wheel"},
@@ -84,7 +84,7 @@ const Spot kSpots[] = {
     {TOOLS, "#Weight"}, {TOOLS, "W/Gain 1 kg"}, {TOOLS, "W/Lose 1 kg"}, {TOOLS, "T/Big Meal"}, {TOOLS, "W/Empty Stomach"}, {TOOLS, "W/Unstretch the Stomach"},
     {TOOLS, "#Hands"}, {TOOLS, "F/Hand on the Belly"}, {TOOLS, "F/Pat the Belly"}, {TOOLS, "F/Both Hands on the Belly"}, {TOOLS, "F/Tug the Top Down"}, {TOOLS, "F/Stretch"}, {TOOLS, "F/Something on the Belly"},
     {TOOLS, "#Shakes and Sounds"}, {TOOLS, "F/Laugh"}, {TOOLS, "F/Cough"}, {TOOLS, "F/A Fright"}, {TOOLS, "F/Hiccup Now"}, {TOOLS, "F/Burp Now"}, {TOOLS, "F/Hear the Sounds"},
-    {TOOLS, "#Mishaps and Tired Feet"}, {TOOLS, "F/Pop a Button"}, {TOOLS, "F/Stumble Now"}, {TOOLS, "F/Limp Now"}, {TOOLS, "F/Hurt Look Now"}, {TOOLS, "F/The Chair Gives Way"}, {TOOLS, "T/Lean on Wall"}, {TOOLS, "T/Tire Feet and Thighs"}, {TOOLS, "T/Rest Feet and Thighs"},
+    {TOOLS, "#Mishaps and Tired Feet"}, {TOOLS, "F/Pop a Button"}, {TOOLS, "F/Stumble Now"}, {TOOLS, "F/Limp Now"}, {TOOLS, "F/The Chair Gives Way"}, {TOOLS, "T/Lean on Wall"}, {TOOLS, "T/Tire Feet and Thighs"}, {TOOLS, "T/Rest Feet and Thighs"},
     {TOOLS, "#Mood and People"}, {TOOLS, "F/Good News"}, {TOOLS, "F/Bad News"}, {TOOLS, "F/Crave Now"}, {TOOLS, "F/Somebody Speaks Now"},
     {TOOLS, "#Scooter"}, {TOOLS, "T/Mobility Scooter"}, {TOOLS, "T/Put Away Scooter"},
     {TOOLS, "#Readings and Files"}, {TOOLS, "M/Levels"}, {TOOLS, "M/Save"}, {TOOLS, "M/Game Record"}, {TOOLS, "W/Game's Balance"}, {TOOLS, "M/Clothes Fit Now"}, {TOOLS, "T/List What Is Drawn"}, {TOOLS, "T/Reload Settings Files"}, {TOOLS, "T/Test Game Subtitles"}, {TOOLS, "T/Test Game Notices"}, {TOOLS, "T/Reset Tips"}, {TOOLS, "T/Show a Tip Now"}, {TOOLS, "T/Test Butt Bones"}, {TOOLS, "T/Probe Cloth Copies"}, {TOOLS, "T/Build Her Again"}, {TOOLS, "T/Cycle Through Tips"}, {TOOLS, "#Experimental"}, {TOOLS, "T/Free Look in Scenes"},

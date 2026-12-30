@@ -58,6 +58,7 @@ void onNew(void*) {
 }
 void startNew() {
     const int was = g_play;
+    g_keptSaves.clear();  // (0.73.88)
     write(playFile(was), was, "playthrough " + std::to_string(was) + " as it was left");  // its saves from before 0.73.55 come back with this
     int most = std::max(g_playMost, was);
     for (const auto& e : g_slotPlay) most = std::max(most, e.second);

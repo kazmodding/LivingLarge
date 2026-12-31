@@ -1,5 +1,7 @@
 <div align="center">
 
+![LIVING LARGE: Lucia in a pink cap and top walks through a gym](docs/title.jpg)
+
 # Living Large
 
 **Bigger bodies, and the life that comes with them, for GTA VI story mode.**

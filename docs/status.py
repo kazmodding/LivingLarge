@@ -39,7 +39,6 @@ ITEMS = [  # (what players ask for, status)
     ("City people with their own weights", F),
     ("More big people in the city", F),
     ("Burps", F),
-    ("Higher max than the top stage", F),
     ("Clothes tightness you can see", C),
     ("Tight clothes in play: seams strain and rip, the fit holds back, heat, seats", F),
     ("Sweat that soaks the clothes, and drinks that cool", F),
@@ -63,6 +62,7 @@ ITEMS = [  # (what players ask for, status)
     ("Stretch marks and cellulite", N),
     ("Fullness and weight for other mods to read", N),
     ("More polygons for the body", N),
+    ("Higher max than the top stage", N),
 ]
 GROUPS = [(F, 'finished', 'Finished', '#4fc4c2', '🟩'), (C, 'in construction', 'In construction', '#f2c33d', '🟨'),
           (P, 'pending', 'Pending', '#fff1ec', '⬜'), (N, 'not in the mod', 'Not in the mod', 'none', '🔲')]

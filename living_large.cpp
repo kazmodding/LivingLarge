@@ -10247,8 +10247,18 @@ void tickBody(void*, double dt) {
     skinmask::tick(ped, g_enabled, (g_api->get_state(C()) & KEROSENE_STATE_MENU_OPEN) != 0);
     // (0.73.42) Not while the screen fades or is black, the game switches characters or its time stands (a load, a pause): she is built
     // once that is over. Now that the setting applies from the start, a build would otherwise come in the middle of a load.
-    const bool loading = skinmask::g_rebuildDue && (stands || CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT() || CAM::IS_SCREEN_FADING_IN() ||
+    // (0.73.92) Nor while a scene plays, nor for 1.5 s after one: the build copies her look from her outfit record, and a scene (the shower)
+    // dresses her in an outfit of its own that the record doesn't hold, so a build in the middle of it put her own clothes back on for a
+    // few seconds (2026-12-30 18:08:04, the shower: outfit FD375F91 between the shower's A714BF1A and E2C176D8). The game builds her
+    // itself as the scene ends.
+    const bool inScene = g_scene || g_now - g_sceneOver < 1.5;
+    const bool loading = skinmask::g_rebuildDue && (stands || inScene || CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT() || CAM::IS_SCREEN_FADING_IN() ||
                                                     STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS());
+    {
+        static bool toldWait = false;
+        if (loading && inScene && !toldWait) toldWait = true, logAlways("skin masks: her look is built again once the scene is over (a scene dresses her in its own outfit)");
+        if (!skinmask::g_rebuildDue) toldWait = false;
+    }
     if (skinmask::g_rebuildDue && !loading && GetTickCount64() >= skinmask::g_rebuildDue) {  // (0.73.39) her look built again from the kit as the test left it
         skinmask::g_rebuildDue = 0;
         static uint64_t burstAt = 0;  // at most 3 in 30 s, should the game ever put masks back after each build
@@ -11206,7 +11216,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.91");
+    snprintf(out->version, sizeof out->version, "0.73.95");
     return KEROSENE_OK;
 }
 
@@ -11428,7 +11438,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const bool early = !g_patched.empty();
     if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logAlways("Living Large 0.73.91 started (data: %s)", dir);
+    logAlways("Living Large 0.73.95 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

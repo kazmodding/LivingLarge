@@ -929,7 +929,9 @@ bool moveInput() {
         if (pressed(c)) return why(c);
     VhPad pad;
     if (getPadState(&pad)) {
-        if (std::abs(int(pad.thumbLX)) > 7000 || std::abs(int(pad.thumbLY)) > 7000) return why("the pad's left stick", std::max(std::abs(int(pad.thumbLX)), std::abs(int(pad.thumbLY))));
+        // (0.73.93) the raw stick only for a real push, half its way or more. The game's move control above, with its own dead zone,
+        // reads the stick; over 7000 a pad that rests at 7224-9288 (stick drift) ended every rest and every lean (2026-12-31)
+        if (std::abs(int(pad.thumbLX)) > 16384 || std::abs(int(pad.thumbLY)) > 16384) return why("the pad's left stick", std::max(std::abs(int(pad.thumbLX)), std::abs(int(pad.thumbLY))));
         if (pad.buttons & 0xF000) return why("pad buttons", int(pad.buttons & 0xF000));
         if (pad.leftTrigger > 60) return why("the pad's left trigger", pad.leftTrigger);
         if (pad.rightTrigger > 60) return why("the pad's right trigger", pad.rightTrigger);
@@ -2200,7 +2202,10 @@ void tick(const Ped& me, int who, double dtd) {
                     if (input || gunOut || !foot || limpBody || g_crouched || g_now < r.fightUntil) ourClearTasks(me, FALSE, FALSE), r.turnAt = -1, r.catchState = r.leisure ? 0 : 1;
                     else if (left < 12.f || g_now - r.turnAt > 2.2) atTheWall(turnTo_);
                 } else if (!r.recovering && !r.leisure) r.catchState = 0;
-                else if (r.leisure && (input || r.stillSince < 0)) r.catchState = 0;
+                else if (r.leisure && (input || r.stillSince < 0)) {  // (0.73.93) said in the log: a lean that never started left no line
+                    logf("effects: wall: lean given up before it started: %s", input ? g_inputWhy : "she was not standing still");
+                    r.catchState = 0;
+                }
                 else if (r.stillSince >= 0 && g_now - r.stillSince > 0.6 && !inScenario(me)) {
                     Wall w;
                     const bool tired = r.recovering || r.wallTired || r.breath > 35.f;
@@ -2252,7 +2257,9 @@ void tick(const Ped& me, int who, double dtd) {
                 if (known()) r.catchGone = -1;
                 else if (r.catchGone < 0) r.catchGone = g_now;
                 if (input || gunOut) {
-                    leave(true);  // (0.71.4) the stick pushed, a weapon or a fight: the game's quick way out (the normal one took about 2 s)
+                    // (0.71.4) the stick pushed, a weapon or a fight: the game's quick way out. (0.73.94) the player's own input: its normal
+                    // way out, the getting up of the idle; the quick one often had none and she stood straight up at once (2026-12-31)
+                    leave(gunOut);
                     logf("effects: catching breath left %s%s after %.1f s (breath %.0f%% used)", gunOut ? "for the weapon in the hands" : "by the player: ", gunOut ? "" : g_inputWhy, t, r.breath);
                 } else if (r.catchLow && g_now < r.fightUntil) {
                     leave(true);
@@ -2284,12 +2291,14 @@ void tick(const Ped& me, int who, double dtd) {
                 const double t = g_now - r.catchLeft;
                 const bool out = TASK::IS_PED_EXITING_SCENARIO(me, FALSE) != FALSE;
                 if (out && !r.catchOut) r.catchOut = true, logf("effects: catching breath: the game plays the way out from %.2f s on%s", t, r.catchAsked ? " (tasks cleared)" : "");
-                // held by the ending though the player pushes to go: cut, but only after the time a getting up takes
+                // held by the ending though the player pushes to go: cut, but only after the time a getting up takes.
+                // (0.73.94) never while the game plays its way out: cutting it 1 s in stood her straight up (2026-12-31); the way out
+                // plays to its end (8 s at most), the quick one for a weapon still cut after 1 s
                 const double most = r.catchFast ? 1.0 : r.catchLow ? 5.0 : 2.5;
                 if (t > 0.3 && !known() && !out) {
                     logf("effects: catching breath: out of it after %.2f s%s", t, r.catchOut ? "" : " (no way out seen)");
                     r.catchState = 0;
-                } else if (t > 8.0 || (t > most && (r.catchFast || (r.stickSince >= 0 && g_now - r.stickSince > 0.4)))) {
+                } else if (t > 8.0 || (t > most && (r.catchFast || (!out && r.stickSince >= 0 && g_now - r.stickSince > 0.4)))) {
                     ourClearTasksNow(me, FALSE, FALSE);
                     logf("effects: catching breath cut off %.2f s after it was left", t);
                     r.catchState = 0;

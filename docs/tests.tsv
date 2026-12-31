@@ -1,0 +1,299 @@
+sheet	id	status	name
+Newest builds	N87	Done	Leaving a rest: the way out plays
+Newest builds	N86	Done	Rests and leans hold with nothing pressed
+Newest builds	N82	Done	Catch Breath: what ends it
+Newest builds	N83	Done	Lean on Wall: why no wall
+Newest builds	N84	To test	Crowds: pushed only on touch, on their feet
+Newest builds	N85	To test	Early access: Detailed Log and Experimental rows
+Newest builds	N78	To test	Free Look: zoom, lets go, frame rate
+Newest builds	N79	To test	Romper always found
+Newest builds	N80	To test	Detailed Log switch
+Newest builds	N81	To test	No user name in the log
+Newest builds	N69	To test	Sore feet balanced
+Newest builds	N70	To test	Never stuck: breath, dives
+Newest builds	N71	To test	No walk-hold after a fence
+Newest builds	N72	To test	Tall walls out of reach, a second go works
+Newest builds	N73	To test	Belly pressed more by walls and counters
+Newest builds	N74	To test	Belly hangs when bent over, drapes on the lap
+Newest builds	N75	To test	Touch: wider dent, ring, momentum; arm keeps up at the chest
+Newest builds	N76	To test	Lean When Idle, photo-mode hair
+Newest builds	N77	To test	Free Look in Scenes: our own camera
+Newest builds	N65	To test	No car dip at the trunk or the hood
+Newest builds	N66	To test	Belly as a Shelf is gone
+Newest builds	N67	To test	Out of Shape moves as things happen
+Newest builds	N68	To test	Padded hits are felt
+Newest builds	N64	To test	Room in Clothes finds the romper (one-pieces)
+Newest builds	N56	To test	Aiming: the gun points where she aims
+Newest builds	N57	To test	Wanted is seen
+Newest builds	N58	To test	Never stuck in a fight or chase
+Newest builds	N59	To test	Sore feet: half as fast, a seat ends the hobble
+Newest builds	N60	Removed	Constant Hurt Look follows how she is
+Newest builds	N61	To test	Gestures and Arm Carriage are Lucia's only
+Newest builds	N62	To test	Gestures fit the moment
+Newest builds	N63	To test	Stairs: hands off the thighs after the stairs
+Newest builds	N55	To test	The same food in both hands counts twice
+Newest builds	N52	To test	Crouching: she stays down
+Newest builds	N53	To test	Running still works with nothing helping
+Newest builds	N54	To test	Rests and Loud Sneaking follow the real crouch
+Newest builds	N49	To test	Hiccups end when the mod is switched off
+Newest builds	N50	To test	No drunk sway left after Insert or a Kerosene switch-off
+Newest builds	N51	To test	Jackets Hide What Is Under and the Breath Bar are gone
+Newest builds	N42	To test	A new game starts from zero
+Newest builds	N43	To test	Loading an older playthrough brings it back
+Newest builds	N44	To test	Each save keeps its own perks and outfits
+Newest builds	N45	To test	A save into another slot takes the visits along
+Newest builds	N46	To test	Journal and measurements show this playthrough only
+Newest builds	N47	To test	Start a New Playthrough needs two presses
+Newest builds	N48	To test	No "a new game?" when it isn't one
+Newest builds	N01	Done	Save from the pause menu, then quit
+Newest builds	N02	To test	Crouch, then L3 or L3+R3 in combat
+Newest builds	N03	To test	Running from a crouch still works
+Newest builds	N04	To test	A creak on sitting down
+Newest builds	N05	To test	Getting up pushes the chair back
+Newest builds	N06	To test	A seat warns before it gives way
+Newest builds	N07	To test	The groan and scrape sounds
+Newest builds	N08	To test	Out of Shape rows at the top of Mood
+Newest builds	N09	To test	The day's weight change is from this save
+Newest builds	N10	To test	City > Heaviest up to 200
+Newest builds	N11	To test	Weight comes off on a short day
+Newest builds	N12	Partly	No game gain notices on every meal
+Newest builds	N13	To test	Out of Shape moodlet name and levels
+Newest builds	N14	To test	Loading a save made on a full stomach
+Newest builds	N15	Partly	The T-shirt under a jacket follows its own values
+Newest builds	N16	To test	Keep Its Skin Mask says when it can't help
+Newest builds	N17	To test	A breath moves the shirt under a jacket
+Newest builds	N18	To test	Neck accessories are not garments
+Newest builds	N19	To test	No loose vertices on jackets and hoodies
+Newest builds	N20	To test	Top or Dress skips the jacket and straps
+Newest builds	N21	To test	Hips and Butt > Waistband Back
+Newest builds	N22	To test	Cloth Follows Body in the wardrobe
+Newest builds	N23	Done	Jacket Edges Follow Chest without the jump
+Newest builds	N24	Done	Clothes > Top Shape in Cloth
+Newest builds	N25	To test	Breast Upper, Front and Bottom on the body
+Newest builds	N26	To test	Armpit Fix goes down and out
+Newest builds	N27	To test	Every Room in Clothes row moves tight clothes
+Newest builds	N28	Partly	Body Under Clothes
+Newest builds	N29	To test	Hair still with Build Her Again off
+Newest builds	N30	To test	No sudden dips when the body is shown again
+Newest builds	N31	To test	Chest > Chest Reach
+Newest builds	N32	To test	Legs > Shoes: feet rows
+Newest builds	N33	Partly	Keep Its Skin Mask
+Newest builds	N34	To test	Clothes > Belly Shape in Cloth
+Newest builds	N35	To test	Clean install
+Newest builds	N36	Partly	Everything on Jason too
+Newest builds	N37	To test	A long session
+Newest builds	N38	To test	An older save, then a newer one
+Newest builds	N39	To test	Old settings still load
+Newest builds	N40	To test	Kerosene 0.15.0
+Newest builds	N41	To test	The worst hitches
+Menu features	F001	Done	Enabled
+Menu features	F002	Done	Mod Profile
+Menu features	F003	Done	Hold This Size
+Menu features	F004	Done	Body Physics
+Menu features	F005	Done	Bounce
+Menu features	F006	Done	Physics by Stage
+Menu features	F007	Done	Lucia: Belly Type
+Menu features	F008	Done	Jason: Belly Type
+Menu features	F009	Done	Falls with Gravity
+Menu features	F010	Done	Impact Ripple
+Menu features	F011	Done	Landing Squash
+Menu features	F012	Done	Soft Upper Arms
+Menu features	F013	Done	Belly Breathing
+Menu features	F014	Done	Chest Breathing
+Menu features	F015	Done	Waddle
+Menu features	F016	Done	Heavy Posture
+Menu features	F017	Done	Dancing and Shifting
+Menu features	F018	Done	Hair Follows Lean
+Menu features	F019	Done	Double Chin Looking Down
+Menu features	F020	Removed	Constant Hurt Look
+Menu features	F021	Removed	Still in Photo Mode
+Menu features	F022	Done	Soft Touch
+Menu features	F023	Done	Arms at the Sides
+Menu features	F024	Done	Arms Against the Chest
+Menu features	F025	To test	Chest on the Belly
+Menu features	F026	To test	Belly Folds
+Menu features	F027	Done	Thighs Together
+Menu features	F028	To test	Arms Avoid Hips
+Menu features	F029	Done	Belly Against Things
+Menu features	F030	Done	Belly Reaches Walls
+Menu features	F031	Fails	Brushing Past People
+Menu features	F032	Done	Soft Sitting
+Menu features	F033	To test	Belly on the Lap
+Menu features	F034	To test	Seats and Walls Behind
+Menu features	F035	Done	Lying Down
+Menu features	F036	To test	Belly on the Wheel
+Menu features	F037	To test	Gestures
+Menu features	F038	Done	Arm Carriage
+Menu features	F039	Done	Gaze
+Menu features	F040	Done	Hands Follow the Body
+Menu features	F041	Removed	Belly as a Shelf
+Menu features	F042	Done	On the Belly
+Menu features	F043	Done	Shelf: Least Lean Back
+Menu features	F044	Done	Clothes Fit
+Menu features	F045	Done	Chest Shape Under Tops
+Menu features	F046	Done	Breast Slider Strength
+Menu features	F047	Done	Clothes Follow Chest
+Menu features	F048	Done	Clothes Follow Hips
+Menu features	F049	Done	Clothes Cover Belly
+Menu features	F050	Done	Clothes Follow Belly Swing
+Menu features	F051	Done	Clothes Room Behind
+Menu features	F052	Done	Cloth Follows Body
+Menu features	F053	Done	Cloth Room From Butt
+Menu features	F054	Done	Cloth Follows Belly
+Menu features	F055	Done	Cloth Room From Belly
+Menu features	F056	Done	Belly Shape in Cloth
+Menu features	F057	Done	Top Shape in Cloth
+Menu features	F058	Done	Clothes Move Together
+Menu features	F059	Done	Clothes Region Size
+Menu features	F060	Partly	Cloth Stretch
+Menu features	F061	Partly	Cloth Stretch Between
+Menu features	F062	Partly	Cloth Stretch Below
+Menu features	F063	Done	Jacket Edges Follow Chest
+Menu features	F064	Removed	Jackets Hide What Is Under
+Menu features	F065	Done	Calories and Weight
+Menu features	F066	To test	Mirror Check at Home
+Menu features	F067	Done	Gain Speed
+Menu features	F068	Done	Loss Speed
+Menu features	F069	Done	Fullness per Bite
+Menu features	F070	Done	Meal Size
+Menu features	F071	Done	Full Belly
+Menu features	F072	Done	Stretches After
+Menu features	F073	Done	Most Stretch
+Menu features	F074	Done	Count Every Meal
+Menu features	F075	Done	Figure Strength
+Menu features	F076	To test	Gradual Change
+Menu features	F077	Done	Game's Own Weight Off
+Menu features	F078	Done	Food Prices
+Menu features	F079	Done	Calories by Item
+Menu features	F080	Done	Regulars
+Menu features	F081	To test	Appetite Tax
+Menu features	F082	To test	Dear Districts
+Menu features	F083	To test	Special of the Day
+Menu features	F084	To test	Healthy Costs More
+Menu features	F085	To test	Perks
+Menu features	F086	Done	Cravings
+Menu features	F087	To test	Crash Diet
+Menu features	F088	Done	Food Coma
+Menu features	F089	Done	Food Coma Stagger
+Menu features	F090	To test	Full Belly Weight
+Menu features	F091	Done	Hiccups
+Menu features	F092	Done	Burps
+Menu features	F093	Done	Pleasantly Full
+Menu features	F094	Done	Effects
+Menu features	F095	Done	Strength
+Menu features	F096	Done	Lucia: Difficulty
+Menu features	F097	Done	Jason: Difficulty
+Menu features	F098	Done	Lucia: Strength
+Menu features	F099	Done	Jason: Strength
+Menu features	F100	To test	Conditioning Eases Debuffs
+Menu features	F101	Done	Companion
+Menu features	F102	Done	Movement
+Menu features	F103	To test	Momentum
+Menu features	F104	To test	Stairs and Slopes
+Menu features	F105	To test	Climbing and Falls
+Menu features	F106	To test	Tall Walls Out of Reach
+Menu features	F107	To test	Getting Up
+Menu features	F108	Done	Stumbles
+Menu features	F109	To test	Stamina and Breath
+Menu features	F110	Done	Midday Heat
+Menu features	F111	To test	Shade Cools
+Menu features	F112	Done	Heat Strain
+Menu features	F113	Done	Sweat
+Menu features	F114	Done	Sweat Buildup
+Menu features	F115	Done	Soaked Through
+Menu features	F116	Done	Camera Effects
+Menu features	F117	Done	Swimming
+Menu features	F118	Done	Bicycles
+Menu features	F119	Done	Motorcycles Under Weight
+Menu features	F120	To test	Small Cars Under Weight
+Menu features	F121	To test	Health
+Menu features	F122	Done	Steady Footing
+Menu features	F123	Done	Heavy Hits
+Menu features	F124	Done	Second Wind
+Menu features	F125	Done	Body Check
+Menu features	F126	Done	Heavy Steps
+Menu features	F127	Done	Skin Sounds
+Menu features	F128	To test	Loud Sneaking
+Menu features	F129	Done	Step Timing
+Menu features	F130	Done	Step Rumble
+Menu features	F131	Done	Heavy Gait
+Menu features	F132	To test	Panting Sound
+Menu features	F133	To test	Effort Sound
+Menu features	F134	Done	Body Sounds
+Menu features	F135	Partly	Laughs and Coughs
+Menu features	F136	Done	Catch Breath
+Menu features	F137	Done	Ground Rests
+Menu features	F138	To test	Rest Spots
+Menu features	F139	To test	Comfort Spots
+Menu features	F140	Done	Tired of Standing
+Menu features	F141	Done	Wall Leaning
+Menu features	F142	To test	Lean When Idle
+Menu features	F143	Done	Wall Distance
+Menu features	F144	Done	Sore Feet and Back
+Menu features	F145	Done	Chafing
+Menu features	F146	Done	Limp Strength
+Menu features	F147	Partly	Lucia: Feelings About Gaining
+Menu features	F148	Partly	Jason: Feelings About Gaining
+Menu features	F149	Done	Mood Shows
+Menu features	F150	Done	Health Over Time
+Menu features	F151	Done	Bad Nights
+Menu features	F152	Done	Getting Used to It
+Menu features	F153	Partly	How Often
+Menu features	F154	Partly	Jokes
+Menu features	F155	Partly	Kind Words
+Menu features	F156	Partly	Stares
+Menu features	F157	Partly	Step Aside
+Menu features	F158	Partly	Messages
+Menu features	F159	Done	Lines as Game Subtitles
+Menu features	F160	Partly	Furniture Complains
+Menu features	F161	Partly	Seats That Break
+Menu features	F162	Done	Sticky Seats
+Menu features	F163	To test	Tight Seats
+Menu features	F164	Done	Vehicle Dip
+Menu features	F165	Done	Dip Timing
+Menu features	F166	Done	Narrow Gaps
+Menu features	F167	Done	Doorways
+Menu features	F168	Done	Pushing Through Crowds
+Menu features	F169	To test	Floating in Water
+Menu features	F170	Done	Tight Clothes
+Menu features	F171	Done	Seam Strain
+Menu features	F172	Done	Tight Fit Holds Back
+Menu features	F173	Done	Tight Clothes in the Heat
+Menu features	F174	Done	Tight Clothes on Seats
+Menu features	F175	Done	People
+Menu features	F176	Done	Who
+Menu features	F177	Done	Heaviest
+Menu features	F178	Done	Body Physics for People
+Menu features	F179	Done	Physics Zone
+Menu features	F180	Partly	Workouts
+Menu features	F181	Partly	Build Conditioning
+Menu features	F182	Partly	Metabolism
+Menu features	F183	Done	Goal
+Menu features	F184	Done	Goal Stage
+Menu features	F185	Done	Goal Distance
+Menu features	F186	Done	Goal Sprint
+Menu features	F187	Done	Goal Conditioning
+Menu features	F188	Done	Stage Names In Fitness App
+Menu features	F189	To test	Fitness App Details
+Menu features	F190	To test	Tier Notices
+Menu features	F191	Done	On-Screen Tips
+Menu features	F192	Done	Minutes Between Tips
+Menu features	F193	Done	Notices in the Game's Feed
+Menu features	F194	Done	Notice Seconds
+Menu features	F195	Done	Name in Colour
+Menu features	F196	Removed	Breath Bar
+Menu features	F197	Removed	Breath Bar Across
+Menu features	F198	Removed	Breath Bar Down
+Menu features	F199	Removed	Breath Bar Width
+Menu features	F200	Done	Show
+Menu features	F201	Done	Names
+Menu features	F202	To test	Numbers
+Menu features	F203	Done	Across
+Menu features	F204	Done	Down
+Menu features	F205	Done	Size
+Menu features	F206	To test	Free Look in Scenes
+Menu features	F207	Done	Body Under Clothes
+Menu features	F208	To test	Playthrough
+Menu features	F209	To test	Start a New Playthrough
+Menu features	F210	To test	Detailed Log
+Menu features	F211	To test	Arms Into the Belly

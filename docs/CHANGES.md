@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-30, up to 0.73.91)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-30, up to 0.73.95)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,33 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.95
+
+- The release build (`build.bat release`) leaves the developer's rows out of the menu: Tools > Game Record, Game's Balance, Clothes
+  Fit Now, List What Is Drawn, Test Game Subtitles, Test Game Notices, Show a Tip Now, Cycle Through Tips, Test Butt Bones and Probe
+  Cloth Copies, and the look-only Preview Past Max with Past Max Now. Their code stays, and a build without `release` still has them.
+  Players keep Levels, Save, Test Stage, Reload Settings Files, Reset Tips, Build Her Again, Detailed Log and Free Look in Scenes.
+- `make_release.py` packs only a release build of the version in the source.
+
+## 0.73.94
+
+- Leaving a rest or a lean with the stick or a button plays the game's own way out again (the getting up, stepping off the wall).
+  Since 0.71.4 the player's input asked for the game's quick way out, which often has none, and the mod cut what did play 1 s in:
+  she stood straight up at once. Now the player's input asks for the normal way out and nothing cuts it while it plays (8 s at
+  most). A weapon in the hands or a fight still uses the quick one.
+
+## 0.73.93
+
+- Catching breath and leaning on a wall no longer end without the player. The mod read the pad's stick by itself and took anything
+  past 7000 as the player moving; a pad that rests at 7000-9300 (stick drift), or a thumb resting on the stick, ended a rest a second
+  or a few in, and a lean before it began. The game's own move control (with its dead zone) still reads the stick; the raw stick now
+  counts only past half its way.
+- A lean given up before it starts says why in the log.
+
+## 0.73.92
+
+- 🔴 The shower put her own clothes back on for a few seconds (2026-12-30 18:08:04: WardrobeStudio logged her outfit FD375F91 between the shower's bare A714BF1A and E2C176D8, 3.5 s). Build Her Again (Body Under Clothes) builds her look from her outfit record, and a scene dresses her in an outfit of its own that the record doesn't hold. Her look is now built again only once no scene plays, 1.5 s after it ends (the game builds her itself as a scene ends); the log says so once when it waits.
 
 ## 0.73.91
 

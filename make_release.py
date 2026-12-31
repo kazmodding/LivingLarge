@@ -12,11 +12,11 @@ import io, os, re, subprocess, sys, zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, 'build', 'release')
-ASI = os.path.join(ROOT, 'build', 'LivingLarge.asi')
+ASI = os.path.join(ROOT, 'build', 'release-asi', 'LivingLarge.asi')  # the release build: build.bat release
 # settings/garments.ini is left out on purpose: it holds old per-garment fit values from development, and a new player's
 # garments start from the mod's own defaults.
 ADDON_FILES = ['settings/faces.bin', 'settings/defaults']
-DOCS = ['README.md', 'LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md']
+DOCS = ['README.md', 'LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md', 'docs/RELEASE-NOTES.md']
 PERSONAL = re.compile(rb'[A-Za-z]:[\\/]+Users[\\/]+(?!ABCDEF~1|Andr\xc3\xa9|Andr\xe9|<)[^\\/\s"\']{2,}', re.I)
 
 
@@ -42,8 +42,13 @@ def add(z, path, arc):
 
 def main():
     if not os.path.isfile(ASI):
-        sys.exit('build/LivingLarge.asi is missing: run build.bat first')
+        sys.exit('build/release-asi/LivingLarge.asi is missing: run build.bat release first')
     ver = version()
+    blob = open(ASI, 'rb').read()
+    if b'release build: %d developer rows' not in blob:
+        sys.exit('build/release-asi/LivingLarge.asi is not a release build: run build.bat release')
+    if ver.encode() not in blob:
+        sys.exit(f'build/release-asi/LivingLarge.asi is not {ver}: run build.bat release again')
     os.makedirs(OUT, exist_ok=True)
     base = f'LivingLarge-{ver}'
     play = os.path.join(OUT, base + '.zip')

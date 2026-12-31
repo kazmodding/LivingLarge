@@ -9,7 +9,7 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 | A new game: the mod from zero for it; each save keeps what the mod had for it | Tools > Playthrough, Start a New Playthrough (press twice); the slot loaded: Save (main page) |
 | Icons for weight, hunger, mood, sore feet, chafing... | On the Screen > Status Icons; what each one means: What They Mean |
 | Breath | The game's stamina shows it; On the Screen > Status Icons (Breath) |
-| Tips on the screen; the mod's lines in the game's notices at the side, how long, the name in colour | On the Screen > Notices and Tips; Tools > Reset Tips, Show a Tip Now |
+| Tips on the screen; the mod's lines in the game's notices at the side, how long, the name in colour | On the Screen > Notices and Tips; Tools > Reset Tips |
 | The mod's information in the phone's Fitness app | On the Screen > Stage Names In Fitness App, Fitness App Details |
 | Kilograms, calories, fullness | Weight and Measurements (Calories and Weight, How Fast) |
 | Where the weight goes | Weight and Measurements > Where the Weight Goes |
@@ -24,7 +24,7 @@ Effects start at Chubby 1 and grow to Max. Nearly every feature has its own slid
 | Arms pressing into the sides; breasts resting on the belly; thighs pressing each other out; belly flat against a wall or table | Body in Motion > What Touches What > Arms at the Sides, Chest on the Belly, Thighs Together, Belly Against Things |
 | Seat backs, armrests and walls behind; lying on the ground or a bed; the steering wheel; people close by; a crease when sitting or bending | Body in Motion > Sitting and Lying > Seats and Walls Behind, Lying Down, Belly on the Wheel; What Touches What > Brushing Past People, Belly Folds |
 | Hand on the belly, pat, tug, stretch; looking away | Body in Motion > Hands and Gaze > Gestures, Gaze; at once: Tools > Hands. Nothing of the mod moves her arms, back, head or hips while she aims |
-| The belly's own build (firm or soft); the body held still in photo mode; the hurt face at high stages | Body in Motion > Swing and Breathing > Lucia: Belly Type, Jason: Belly Type, Still in Photo Mode, Constant Hurt Look |
+| The belly's own build (firm or soft) | Body in Motion > Swing and Breathing > Lucia: Belly Type, Jason: Belly Type |
 | Arms pushing the breasts aside | Body in Motion > What Touches What > Arms Against the Chest |
 | Turning sideways through doorways; narrow gaps; pushing people aside; floating in water | Seats, Cars and Gaps > Tight Places > Doorways, Narrow Gaps, Pushing Through Crowds, Floating in Water |
 | Belly shaking with a laugh, a cough, a fright | Steps, Rest and Aches > Laughs and Coughs; at once: Tools > Laugh, Cough, A Fright |

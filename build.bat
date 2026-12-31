@@ -17,6 +17,9 @@ if not defined VCVARS (echo Visual Studio's C++ compiler was not found. & exit /
 call "%VCVARS%" >nul
 :have_cl
 if not exist build mkdir build
+rem "build.bat release": the release build, without the developer's rows (build\release-asi\LivingLarge.asi)
+set "LLDEF=" & set "LLOUT=build\LivingLarge.asi"
+if /i "%~1"=="release" (set "LLDEF=/DLL_RELEASE" & set "LLOUT=build\release-asi\LivingLarge.asi" & if not exist build\release-asi mkdir build\release-asi)
 lib /nologo /def:"%VHSDK%\ViceHook.def" /machine:x64 /out:build\ViceHook.lib >nul || exit /b 1
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /I"%KSRC%\include" /I"%VHSDK%\inc" living_large.cpp /Fo:build\ /Fe:build\LivingLarge.asi /link /NOLOGO /MAP:build\LivingLarge.map /LIBPATH:build ViceHook.lib user32.lib || exit /b 1
-echo Built build\LivingLarge.asi
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS %LLDEF% /I"%KSRC%\include" /I"%VHSDK%\inc" living_large.cpp /Fo:build\ /Fe:%LLOUT% /link /NOLOGO /MAP:%LLOUT:.asi=.map% /LIBPATH:build ViceHook.lib user32.lib || exit /b 1
+echo Built %LLOUT%

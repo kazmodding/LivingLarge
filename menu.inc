@@ -218,8 +218,22 @@ void put(void* c, KeroMenu m, Row& r) {
     if (!r.shown && r.real) a->item_set_visible(c, r.real, 0);
 }
 struct Place { char page; int row; const Spot* spot; };  // what goes down, in order
+// (0.73.95) The release build (build.bat release) leaves the developer's rows out of the menu: readings and tests for finding
+// faults, and the look-only preview past Max (no weight goes past Max). Their code stays; nothing of theirs is saved.
+#ifdef LL_RELEASE
+const char* const kDevOnly[] = {"M/Game Record", "W/Game's Balance", "M/Clothes Fit Now", "T/List What Is Drawn", "T/Test Game Subtitles",
+                                "T/Test Game Notices", "T/Show a Tip Now", "T/Cycle Through Tips", "T/Test Butt Bones", "T/Probe Cloth Copies",
+                                "T/Preview Past Max", "T/Past Max Now"};
+#endif
 std::vector<Place> plan() {
     std::map<char, std::vector<Place>> on;
+#ifdef LL_RELEASE
+    int dev = 0;
+    for (Row& r : g_rows)
+        for (const char* d : kDevOnly)
+            if (!r.done && r.src == d[0] && r.kind != HEADER && r.kind != LINK && fits(d + 2, r.label)) r.done = true, ++dev;
+    logf("menu: release build: %d developer rows left out", dev);
+#endif
     // first the list, for all pages; then what it doesn't name, at the end of its own page
     for (const Spot& s : kSpots) {
         if (s.what[0] == '#' || s.what[0] == '>') { on[s.page].push_back({s.page, -1, &s}); continue; }

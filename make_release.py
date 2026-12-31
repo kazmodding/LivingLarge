@@ -56,14 +56,18 @@ def add(z, path, arc, flat=False):
 
 
 def player_readme():
-    """README.md without what is only for development: the cover and badges (pictures from the repository and the web), the
-    screenshot note, the players' requests table, the test checklist and the build steps."""
+    """README.md without what is only for development: the cover, the badges and the screenshots (pictures from the repository
+    and the web), the screenshot note, the players' requests table, the test checklist and the build steps."""
     text = open(os.path.join(ROOT, 'README.md'), encoding='utf-8').read()
     parts = re.split(r'(?m)^(?=## )', text)
     head = re.sub(r'(?m)^!\[.*\n\n?', '', parts[0])
     head = re.sub(r'<!--.*?-->\n\n?', '', head, flags=re.S)
     keep = [x for x in parts[1:] if not x[3:].split('\n', 1)[0].strip().startswith(DEV_SECTIONS)]
-    out = (head + ''.join(keep)).replace('\n\n\n', '\n\n')
+    out = head + ''.join(keep)
+    out = re.sub(r'<p align="center">\s*(<img [^>]*>\s*)+</p>\n\n?', '', out)  # the screenshots: not in the zip
+    out = out.replace('\n\n\n', '\n\n')
+    if '<img ' in out or 'screenshots/' in out:
+        sys.exit('README: a picture is still in the player copy')
     for name in DEV_SECTIONS:
         if '## ' + name in out:
             sys.exit(f'README: {name} is still in the player copy')

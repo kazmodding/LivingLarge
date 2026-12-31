@@ -37,6 +37,12 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 ## Features
 
 ### The body
+
+<p align="center">
+  <img src="docs/screenshots/living-large-01.jpg" width="49%" alt="Lucia in a red hoodie and shorts at a deli counter, drink in hand">
+  <img src="docs/screenshots/living-large-09.jpg" width="49%" alt="A woman in a sports top driving a golf cart, seen from above">
+</p>
+
 - **Fourteen stages** instead of the game's four: Low, Medium 1-3, Chubby 1-4, High 1-5 and Max. Changes blend in gradually, never in a single frame.
 - **Where the weight goes:** evenly, belly first, hips and thighs, chest, or arms and back, on top of ready-made apple, pear and hourglass bodies.
 - **A body editor** with sliders for every area, the feet included, and a face that grows fuller with each stage, down to a double chin when looking down.
@@ -46,6 +52,11 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 - **Clothes that fit:** garments follow and stretch with the body, with their own room for each piece, the cloth of jackets, hoodies and robes too, and a body drawn under them unless you'd rather the game hide it. Tight clothes may pop a button or split a seam.
 
 ### Living with it
+
+<p align="center">
+  <img src="docs/screenshots/living-large-03.jpg" width="100%" alt="Lucia in a long grey dress eating an apple in a corner shop">
+</p>
+
 - **A heavier walk:** a waddle, a heavier posture, momentum that carries through stops, heavy steps, panting and sweat.
 - **Everyday struggles:** tiring from standing, catching breath, leaning on walls, sore feet, chafing, hiccups and stomach growls, a food coma after a feast.
 - **Vice City heat:** midday sun wears a bigger body down faster, and shade helps.
@@ -53,6 +64,11 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 - **Size as a play style:** perks like steady footing, heavier hits and a second wind, against costs to speed, stamina and breath.
 
 ### Daily life
+
+<p align="center">
+  <img src="docs/screenshots/living-large-02.jpg" width="100%" alt="Lucia at the deli till with a drink and snacks">
+</p>
+
 - **Food that matters:** calories and prices for each food, cravings by taste, favourite foods, shop hours, regulars' discounts and burps after a big meal.
 - **Mood:** confidence, good and bad days, bad nights, comfort spots, crash diets that take their toll, and getting out of shape after heavy days without activity.
 - **Fitness:** workouts, conditioning and streaks. A fitter body burns more at rest.
@@ -60,10 +76,22 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 - **Hold This Size:** keep the body as it is while everything else goes on.
 
 ### The city
+
+<p align="center">
+  <img src="docs/screenshots/living-large-11.jpg" width="32.5%" alt="A beach bar crowd of every size">
+  <img src="docs/screenshots/living-large-04.jpg" width="32.5%" alt="Lucia taking a photo of a woman on a sofa">
+  <img src="docs/screenshots/living-large-07.jpg" width="32.5%" alt="A yoga class sitting in a circle">
+</p>
+
 - **People notice:** jokes, kind words, stares, and strangers stepping aside as you push through a crowd.
 - **Bodies of every size:** adults around the city get their own weights, figures and body physics, up to twice past the body at Max if you like.
 
 ### Your rules
+
+<p align="center">
+  <img src="docs/screenshots/living-large-10.jpg" width="100%" alt="A sheriff's deputy with a shotgun beside her patrol car">
+</p>
+
 - **Mod Profile:** Full, Visual Only (the body changes, no gameplay effects) or Static Body.
 - **A slider for nearly everything.** Set one to 0 and it's off.
 - **Jason too.** Most of it works for both Lucia and Jason.

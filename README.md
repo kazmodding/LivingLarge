@@ -66,7 +66,7 @@ still feels like a reward. Eat too much and sleep, and the weight comes; train a
 - **A slider for nearly everything.** Set one to 0 and it's off.
 - **Jason too.** Most of it works for both Lucia and Jason.
 
-Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). What each release brings: [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). Every change in detail: [docs/CHANGES.md](docs/CHANGES.md).
+How to use it: [docs/USAGE.md](docs/USAGE.md). Where each setting lives: [docs/GUIDE.md](docs/GUIDE.md). What each release brings: [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). Every change in detail: [docs/CHANGES.md](docs/CHANGES.md).
 
 ## What players ask for
 
@@ -164,14 +164,14 @@ The mod covers **42 of the 59** things players most often ask for in a weight mo
 Every build is tested in play before it counts as finished; the list below comes from the test sheet.
 
 <!-- TESTS START: made by docs/tests.py -->
-**289 tests** in all: **150 finished** and **139 pending** (116 to test, 22 partly working, 1 failing). Each new build adds tests for what it changed, and every menu row has one of its own.
+**289 tests** in all: **151 finished** and **138 pending** (115 to test, 22 partly working, 1 failing). Each new build adds tests for what it changed, and every menu row has one of its own.
 
 <p align="center"><img src="docs/tests.svg" alt="Test count" width="100%"></p>
 
 <details>
-<summary><b>⬜ Pending: 139</b></summary>
+<summary><b>⬜ Pending: 138</b></summary>
 
-**Newest builds** (79)
+**Newest builds** (78)
 
 - N84 Crowds: pushed only on touch, on their feet
 - N85 Early access: Detailed Log and Experimental rows
@@ -245,7 +245,6 @@ Every build is tested in play before it counts as finished; the list below comes
 - N32 Legs > Shoes: feet rows
 - N33 Keep Its Skin Mask *(partly)*
 - N34 Clothes > Belly Shape in Cloth
-- N35 Clean install
 - N36 Everything on Jason too *(partly)*
 - N37 A long session
 - N38 An older save, then a newer one
@@ -319,9 +318,9 @@ Every build is tested in play before it counts as finished; the list below comes
 </details>
 
 <details>
-<summary><b>🟩 Finished: 150</b></summary>
+<summary><b>🟩 Finished: 151</b></summary>
 
-**Newest builds** (7)
+**Newest builds** (8)
 
 - N87 Leaving a rest: the way out plays
 - N86 Rests and leans hold with nothing pressed
@@ -330,6 +329,7 @@ Every build is tested in play before it counts as finished; the list below comes
 - N01 Save from the pause menu, then quit
 - N23 Jacket Edges Follow Chest without the jump
 - N24 Clothes > Top Shape in Cloth
+- N35 Clean install
 
 **Menu features** (143)
 
@@ -488,6 +488,8 @@ Every build is tested in play before it counts as finished; the list below comes
 - On any other game build the mod switches itself off and says so in the log
 
 ## Install
+
+Step by step: [docs/INSTALL.md](docs/INSTALL.md). How to use it: [docs/USAGE.md](docs/USAGE.md). Taking it out: [docs/UNINSTALL.md](docs/UNINSTALL.md).
 
 1. Close the game and back up your saves.
 2. Download the latest release and copy what is in its `mods` folder into your own `mods` folder, the one with `Kerosene.asi` in it.

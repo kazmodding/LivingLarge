@@ -16,7 +16,7 @@ ASI = os.path.join(ROOT, 'build', 'release-asi', 'LivingLarge.asi')  # the relea
 # settings/garments.ini is left out on purpose: it holds old per-garment fit values from development, and a new player's
 # garments start from the mod's own defaults.
 ADDON_FILES = ['settings/faces.bin', 'settings/defaults']
-DOCS = ['README.md', 'LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md', 'docs/RELEASE-NOTES.md']
+DOCS = ['README.md', 'LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md', 'docs/RELEASE-NOTES.md', 'docs/INSTALL.md', 'docs/USAGE.md', 'docs/UNINSTALL.md']
 PERSONAL = re.compile(rb'[A-Za-z]:[\\/]+Users[\\/]+(?!ABCDEF~1|Andr\xc3\xa9|Andr\xe9|<)[^\\/\s"\']{2,}', re.I)
 
 
@@ -34,8 +34,10 @@ def check(name, data):
         sys.exit(f'{name} holds a personal path ({m.group(0)[:40]!r}): take it out first')
 
 
-def add(z, path, arc):
+def add(z, path, arc, flat=False):
     data = open(path, 'rb').read()
+    if flat:  # the docs sit beside README.md in the zip: links into docs/ and back up to README.md lose their folder
+        data = data.replace(b'](docs/', b'](').replace(b'](../README.md', b'](README.md')
     check(arc, data)
     z.writestr(arc, data)
 
@@ -65,7 +67,7 @@ def main():
             else:
                 add(z, p, 'mods/Kerosene/addons/living-large/' + os.path.basename(f))
         for f in DOCS:
-            add(z, os.path.join(ROOT, f), os.path.basename(f))
+            add(z, os.path.join(ROOT, f), os.path.basename(f), flat=True)
     files = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split('\n')
     src = os.path.join(OUT, base + '-source.zip')
     with zipfile.ZipFile(src, 'w', zipfile.ZIP_DEFLATED) as z:

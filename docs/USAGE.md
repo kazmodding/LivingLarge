@@ -34,6 +34,8 @@ With **Weight and Measurements > Calories and Weight** on (the default), the wei
 - **More eaten than used** puts weight on; **less** takes it off. The body follows the scale a little at a time, also between two
   stages, so it never jumps.
 - **How fast** is up to you: Weight and Measurements > Gain Speed and Loss Speed.
+- **Digestion** takes time: food counts once it is digested, as the stomach empties (Weight and Measurements > Digestion
+  Time, 5 game hours for a full stomach). Shorter: hungry again sooner, more eaten in a day, more to gain.
 - **A full stomach** also shows on the belly for a while, and a stomach that is often stuffed slowly learns to hold more.
 
 Turn Calories and Weight off and the mod follows the game's own rule instead: one stage a night at most.

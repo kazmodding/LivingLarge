@@ -15,7 +15,12 @@
 namespace kcal {
 constexpr float kPoint = 25.f;            // kilocalories a point of the game's balance stands for (its 100: 2500)
 constexpr float kGain = 1.f / 300.f, kLose = 1.f / 1000.f;  // kilograms a kilocalorie over, or short, is worth (much more than in life)
-constexpr float kDigest = 720.f;          // (0.32.1; 300 was two minutes of play for a sandwich) minutes of the game's clock 100 points take
+float g_digest = 300.f;                   // minutes of the game's clock 100 points take (Digestion Time; 0.73.96, was 720 since 0.32.1)
+// (0.73.96) 720 let too little through to gain: calories reach the body only as the room empties. A Gold Leaf Burger (735 kcal) took 56 of
+// her 105 points (Fullness per Bite 60), so 100 points in 12 hours were about 2600 kcal a day of such meals, against 1960 used at rest (93.5 kg),
+// and nothing while full. The user: "the rate you lose weight is still faster than what you gain weight. My gain speed is 100%, while the lose
+// speed is 50%". From the log: "4548 kcal in, 876 out ... +0.2" (the rest still in the stomach). In 5 hours it is about 6300 a day; a bigger
+// stomach still takes longer (0.73.84).
 // (0.73.84) at every size: the user, "the digestion takes the same time always. The negative of growing the capacity is that the player will
 // have to spend more time full if they go overboard." Before, a full stomach took 720 minutes whatever it held.
 constexpr float kOver = 0.70f;            // how much of the way to the next size has to be gone for it
@@ -75,7 +80,7 @@ inline float eat(Body& b, float kc, float fill, float stage) {
 inline float live(Body& b, float minutes, float effort, float stage, float gain, float lose) {
     (void)stage;  // (0.73.84: digestion no longer goes by the size)
     if (b.energy < 0) b.energy = b.stomach;
-    const float got = std::min(b.stomach, 100.f * kUnit * b.pace * minutes / kDigest), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
+    const float got = std::min(b.stomach, 100.f * kUnit * b.pace * minutes / std::max(60.f, g_digest)), used = need(b.kg) * b.rest * minutes / 1440.f + effort;
     const float rel = b.stomach - got < 1.f ? b.energy : b.stomach > 0 ? b.energy * got / b.stomach : 0.f, over = rel - used;  // (the calories go with the room they took)
     b.stomach -= got, b.energy = std::max(0.f, b.energy - rel);
     if (!(gain > 0) && !(lose > 0)) return used;  // (Hold This Size: the weight stays, and nothing is owed)
@@ -297,6 +302,13 @@ void kcalTick(int who) {  // once a second
     const int h = CLOCK::GET_CLOCK_HOURS(), m = CLOCK::GET_CLOCK_MINUTES();
     const int now = h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : -1;
     int gone = now >= 0 && g_lastMinute >= 0 && g_now >= g_quietUntil ? (now - g_lastMinute + 1440) % 1440 : 0;
+    // (0.73.96) the clock's minutes the scale lets go, and why: a game day of 7 minutes of play counted 876 kcal used (about 10 of its 24
+    // hours), so some time is not lived. Logged to find out where it goes (a sleep, a load, no character).
+    static int dropTold = 0;
+    const int seen = now >= 0 && g_lastMinute >= 0 ? (now - g_lastMinute + 1440) % 1440 : 0;
+    const char* drop = seen < 2 ? nullptr : g_now < g_quietUntil ? "just after a load" : gone > 1200 ? "a jump of over 20 hours" : !g_kcalOn ? nullptr : who < 0 ? "no character" : stageOf(who) < 0 ? "no stage yet" : nullptr;
+    if (drop && dropTold < 60) ++dropTold, logf("weight: %d minutes of the clock (%02d:%02d to %02d:%02d) not counted: %s", seen, g_lastMinute / 60, g_lastMinute % 60, now / 60, now % 60, drop);
+    else if (seen >= 30 && !drop && dropTold < 60) ++dropTold, logf("weight: %d minutes of the clock at once (%02d:%02d to %02d:%02d), counted", seen, g_lastMinute / 60, g_lastMinute % 60, now / 60, now % 60);
     if (gone > 1200) gone = 0;  // the clock put back a little, not a day slept
     g_lastMinute = now;
     if (!g_kcalOn || who < 0 || stageOf(who) < 0) { g_effortKcal[0] = g_effortKcal[1] = 0; g_balance = NAN; return; }
@@ -395,7 +407,7 @@ void makeScale(void* c, KeroMenu main) {
     g_api->add_info(c, page, "Weight", "The scale. The size follows it.", txtKg, nullptr);
     measureRows(c, page);
     g_api->add_info(c, page, "Next Sizes", "The way back is further than the way there, so a size doesn't come and go.", txtNext, nullptr);
-    g_api->add_info(c, page, "Fullness", "In points: the capacity grows with the weight (the Capacity rows). 100 points digest in about 12 hours of the game's clock (24 minutes of play) at every size, so a bigger, fuller stomach stays full longer. What doesn't fit doesn't count.", txtFull, nullptr);
+    g_api->add_info(c, page, "Fullness", "In points: the capacity grows with the weight (the Capacity rows). 100 points digest in Digestion Time (5 hours of the game's clock at first: 10 minutes of play) at every size, so a bigger, fuller stomach stays full longer. What doesn't fit doesn't count.", txtFull, nullptr);
     g_api->add_info(c, page, "Stretched", "Stuffed is a fifth over full. Each time they get there counts once, and again only after the stomach has emptied to about two thirds. Often enough, and full is a tenth more.", txtStretch, nullptr);
     g_api->add_info(c, page, "Today", "Eaten and used since midnight. Being alive, moving and training use calories; more the heavier.", txtKcal, nullptr);
     g_api->add_info(c, page, "Game's Balance", "The calorie balance of the phone's Fitness app, where the mod sees meals.", txtGame, nullptr);
@@ -404,6 +416,9 @@ void makeScale(void* c, KeroMenu main) {
                                       g_kcalOn ? 1 : 0, [](void*, int32_t v) { g_kcalOn = v != 0; }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Gain Speed", "Percent. 100: 300 kcal more than the day uses are 1 kg. 0: no gain.", g_gainPct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_gainPct = pct300(v); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Loss Speed", "Percent. 100: 1000 kcal fewer than the day uses are 1 kg. 0: no loss. A meal first pays back what the day was short, at this rate.", g_losePct, 0, 300, 10, "%d%%", [](void*, int32_t v) { g_losePct = pct300(v); }, nullptr));
+    saved.push_back(g_api->add_int(c, page, "Digestion Time", "Hours of the game's clock 100 points of fullness take to digest; the calories reach the body as it empties. "
+                                   "Shorter: hungry again sooner, more eaten in a day, so more to gain. 12: as before 0.73.96. Needs Calories and Weight on.", int(kcal::g_digest / 60.f + 0.5f), 1, 24, 1, "%d h",
+                                   [](void*, int32_t v) { kcal::g_digest = 60.f * float(std::max(1, std::min(24, int(v)))); }, nullptr));
     saved.push_back(g_api->add_int(c, page, "Fullness per Bite", "Percent. How much each bite fills the stomach; its calories stay the same. 100: as before 0.71.14 (filling up took many items, "
                                    "and all their calories). 200: full on half as many, with half the calories. Needs Calories and Weight on.", g_fillPct, 50, 400, 10, "%d%%",
                                    [](void*, int32_t v) { g_fillPct = std::max(50, std::min(400, int(v))); }, nullptr));

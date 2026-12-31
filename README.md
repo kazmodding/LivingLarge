@@ -8,7 +8,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.95_early_access-blue)
+![Version](https://img.shields.io/badge/version-0.73.96_early_access-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.15.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)

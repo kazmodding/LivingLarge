@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-30, up to 0.73.95)
+# Living Large (from Heavy Weight): every version and idea so far (2026-12-31, up to 0.73.96)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,27 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.96
+
+- 🔴 Gaining works again: a full stomach digests in 5 hours of the game's clock (was 12), and the new row Digestion Time (Weight and
+  Measurements, 1 to 24 hours) sets it. Calories reach the body only as the stomach empties, so in 12 hours ordinary meals let
+  through about 2600 kcal a day at Fullness per Bite 60 (1300 at the default 120), near or under what she uses at rest: eating all she could held the weight at best, while a day without food
+  took off about 1 kg, so losing beat gaining whatever Gain Speed and Loss Speed said. In 5 hours it is about 6300 (3200). She is
+  hungry again sooner, and the full belly and being full pass sooner; a bigger stomach still takes longer. 12: as before.
+- The log notes stretches of the game's clock the scale lets go, and why (a game day of 7 minutes of play counted 876 kcal used).
+
+How it compares, worked out with the mod's own code: 93.5 kg, 105 points of capacity, the default Gain Speed 100 % and Loss Speed
+50 %, a 735 kcal burger as the meal, per day of the game's clock over five days.
+
+| What she eats | Fullness per Bite | 12 hours (0.73.95) | 5 hours (0.73.96) |
+|---|---|---|---|
+| Nothing | any | -0.97 kg | -0.97 kg |
+| 3 burgers a day (2205 kcal) | 120 % (default) | -0.36 kg (only 1336 kcal fit) | +0.72 kg |
+| 5 burgers a day (3675 kcal) | 120 % (default) | -0.36 kg (only 1336 kcal fit) | +0.88 kg (2271 kcal fit) |
+| 3 burgers a day (2205 kcal) | 60 % | +0.49 kg | +0.78 kg |
+| 5 burgers a day (3675 kcal) | 60 % | +1.55 kg (only 2671 kcal fit) | +5.38 kg |
+| A burger whenever one fits, 7:00 to 23:00 | 60 % | +1.48 kg (2646 kcal) | +9.56 kg (5145 kcal) |
 
 ## 0.73.95
 

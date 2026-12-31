@@ -16,7 +16,10 @@ ASI = os.path.join(ROOT, 'build', 'release-asi', 'LivingLarge.asi')  # the relea
 # settings/garments.ini is left out on purpose: it holds old per-garment fit values from development, and a new player's
 # garments start from the mod's own defaults.
 ADDON_FILES = ['settings/faces.bin', 'settings/defaults']
-DOCS = ['README.md', 'LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md', 'docs/RELEASE-NOTES.md', 'docs/INSTALL.md', 'docs/USAGE.md', 'docs/UNINSTALL.md']
+# what players need beside the mod: the guides, the release notes, the licences and the credits. README.md goes in as
+# player_readme() makes it; the rest of the development documents (changes, status, tests, research) stay out.
+DOCS = ['LICENSE', 'LICENCES.txt', 'CREDITS.txt', 'docs/GUIDE.md', 'docs/RELEASE-NOTES.md', 'docs/INSTALL.md', 'docs/USAGE.md', 'docs/UNINSTALL.md']
+DEV_SECTIONS = ('What players ask for', 'Testing', 'Build from source')
 PERSONAL = re.compile(rb'[A-Za-z]:[\\/]+Users[\\/]+(?!ABCDEF~1|Andr\xc3\xa9|Andr\xe9|<)[^\\/\s"\']{2,}', re.I)
 
 
@@ -34,12 +37,37 @@ def check(name, data):
         sys.exit(f'{name} holds a personal path ({m.group(0)[:40]!r}): take it out first')
 
 
+CHANGES_URL = b'https://github.com/kazmodding/LivingLarge/blob/main/docs/CHANGES.md'
+
+
+def flat_links(data):
+    """The docs sit beside README.md in the zip: links into docs/ and back up to README.md lose their folder, and the full list
+    of changes (a development document, not in the zip) is linked on GitHub."""
+    data = data.replace(b'[docs/', b'[').replace(b'](docs/', b'](').replace(b'](../README.md', b'](README.md')
+    return data.replace(b'](CHANGES.md)', b'](' + CHANGES_URL + b')')
+
+
 def add(z, path, arc, flat=False):
     data = open(path, 'rb').read()
-    if flat:  # the docs sit beside README.md in the zip: links into docs/ and back up to README.md lose their folder
-        data = data.replace(b'](docs/', b'](').replace(b'](../README.md', b'](README.md')
+    if flat and path.endswith('.md'):  # the docs sit beside README.md in the zip: links into docs/ and back up to README.md lose their folder
+        data = flat_links(data)
     check(arc, data)
     z.writestr(arc, data)
+
+
+def player_readme():
+    """README.md without what is only for development: the cover and badges (pictures from the repository and the web), the
+    screenshot note, the players' requests table, the test checklist and the build steps."""
+    text = open(os.path.join(ROOT, 'README.md'), encoding='utf-8').read()
+    parts = re.split(r'(?m)^(?=## )', text)
+    head = re.sub(r'(?m)^!\[.*\n\n?', '', parts[0])
+    head = re.sub(r'<!--.*?-->\n\n?', '', head, flags=re.S)
+    keep = [x for x in parts[1:] if not x[3:].split('\n', 1)[0].strip().startswith(DEV_SECTIONS)]
+    out = (head + ''.join(keep)).replace('\n\n\n', '\n\n')
+    for name in DEV_SECTIONS:
+        if '## ' + name in out:
+            sys.exit(f'README: {name} is still in the player copy')
+    return out.encode('utf-8')
 
 
 def main():
@@ -66,6 +94,9 @@ def main():
                         add(z, full, 'mods/Kerosene/addons/living-large/' + rel)
             else:
                 add(z, p, 'mods/Kerosene/addons/living-large/' + os.path.basename(f))
+        readme = flat_links(player_readme())
+        check('README.md', readme)
+        z.writestr('README.md', readme)
         for f in DOCS:
             add(z, os.path.join(ROOT, f), os.path.basename(f), flat=True)
     files = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split('\n')

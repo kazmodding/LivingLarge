@@ -8,7 +8,7 @@
 
 An addon for [Kerosene](https://kerosene.gg) · Lucia and Jason · offline only
 
-![Version](https://img.shields.io/badge/version-0.73.96_early_access-blue)
+![Version](https://img.shields.io/badge/version-0.73.98_early_access-blue)
 ![Game](https://img.shields.io/badge/game-1.0.2.1-lightgrey)
 ![Kerosene](https://img.shields.io/badge/Kerosene-0.15.0-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -514,7 +514,11 @@ Every build is tested in play before it counts as finished; the list below comes
 
 - GTA VI, Xbox Series build **1.0.2.1**, story mode
 - [Kerosene](https://kerosene.gg) **0.14.5 or newer**, with its ViceHook. Played on Kerosene 0.15.0 with ViceHook 0.33.0.
-- Played under larp 1.4.0; other layers are untested
+- One of these layers:
+  - **larp 1.4.0** or newer, which it was made on
+  - **CNF 2.0** (`cnf.exe`), from 0.73.98 on. It needs **ViceHook 0.40.1 or newer**, the first ViceHook that finds the game under
+    CNF. CNF support is new: please report anything that behaves differently there.
+- Other layers are untested
 - On any other game build the mod switches itself off and says so in the log
 
 ## Install
@@ -523,6 +527,7 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md). How to use it: [docs/USAGE.md]
 
 1. Close the game and back up your saves.
 2. Download the latest release and copy what is in its `mods` folder into your own `mods` folder, the one with `Kerosene.asi` in it.
+   Under larp, that's the `mods` folder in your larp folder. Under CNF 2.0, it's `%LOCALAPPDATA%\cnf\mods`.
 3. Start the game and open Kerosene's menu: **Addons > Living Large**.
 
 **Use it alone.** Don't run Living Large together with another body mod: **Heavy Weight**, forks of it such as **Vice Physique**, or
@@ -541,13 +546,16 @@ it the body goes back to the game's own on the next start.
 - **Hair and loose cloth can jump or snap** under larp 1.4.0. larp's own settings play a part in this; it is still being looked into.
 - **Kerosene's Wardrobe > Body Shape** and this mod shape the same body: use one of them, not both.
 - Only Lucia has the gestures and arm carriage; Jason has the rest.
+- **CNF 2.0:** saves brought over with CNF's own Import go into empty slots. Living Large's records go by slot number, so a save that
+  gets a new number starts with that slot's record.
 
 ## Reporting a problem
 
 1. In Kerosene's menu, **Addons > Living Large > Tools > Detailed Log**: turn it on.
 2. Play the part that went wrong again.
 3. Send `mods\ViceHook.log` (the game writes it anew at each start, so send it before you start the game again) with what you did,
-   what you expected and what happened, the stage, Lucia or Jason, and your Kerosene and larp versions.
+   what you expected and what happened, the stage, Lucia or Jason, and your Kerosene version and layer (larp or CNF, and its version).
+   Under CNF 2.0 the log is `%LOCALAPPDATA%\cnf\mods\ViceHook.log`.
 
 The log shows your user folder as `%USERPROFILE%`, not your Windows name. Turn Detailed Log off again afterwards: the log stays small.
 

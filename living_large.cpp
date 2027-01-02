@@ -781,6 +781,24 @@ bool there(uintptr_t a, size_t n) {
     for (uintptr_t p = (a & ~uintptr_t(0xFFF)) + 0x1000; p < a + n; p += 0x1000) if (!sure(p, &c, 1)) return false;
     return true;
 }
+// (0.73.97) The allocation an address is in, from its start to its end; false: none, or not memory of the process's own (a file's, an
+// image's). By the question that goes by the allocation's own record (0.002 ms). Walking it with VirtualQuery counts every page on the way
+// (see there()): 41-69 ms in the game's main heap, on the game's thread, each time a garment of hers changed.
+bool heapAround(uintptr_t a, uintptr_t& lo, uintptr_t& hi) {
+    struct Region { void* base; DWORD protect, flags; SIZE_T size, commit; };  // WIN32_MEMORY_REGION_INFORMATION; flags bit 0: private
+    using Ask = BOOL(WINAPI*)(HANDLE, const void*, int, void*, SIZE_T, SIZE_T*);
+    static const Ask ask = reinterpret_cast<Ask>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "QueryVirtualMemoryInformation"));
+    Region r{};
+    if (ask && ask(GetCurrentProcess(), reinterpret_cast<const void*>(a), 0, &r, sizeof r, nullptr)) {
+        lo = uintptr_t(r.base), hi = lo + r.size;
+        return (r.flags & 1) && lo && hi > lo;
+    }
+    MEMORY_BASIC_INFORMATION mi{};  // a Windows without it: the slow way
+    if (!VirtualQuery(reinterpret_cast<void*>(a), &mi, sizeof mi) || mi.Type != MEM_PRIVATE) return false;
+    lo = hi = uintptr_t(mi.AllocationBase);
+    for (int i = 0; i < 8192 && VirtualQuery(reinterpret_cast<void*>(hi), &mi, sizeof mi) && uintptr_t(mi.AllocationBase) == lo; ++i) hi = uintptr_t(mi.BaseAddress) + mi.RegionSize;
+    return hi > lo;
+}
 bool peek(uintptr_t a, void* out, size_t n) {
     if (!inMemory(a, n)) return false;  // (0.73.87) an address no memory can have: not even tried (three in four of the errors above)
     __try {
@@ -1258,9 +1276,14 @@ void classify(int who) {
 // "1" (its header, read for the load menu). Reading blob 0 is a load; creating a file in the folder is a save. Opened without
 // the right to read it, blob 0 is only looked up for its size: Vodka does that to every slot whenever the saves are listed.
 // vodka.exe opens them with kernel32 CreateFileW, so its import of it is pointed here.
+// (0.73.98) CNF 2.0 (cnf.exe) keeps them in ...\GameSave\<user>\<scid>\<hash>\v<version>\: the folder is only the hash, which is the
+// FNV-1a 64 of the slot's name ("SARC0003"), and its blobs are the other way round: "0" the header, "1" the save.
 using CreateFileWFn = HANDLE(WINAPI*)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 CreateFileWFn g_realCreateFileW = nullptr;
 std::vector<void**> g_patched;
+using CreateFile2Fn = HANDLE(WINAPI*)(LPCWSTR, DWORD, DWORD, DWORD, LPCREATEFILE2_EXTENDED_PARAMETERS);
+CreateFile2Fn g_realCreateFile2 = nullptr;  // (0.73.98) cnf.exe imports it too
+std::vector<void**> g_patched2;
 volatile LONG g_inHook = 0;
 CRITICAL_SECTION g_evLock;
 bool g_evLockInit = false;
@@ -1278,7 +1301,36 @@ std::atomic<ULONGLONG> g_lastFrameAt{0}, g_lastPlayAt{0};  // the last frame of 
 std::atomic<bool> g_keepHere{false};  // the addon is running: set as it starts, cleared first as it stops
 bool keepInMenu(int slot);  // below, after keepStages
 
+// (0.73.98) The slot of a CNF save folder's name (16 hex digits), or -1: the profile's and the settings' folders are named the same way.
+int slotOfHash(uint64_t hash) {
+    for (int n = 0; n < 100; ++n) {
+        char name[16];
+        snprintf(name, sizeof name, "SARC%04d", n);
+        uint64_t h = 0xCBF29CE484222325ull;
+        for (const char* c = name; *c; ++c) h = (h ^ uint8_t(*c)) * 0x100000001B3ull;
+        if (h == hash) return n;
+    }
+    return -1;
+}
+bool inCnf(const wchar_t* path) { return wcsstr(path, L"\\GameSave\\") || wcsstr(path, L"/GameSave/"); }
+int slotOfCnf(const wchar_t* path) {
+    for (const wchar_t* c = path; *c; ++c) {
+        if (*c != L'\\' && *c != L'/') continue;
+        uint64_t v = 0;
+        int i = 0;
+        for (; i < 16; ++i) {
+            const wchar_t d = c[1 + i];
+            const int x = d >= L'0' && d <= L'9' ? d - L'0' : d >= L'a' && d <= L'f' ? d - L'a' + 10 : d >= L'A' && d <= L'F' ? d - L'A' + 10 : -1;
+            if (x < 0) break;
+            v = v << 4 | uint64_t(x);
+        }
+        if (i < 16 || (c[17] != L'\\' && c[17] != L'/')) continue;  // (the user's folder has 16 digits as well: no slot has its number)
+        if (const int slot = slotOfHash(v); slot >= 0) return slot;
+    }
+    return -1;
+}
 int slotOf(const wchar_t* path) {
+    if (inCnf(path)) return slotOfCnf(path);
     const wchar_t* s = wcsstr(path, L"\\saves\\");
     if (!s) s = wcsstr(path, L"/saves/");
     if (!s) return -1;
@@ -1300,7 +1352,7 @@ void noteFile(const wchar_t* path, DWORD access, DWORD disp) {
     leaf = leaf ? leaf + 1 : path;
     const bool writing = (access & GENERIC_WRITE) || disp == CREATE_ALWAYS || disp == CREATE_NEW;
     const bool reading = (access & (GENERIC_READ | GENERIC_ALL | FILE_READ_DATA)) != 0;
-    const bool load = !writing && reading && wcscmp(leaf, L"0") == 0;
+    const bool load = !writing && reading && wcscmp(leaf, inCnf(path) ? L"1" : L"0") == 0;
     if (!writing && !load) return;
     const bool kept = writing && g_keepHere.load() && !g_detaching && keepInMenu(slot);  // (0.73.54)
     EnterCriticalSection(&g_evLock);
@@ -1319,6 +1371,17 @@ HANDLE WINAPI hookCreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURIT
     InterlockedDecrement(&g_inHook);
     return h;
 }
+HANDLE WINAPI hookCreateFile2(LPCWSTR name, DWORD access, DWORD share, DWORD disp, LPCREATEFILE2_EXTENDED_PARAMETERS ext) {  // (0.73.98)
+    InterlockedIncrement(&g_inHook);
+    HANDLE h = g_realCreateFile2(name, access, share, disp, ext);
+    if (name && h != INVALID_HANDLE_VALUE) {
+        const DWORD err = GetLastError();
+        noteFile(name, access, disp);
+        SetLastError(err);
+    }
+    InterlockedDecrement(&g_inHook);
+    return h;
+}
 bool hookSaves() {
     if (!g_patched.empty()) return true;  // since the module was loaded
     if (!g_evLockInit) InitializeCriticalSection(&g_evLock), g_evLockInit = true;
@@ -1327,6 +1390,8 @@ bool hookSaves() {
     void* k32 = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateFileW"));
     HMODULE kbm = GetModuleHandleW(L"kernelbase.dll");
     void* kb = kbm ? reinterpret_cast<void*>(GetProcAddress(kbm, "CreateFileW")) : nullptr;
+    void* k32b = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateFile2"));  // (0.73.98)
+    void* kbb = kbm ? reinterpret_cast<void*>(GetProcAddress(kbm, "CreateFile2")) : nullptr;
     if (!exe || !k32) return false;
     auto* b = reinterpret_cast<uint8_t*>(exe);
     auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(b);
@@ -1335,6 +1400,16 @@ bool hookSaves() {
     if (!dir.VirtualAddress) return false;
     for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(b + dir.VirtualAddress); d->Name; ++d)
         for (auto* t = reinterpret_cast<void**>(b + d->FirstThunk); *t; ++t) {
+            const bool two = (k32b && *t == k32b) || (kbb && *t == kbb);
+            if (two) {
+                g_realCreateFile2 = reinterpret_cast<CreateFile2Fn>(*t);
+                DWORD was = 0;
+                if (!VirtualProtect(t, sizeof(void*), PAGE_READWRITE, &was)) continue;
+                *t = reinterpret_cast<void*>(&hookCreateFile2);
+                VirtualProtect(t, sizeof(void*), was, &was);
+                g_patched2.push_back(t);
+                continue;
+            }
             if (*t != k32 && (!kb || *t != kb)) continue;
             if (!g_realCreateFileW) g_realCreateFileW = reinterpret_cast<CreateFileWFn>(*t);
             DWORD old = 0;
@@ -1354,6 +1429,14 @@ void unhookSaves() {
         }
     }
     g_patched.clear();
+    for (void** t : g_patched2) {
+        DWORD old = 0;
+        if (VirtualProtect(t, sizeof(void*), PAGE_READWRITE, &old)) {
+            *t = reinterpret_cast<void*>(g_realCreateFile2);
+            VirtualProtect(t, sizeof(void*), old, &old);
+        }
+    }
+    g_patched2.clear();
     if (!waitOut(g_inHook)) pinModule("a file call is still inside the save hook");
 }
 
@@ -1538,6 +1621,7 @@ void takeSaveEvents() {
     static int lastSaved = -1;
     static double lastSavedAt = -100;
     for (const SaveEvent& e : ev) {
+        if (static int told = 0; told < 40) ++told, logf("save file: slot %d %s", e.slot, e.load ? "read" : "written");  // (0.73.98)
         if (!g_burst.empty() && e.t - g_burstLast > kAlone) closeBurst();
         if (e.load) {
             g_burst.insert(e.slot);
@@ -11216,7 +11300,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "%s", WS_ID);
     snprintf(out->name, sizeof out->name, "Living Large");
-    snprintf(out->version, sizeof out->version, "0.73.96");
+    snprintf(out->version, sizeof out->version, "0.73.98");
     return KEROSENE_OK;
 }
 
@@ -11436,9 +11520,9 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     g_keepHere = true;  // (0.73.54)
     fx::g_leftUndone = false;  // (0.73.56) what an earlier start left on is looked for again (a switch off and on in Kerosene too)
     const bool early = !g_patched.empty();
-    if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size()), early ? " since the plugin was loaded" : "");
+    if (hookSaves()) logf("save watch: %d import(s) of CreateFileW in the layer hooked%s", int(g_patched.size() + g_patched2.size()), early ? " since the plugin was loaded" : "");
     else logf("save watch: CreateFileW import not found: stages are not kept per save");
-    logAlways("Living Large 0.73.96 started (data: %s)", dir);
+    logAlways("Living Large 0.73.98 started (data: %s)", dir);
     return KEROSENE_OK;
 }
 

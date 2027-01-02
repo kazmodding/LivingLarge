@@ -7,8 +7,8 @@ Living Large is a Kerosene addon for GTA VI story mode. It goes into the same `m
 | | |
 |---|---|
 | The game | GTA VI, Xbox Series build **1.0.2.1**, story mode, offline |
-| The layer | **larp 1.4.0** (the one it is played on; other layers are untested) |
-| Kerosene | **0.14.5 or newer**, with the ViceHook it comes with (played on Kerosene 0.15.0, ViceHook 0.33.0) |
+| The layer | **larp 1.4.0** or newer (the one it was made on), or **CNF 2.0** (from 0.73.98 on, see [On CNF 2.0](#on-cnf-20)). Other layers are untested |
+| Kerosene | **0.14.5 or newer**, with the ViceHook it comes with (played on Kerosene 0.15.0, ViceHook 0.33.0). Under CNF: **ViceHook 0.40.1 or newer** |
 
 Kerosene has its own installer: see [kerosene.gg](https://kerosene.gg). Start the game once with Kerosene alone and open its menu
 (**F4** under larp, **RB + d-pad left** on a pad) to be sure it works before adding Living Large.
@@ -40,6 +40,22 @@ On any other game build the mod turns itself off and says so in the log, so it c
 
 On its first start the mod makes the rest of its files in `living-large` itself: settings, foods, sounds, icons and its record of
 each save. Nothing else needs to be copied.
+
+## On CNF 2.0
+
+CNF 2.0 (`cnf.exe`) has no mod loader of its own, so Kerosene's ViceHook loads the mods there, the same as under larp.
+
+1. **Use ViceHook 0.40.1 or newer.** It's the first ViceHook that finds the game under CNF; older ones don't load any mods there.
+   Set up Kerosene and ViceHook for CNF as their own instructions say: ViceHook's loader (`xinput1_4.dll`) goes in
+   `%LOCALAPPDATA%\cnf\bin`, beside `cnf.exe`.
+2. **The `mods` folder is `%LOCALAPPDATA%\cnf\mods`.** That's where `Kerosene.asi` goes, and Living Large with it, as in step 5 above.
+3. **Kerosene's menu is F4**, as under larp. CNF keeps F9 to F11 for its own menus.
+4. **Your saves:** each CNF save slot keeps its own stages, weight and progress. Bringing saves over from larp with CNF's own
+   **Import saves** (F11) puts them into empty slots. Living Large's records go by slot number, so a save that lands in a slot with
+   another number starts with that slot's record: from zero if the slot was empty.
+5. **The log** is `%LOCALAPPDATA%\cnf\mods\ViceHook.log`.
+
+CNF support is new in 0.73.98. If something behaves differently than under larp, please report it, with that log.
 
 ## Coming from Heavy Weight
 

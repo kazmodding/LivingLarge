@@ -595,8 +595,10 @@ using QWSEx = BOOL(WINAPI*)(HANDLE, PVOID, DWORD);
 struct WsEx { void* va; ULONG_PTR attr; };
 // (0.73.42) From her skeleton on to the heap's end, then from its start up to the skeleton: the look's draw table is made after her
 // skeleton (0.73.41's test: about 77 MB after it, 887 MB into the heap; found after 43 s from the start)
-struct Find { uintptr_t lo = 0, hi = 0, at = 0, from = 0; double began = 0; uint64_t read = 0; bool on = false, wrapped = false;
-              uintptr_t areaEnd = 0; bool area = false; } g_find;  // (0.73.87) the area of memory it is in: where it ends, and whether it is looked through
+struct Find { uintptr_t lo = 0, hi = 0, at = 0, from = 0; double began = 0; uint64_t read = 0; bool on = false, wrapped = false; } g_find;
+// (0.73.97) A page to look through, by what the working set says of it: in memory (bit 0), read and write (bits 4-14), not shared (bit 15).
+// Never VirtualQuery here: it counts the area's pages to its end (see there() and heapAround()), which held the game 41-69 ms at every change.
+bool ownPage(ULONG_PTR attr) { return (attr & 1) && ((attr >> 4) & 0xFF) == PAGE_READWRITE && !((attr >> 4) & PAGE_GUARD) && !((attr >> 15) & 1); }
 int scanRun(const uint64_t* p, size_t n, uint64_t lo, uint64_t hi, const uint64_t* want, int nw, uintptr_t* hits, int most) {
     int got = 0;
     __try {
@@ -663,23 +665,14 @@ void findStep(double budgetMs) {
             g_find.wrapped = true, g_find.at = g_find.lo;
             continue;
         }
-        if (g_find.at >= g_find.areaEnd || g_find.at == g_find.lo) {  // (0.73.87) asked once for each area, not for each MB of it (see there())
-            MEMORY_BASIC_INFORMATION mi{};
-            if (!VirtualQuery(reinterpret_cast<void*>(g_find.at), &mi, sizeof mi)) { g_find.at = stop; continue; }
-            g_find.areaEnd = uintptr_t(mi.BaseAddress) + mi.RegionSize;
-            g_find.area = mi.State == MEM_COMMIT && mi.Type == MEM_PRIVATE && (mi.Protect & 0xFF) == PAGE_READWRITE && !(mi.Protect & PAGE_GUARD);
-        }
-        const uintptr_t end = std::min(stop, g_find.areaEnd);
-        if (end <= g_find.at) { g_find.at = stop; continue; }
-        if (!g_find.area) { g_find.at = end; continue; }
-        const uintptr_t c = g_find.at, ce = std::min(end, (c & ~uintptr_t(0xFFFFF)) + 0x100000);
+        const uintptr_t c = g_find.at, ce = std::min(stop, (c & ~uintptr_t(0xFFFFF)) + 0x100000);
         const size_t pages = (ce - c + 0xFFF) / 0x1000;
         for (size_t i = 0; i < pages; ++i) ws[i].va = reinterpret_cast<void*>(c + i * 0x1000), ws[i].attr = 0;
         if (q(GetCurrentProcess(), ws, DWORD(pages * sizeof(WsEx))))
             for (size_t i = 0; i < pages;) {
-                if (!(ws[i].attr & 1)) { ++i; continue; }
+                if (!ownPage(ws[i].attr)) { ++i; continue; }
                 size_t j = i;
-                while (j < pages && (ws[j].attr & 1)) ++j;
+                while (j < pages && ownPage(ws[j].attr)) ++j;
                 const uintptr_t a = c + i * 0x1000, len = std::min(uintptr_t((j - i) * 0x1000), ce - a);
                 uintptr_t hits[8];
                 const int got = scanRun(reinterpret_cast<const uint64_t*>(a), len / 8, lo, hi, want, nw, hits, 8);
@@ -699,14 +692,11 @@ void findStep(double budgetMs) {
     g_find.on = false;
 }
 void findStart() {
-    MEMORY_BASIC_INFORMATION mi{};
-    if (!g_skel || !VirtualQuery(reinterpret_cast<void*>(g_skel), &mi, sizeof mi) || mi.Type != MEM_PRIVATE) {
+    uintptr_t base = 0, a = 0;
+    if (!g_skel || !heapAround(g_skel, base, a)) {
         for (Gar& g : g_g) if (g.find == 1) g.find = -1;
         return;
     }
-    const uintptr_t base = uintptr_t(mi.AllocationBase);
-    uintptr_t a = base;
-    for (int i = 0; i < 8192 && VirtualQuery(reinterpret_cast<void*>(a), &mi, sizeof mi) && uintptr_t(mi.AllocationBase) == base; ++i) a = uintptr_t(mi.BaseAddress) + mi.RegionSize;
     g_find = Find{};
     g_find.lo = base, g_find.hi = a, g_find.began = g_now, g_find.on = a > base && a - base <= (uintptr_t(8) << 30);
     g_find.from = g_find.at = std::max(base, std::min(a, g_skel & ~uintptr_t(0xFFF)));

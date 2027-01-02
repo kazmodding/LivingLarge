@@ -1,4 +1,4 @@
-# Living Large (from Heavy Weight): every version and idea so far (2026-12-31, up to 0.73.96)
+# Living Large (from Heavy Weight): every version and idea so far (2027-01-01, up to 0.73.98)
 
 | Mark | Meaning |
 |---|---|
@@ -8,6 +8,19 @@
 | 🟡 | Partly built, or built with something missing |
 | ⬜ | Not built yet |
 | ❌ | Dropped, or not possible right now |
+
+## 0.73.98
+
+- 🔵 The save slots are recognised on CNF 2.0 (`cnf.exe`) too, so weight, stages and the rest go with each save there. CNF names a save's
+  folder by a number worked out from the slot's name, and keeps the save and its header the other way round. Nothing changes on LarpCity.
+
+## 0.73.97
+
+- 🔴 No more short freeze when a piece of her clothing changes (a vest, a bag strap, a necklace; getting in or out of a car swaps some of
+  them). Once the closest shape was moved, the mod looked for the piece's other levels of detail, and first asked Windows how large the
+  game's main heap is, in a way that counts all its pages: 41 to 69 ms on the game's own thread, 12 times in 49 minutes of play. It now
+  asks the allocation's own record (0.002 ms on a test block against 3 ms) and tells the pages to read by what the working set says of
+  each. What is looked for, moved and put back is as before. The same question in the skin masks' search is gone too.
 
 ## 0.73.96
 

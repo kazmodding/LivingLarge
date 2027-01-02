@@ -2,6 +2,21 @@
 
 What each release brings, in a few lines. Every change in detail, for the curious: [CHANGES.md](CHANGES.md).
 
+## 0.73.98 (early access)
+
+**Plays on CNF 2.0 too.** Living Large now also runs under CNF 2.0 (`cnf.exe`), not only under larp.
+
+- **Save slots are recognised on CNF.** Each save keeps its own stages, weight and progress there, as under larp. CNF names and lays
+  out its save folders differently, so before this version the mod couldn't tell one CNF save from another.
+- **What CNF needs:** Kerosene with **ViceHook 0.40.1 or newer**, the first ViceHook that finds the game under CNF. The mods go in
+  `%LOCALAPPDATA%\cnf\mods`. How: [INSTALL.md](INSTALL.md#on-cnf-20).
+- **Saves brought over with CNF's Import:** Living Large's records go by slot number. A save imported into a slot with another
+  number starts with that slot's record, so it begins from zero if the slot was empty.
+- Nothing changes under larp.
+
+**No more short freeze when her clothes change.** Putting on or taking off a vest, a bag strap or a necklace, or a car door swapping
+one for another, held the game for 41 to 69 ms each time. That wait is gone; nothing looks or moves differently.
+
 ## 0.73.96 (early access)
 
 **Gaining weight works as Gain Speed says.** Food reaches the body only as the stomach empties, and a full stomach took 12 hours of

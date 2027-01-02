@@ -629,15 +629,8 @@ void ask() {  // a search of her own copies for what she wears now
     candidates();
     if (!g_ncand) return;
     g_heapLo = g_heapHi = 0;  // (0.73.37) the allocation that holds the garment list: the main heap, where the look objects are
-    if (!g_t.empty()) {
-        MEMORY_BASIC_INFORMATION mi{};
-        if (VirtualQuery(reinterpret_cast<void*>(g_t.front().rec), &mi, sizeof mi) && mi.Type == MEM_PRIVATE) {
-            const uintptr_t base = uintptr_t(mi.AllocationBase);
-            uintptr_t a = base;
-            for (int i = 0; i < 4096 && VirtualQuery(reinterpret_cast<void*>(a), &mi, sizeof mi) && uintptr_t(mi.AllocationBase) == base; ++i) a = uintptr_t(mi.BaseAddress) + mi.RegionSize;
-            if (a > base && a - base <= (uintptr_t(8) << 30)) g_heapLo = base, g_heapHi = a;
-        }
-    }
+    // (0.73.97: by heapAround(); walked with VirtualQuery it held the game's thread for tens of ms)
+    if (uintptr_t base = 0, a = 0; !g_t.empty() && heapAround(g_t.front().rec, base, a) && a - base <= (uintptr_t(8) << 30)) g_heapLo = base, g_heapHi = a;
     const int64_t l0 = qpc();
     const bool ok = launch();
     const double ms = msSince(l0);

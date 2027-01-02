@@ -55,7 +55,8 @@ CNF 2.0 (`cnf.exe`) has no mod loader of its own, so Kerosene's ViceHook loads t
    another number starts with that slot's record: from zero if the slot was empty.
 5. **The log** is `%LOCALAPPDATA%\cnf\mods\ViceHook.log`.
 
-CNF support is new in 0.73.98. If something behaves differently than under larp, please report it, with that log.
+Played on CNF 2.0 with Kerosene 0.15.0 and ViceHook 0.40.1. If something behaves differently than under larp, please report it,
+with that log.
 
 ## Coming from Heavy Weight
 

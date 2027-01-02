@@ -517,7 +517,7 @@ Every build is tested in play before it counts as finished; the list below comes
 - One of these layers:
   - **larp 1.4.0** or newer, which it was made on
   - **CNF 2.0** (`cnf.exe`), from 0.73.98 on. It needs **ViceHook 0.40.1 or newer**, the first ViceHook that finds the game under
-    CNF. CNF support is new: please report anything that behaves differently there.
+    CNF. Played on CNF 2.0 with Kerosene 0.15.0 and ViceHook 0.40.1.
 - Other layers are untested
 - On any other game build the mod switches itself off and says so in the log
 

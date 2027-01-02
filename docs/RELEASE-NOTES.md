@@ -4,7 +4,8 @@ What each release brings, in a few lines. Every change in detail, for the curiou
 
 ## 0.73.98 (early access)
 
-**Plays on CNF 2.0 too.** Living Large now also runs under CNF 2.0 (`cnf.exe`), not only under larp.
+**Plays on CNF 2.0 too.** Living Large now also runs under CNF 2.0 (`cnf.exe`), not only under larp. Played there with Kerosene 0.15.0
+and ViceHook 0.40.1.
 
 - **Save slots are recognised on CNF.** Each save keeps its own stages, weight and progress there, as under larp. CNF names and lays
   out its save folders differently, so before this version the mod couldn't tell one CNF save from another.
